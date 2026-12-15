@@ -7,7 +7,7 @@ import { Header } from './components/Header';
 import { MemberPushListener } from './components/MemberPushListener';
 import { MobileBottomNav } from './components/MobileBottomNav';
 import { SmartReminderDaemon } from './components/SmartReminderDaemon';
-import { OfflineIndicator, PWAInstallBanner } from './components/PWAInstallPrompt';
+import { OfflineIndicator, PWAInstallBanner, PWAUpdateBanner } from './components/PWAInstallPrompt';
 import { InvisibleOnboardingDaemon } from './components/InvisibleOnboardingDaemon';
 import { TrackingPixelsManager } from './components/TrackingPixelsManager';
 import { StoreProvider, useStore } from './context/StoreContext';
@@ -518,6 +518,7 @@ function renderPublicRoutes() {
     <Route path="ops/cards" element={<OpsCenterPage initialTab="cards" />} />
     <Route path="stores" element={<StoreLocatorPage />} />
     <Route path="diem-ban" element={<StoreLocatorPage />} />
+    <Route path="he-thong-cua-hang" element={<StoreLocatorPage />} />
     <Route path="corporate-gifts" element={<CorporateGiftingPage />} />
     <Route path="qua-tang-doanh-nghiep" element={<CorporateGiftingPage />} />
     <Route path="cafe-arena" element={<CafeArenaPage />} />
@@ -918,6 +919,7 @@ function DeferredOverlayCoordinator({ cleanRoute }: { cleanRoute: string }) {
       <SmartReminderDaemon />
       <MemberPushListener />
       <OfflineIndicator />
+      <PWAUpdateBanner />
       <InvisibleOnboardingDaemon />
       {idleReady && (
         <Suspense fallback={null}>
@@ -959,6 +961,7 @@ function AppLayout() {
           </Routes>
         </Suspense>
         <OfflineIndicator />
+        <PWAUpdateBanner />
       </AppErrorBoundary>
     );
   }
@@ -979,6 +982,7 @@ function AppLayout() {
           </Routes>
         </Suspense>
         <OfflineIndicator />
+        <PWAUpdateBanner />
       </AppErrorBoundary>
     );
   }

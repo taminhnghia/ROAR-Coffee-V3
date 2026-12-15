@@ -1,7 +1,10 @@
 import crypto from 'node:crypto';
 import type { Request, Response, NextFunction } from 'express';
 
-const AUTH_SECRET = process.env.AUTH_SECRET || 'roar-coffee-dev-session-signing-key-2026';
+export const IS_AUTH_SECRET_CONFIGURED = Boolean(process.env.AUTH_SECRET && process.env.AUTH_SECRET.trim().length >= 16);
+const AUTH_SECRET = IS_AUTH_SECRET_CONFIGURED
+  ? String(process.env.AUTH_SECRET).trim()
+  : crypto.randomBytes(32).toString('hex');
 export const SESSION_COOKIE_NAME = 'roar_session';
 
 export const ALL_ADMIN_PERMISSIONS = [

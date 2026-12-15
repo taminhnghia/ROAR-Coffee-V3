@@ -42,6 +42,8 @@ try {
   // ignore
 }
 db.pragma('journal_mode = DELETE');
+db.pragma('busy_timeout = 5000');
+db.pragma('synchronous = NORMAL');
 db.pragma('foreign_keys = ON');
 
 export function initDatabase(): void {

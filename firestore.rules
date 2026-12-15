@@ -850,7 +850,7 @@ service cloud.firestore {
         isValidString(data.voucherCode, 0, 64) &&
         isValidString(data.paymentMethod, 1, 40) &&
         data.paymentStatus in ['unpaid', 'pending_verification', 'paid', 'paid_wallet', 'refunded'] &&
-        data.orderStatus in ['Pending', 'Confirmed', 'Roasting', 'Shipping', 'Completed', 'Cancelled'] &&
+        data.orderStatus in ['Pending', 'Confirmed', 'Processing', 'Roasting', 'Shipping', 'Completed', 'Cancelled', 'Returned'] &&
         isValidString(data.trackingCode, 0, 64) &&
         isValidString(data.notes, 0, 800) &&
         data.items is list &&
@@ -874,7 +874,7 @@ service cloud.firestore {
         data.orderNumber == orderNumber &&
         data.orderNumber.size() >= 4 &&
         data.orderNumber.size() <= 48 &&
-        data.orderStatus in ['Pending', 'Confirmed', 'Roasting', 'Shipping', 'Completed', 'Cancelled'] &&
+        data.orderStatus in ['Pending', 'Confirmed', 'Processing', 'Roasting', 'Shipping', 'Completed', 'Cancelled', 'Returned'] &&
         data.paymentStatus in ['unpaid', 'pending_verification', 'paid', 'paid_wallet', 'refunded'] &&
         isValidString(data.trackingCode, 0, 64) &&
         isValidInt(data.totalVnd, 0, 500000000) &&

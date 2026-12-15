@@ -1898,11 +1898,33 @@ export const CheckoutPage: React.FC = () => {
     }
   }, [cartSubtotalVnd, applyVoucher, pendingVoucherCode]);
 
+  const checkoutIdemKeyRef = useRef<string>('');
+  const checkoutCartSig = useMemo(
+    () =>
+      cart
+        .map((c) => `${c.productId}:${c.sku}:${c.quantity}`)
+        .sort()
+        .join('|'),
+    [cart]
+  );
+
+  useEffect(() => {
+    checkoutIdemKeyRef.current = '';
+  }, [checkoutCartSig, paymentMethod, voucherCode]);
+
   const handleCheckout = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (cart.length === 0) return;
+    if (cart.length === 0 || submitting) return;
     setSubmitting(true);
     try {
+      if (!checkoutIdemKeyRef.current) {
+        const rand =
+          typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+            ? crypto.randomUUID()
+            : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+        checkoutIdemKeyRef.current = `roar-ord-${rand}`;
+      }
+      const idempotencyKey = checkoutIdemKeyRef.current;
       const planNote =
         deliveryPlan === 'once'
           ? ''
@@ -1929,7 +1951,10 @@ export const CheckoutPage: React.FC = () => {
       const submittedNotes = [notes.trim(), giftWrapNote, carrierNote, scheduleNote, planNote].filter(Boolean).join(' | ');
       const res = await apiFetch('/api/orders', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'Idempotency-Key': idempotencyKey,
+        },
         body: JSON.stringify({
           customerName,
           customerEmail,
@@ -1969,6 +1994,7 @@ export const CheckoutPage: React.FC = () => {
       }));
       const d = await res.json();
       if (res.ok) {
+        checkoutIdemKeyRef.current = '';
         trackSocialFlowUtmConversion({
           eventType: 'order',
           revenueVnd: Number(d.order?.total_vnd || d.totalVnd || 0),

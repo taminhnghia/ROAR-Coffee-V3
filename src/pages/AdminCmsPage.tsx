@@ -105,6 +105,7 @@ import type { SocialFlowOverviewPayload } from '../lib/socialflowShared';
 
 const AdminWalletPointsPanel = lazyNamedWithRetry(() => import('../components/AdminWalletPointsPanel'), 'AdminWalletPointsPanel');
 const AdminProductionVaultPanel = lazyNamedWithRetry(() => import('../components/admin/AdminProductionVaultPanel'), 'AdminProductionVaultPanel');
+const AdminProductionReadinessPanel = lazyNamedWithRetry(() => import('../components/admin/AdminProductionReadinessPanel'), 'AdminProductionReadinessPanel');
 const AdminOrderReceiptModal = lazyNamedWithRetry(() => import('../components/admin/AdminOrderReceiptModal'), 'AdminOrderReceiptModal');
 const AdminBulkOrderBar = lazyNamedWithRetry(() => import('../components/admin/AdminBulkOrderBar'), 'AdminBulkOrderBar');
 const AdminPromoImpactSimulator = lazyNamedWithRetry(() => import('../components/admin/AdminPromoImpactSimulator'), 'AdminPromoImpactSimulator');
@@ -1900,6 +1901,7 @@ export const AdminCmsPage: React.FC = () => {
                 onNavigate={selectSection}
                 showToast={showToast}
               />
+              <AdminProductionReadinessPanel onNavigate={selectSection} />
               <AdminOverviewDashboard
                 overview={overview}
                 user={user}

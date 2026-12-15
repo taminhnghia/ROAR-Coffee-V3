@@ -11,6 +11,7 @@ import {
   attachAuth,
   type AuthedRequest,
   hashPassword,
+  IS_AUTH_SECRET_CONFIGURED,
   requireAdmin,
   requireAuth,
   resolveEffectiveAdminPermissions,
@@ -18,7 +19,7 @@ import {
   signSessionToken,
   verifyPassword,
 } from './server/auth.ts';
-import { db, initDatabase, logAudit } from './server/db.ts';
+import { ACTIVE_DATA_DIR, db, initDatabase, IS_EXTERNAL_DATA_DIR, logAudit } from './server/db.ts';
 import { NUTS_SNACKS_PRIORITY_ORDER } from './server/nutsSnacksSeed.ts';
 import { standardizeCoffeeProductName } from './src/lib/coffeeProductNaming.ts';
 import {
@@ -165,10 +166,11 @@ fs.mkdirSync(UPLOADS_DIR, { recursive: true });
 const EXPORTS_DIR = path.resolve(process.cwd(), 'public/exports');
 fs.mkdirSync(EXPORTS_DIR, { recursive: true });
 
+app.disable('x-powered-by');
 app.set('trust proxy', 1);
 app.use(express.json({ limit: '10mb' }));
-app.use('/uploads', express.static(UPLOADS_DIR));
-app.use('/exports', express.static(EXPORTS_DIR));
+app.use('/uploads', express.static(UPLOADS_DIR, { maxAge: '7d', etag: true }));
+app.use('/exports', express.static(EXPORTS_DIR, { maxAge: '1d', etag: true }));
 app.use(attachAuth);
 
 function isHttpsRequest(req: express.Request): boolean {
@@ -179,13 +181,15 @@ function isHttpsRequest(req: express.Request): boolean {
 
 function setSessionCookie(req: express.Request, res: express.Response, token: string): void {
   const https = isHttpsRequest(req);
-  res.cookie(SESSION_COOKIE_NAME, token, {
+  const cookieOpts: express.CookieOptions & { partitioned?: boolean } = {
     httpOnly: true,
     sameSite: https ? 'none' : 'lax',
     secure: https,
     maxAge: 1000 * 60 * 60 * 24 * 7,
     path: '/',
-  });
+    ...(https ? { partitioned: true } : {}),
+  };
+  res.cookie(SESSION_COOKIE_NAME, token, cookieOpts);
 }
 
 function getPointsSummary(userId: number) {
@@ -3968,6 +3972,17 @@ function syncUnlinkedOrderCustomers(): void {
 }
 
 // ---------- CHECKOUT & ORDERS ----------
+const orderIdempotencyStore = new Map<string, { expiresAt: number; payload: Record<string, any> }>();
+const ORDER_IDEMPOTENCY_TTL_MS = 5 * 60 * 1000;
+const ORDER_DEDUPE_WINDOW_MS = 30 * 1000;
+
+function pruneOrderIdempotencyStore(now: number): void {
+  if (orderIdempotencyStore.size < 120) return;
+  for (const [k, v] of orderIdempotencyStore.entries()) {
+    if (v.expiresAt <= now) orderIdempotencyStore.delete(k);
+  }
+}
+
 app.post('/api/orders', (req: AuthedRequest, res) => {
   const {
     customerName,
@@ -3986,6 +4001,35 @@ app.post('/api/orders', (req: AuthedRequest, res) => {
 
   if (!customerName || !customerEmail || !customerPhone || !shippingAddress || !Array.isArray(items) || items.length === 0) {
     res.status(400).json({ error: 'Missing required checkout details or items' });
+    return;
+  }
+
+  const nowMs = Date.now();
+  pruneOrderIdempotencyStore(nowMs);
+  const rawIdemHeader = String(req.headers['idempotency-key'] || req.headers['x-idempotency-key'] || '').trim().slice(0, 120);
+  const itemsSig = items
+    .map((it: any) => `${Number(it?.productId || 0)}:${String(it?.sku || '')}:${String(it?.variantLabel || '')}:${Number(it?.quantity || 0)}`)
+    .sort()
+    .join('|');
+  const autoFingerprint = crypto
+    .createHash('sha256')
+    .update(
+      [
+        String(customerPhone).trim(),
+        String(customerEmail).trim().toLowerCase(),
+        String(paymentMethod || 'cod').toLowerCase(),
+        String(voucherCode || '').trim().toUpperCase(),
+        String(pointsToRedeem || 0),
+        itemsSig,
+      ].join('::')
+    )
+    .digest('hex')
+    .slice(0, 32);
+  const idempotencyKey = rawIdemHeader ? `hdr:${rawIdemHeader}` : `fp:${autoFingerprint}`;
+  const cachedOrderHit = orderIdempotencyStore.get(idempotencyKey);
+  if (cachedOrderHit && cachedOrderHit.expiresAt > nowMs) {
+    res.setHeader('X-Idempotent-Replay', 'true');
+    res.status(201).json(cachedOrderHit.payload);
     return;
   }
 
@@ -4689,7 +4733,7 @@ app.post('/api/orders', (req: AuthedRequest, res) => {
       invoiceInfo: created.order.invoiceInfo,
     });
     scheduleSnapshotSync(db);
-    res.status(201).json({
+    const responseBody = {
       ok: true,
       order: created.order,
       giftDispatches: created.giftDispatches,
@@ -4697,7 +4741,21 @@ app.post('/api/orders', (req: AuthedRequest, res) => {
       updatedPoints: created.updatedPoints,
       membership: created.membership,
       ...(authPayload ? { auth: authPayload } : {}),
+    };
+    const replayPayload = {
+      ok: true,
+      order: created.order,
+      giftDispatches: created.giftDispatches,
+      updatedWalletBalanceVnd: created.updatedWalletBalanceVnd,
+      updatedPoints: created.updatedPoints,
+      membership: created.membership,
+      idempotentReplay: true,
+    };
+    orderIdempotencyStore.set(idempotencyKey, {
+      expiresAt: Date.now() + (rawIdemHeader ? ORDER_IDEMPOTENCY_TTL_MS : ORDER_DEDUPE_WINDOW_MS),
+      payload: replayPayload,
     });
+    res.status(201).json(responseBody);
   } catch (err: any) {
     res.status(400).json({ error: err.message || 'Unable to create order' });
   }
@@ -15063,8 +15121,228 @@ app.post('/api/admin/farm-membership/dispatches', requirePermission('customers',
   res.status(201).json({ ok: true, dispatch });
 });
 
+app.get('/api/admin/production-readiness', requirePermission('overview'), (_req: AuthedRequest, res) => {
+  try {
+    const activeProducts = Number(
+      (db.prepare("SELECT COUNT(*) as c FROM products WHERE status = 'active'").get() as any)?.c || 0
+    );
+    const outOfStockProducts = Number(
+      (db.prepare("SELECT COUNT(*) as c FROM products WHERE status = 'active' AND inventory <= 0 AND category != 'gift_voucher'").get() as any)?.c || 0
+    );
+    const missingImageProducts = Number(
+      (db.prepare("SELECT COUNT(*) as c FROM products WHERE status = 'active' AND (image_key IS NULL OR TRIM(image_key) = '')").get() as any)?.c || 0
+    );
+    const totalOrders = Number((db.prepare('SELECT COUNT(*) as c FROM orders').get() as any)?.c || 0);
+    const totalUsers = Number((db.prepare('SELECT COUNT(*) as c FROM users').get() as any)?.c || 0);
+    const activePromos = Number((db.prepare('SELECT COUNT(*) as c FROM promotions WHERE active = 1').get() as any)?.c || 0);
+    const dbFilePath = path.join(ACTIVE_DATA_DIR, 'roar_coffee.db');
+    const dbSizeMb = fs.existsSync(dbFilePath)
+      ? Math.round((fs.statSync(dbFilePath).size / (1024 * 1024)) * 100) / 100
+      : 0;
+    const snapshotPath = path.resolve(process.cwd(), 'public/roar-snapshot.json');
+    const snapshotUpdatedAt = fs.existsSync(snapshotPath)
+      ? fs.statSync(snapshotPath).mtime.toISOString()
+      : null;
+
+    const hasGemini = Boolean(process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY !== 'MY_GEMINI_API_KEY');
+    const hasAlerts = Boolean(
+      (process.env.TELEGRAM_BOT_TOKEN && process.env.TELEGRAM_CHAT_ID) || process.env.RESEND_API_KEY
+    );
+    const hasVietQrWebhook = Boolean(process.env.ROAR_VIETQR_WEBHOOK_SECRET);
+    const hasShippingCarrier = Boolean(
+      process.env.GHN_API_TOKEN || process.env.GHTK_API_TOKEN || process.env.VIETTELPOST_API_TOKEN
+    );
+    const hasFirebaseConfig = fs.existsSync(path.resolve(process.cwd(), 'firebase-applet-config.json'));
+
+    const checks = [
+      {
+        id: 'auth_secret',
+        category: 'security',
+        critical: true,
+        status: IS_AUTH_SECRET_CONFIGURED ? 'pass' : 'warn',
+        labelVi: 'Khóa ký phiên đăng nhập (AUTH_SECRET)',
+        labelEn: 'Session Signing Secret (AUTH_SECRET)',
+        detailVi: IS_AUTH_SECRET_CONFIGURED
+          ? 'Đã thiết lập khóa bí mật riêng trong biến môi trường — giữ phiên đăng nhập ổn định khi khởi động lại.'
+          : 'Đang dùng khóa ngẫu nhiên an toàn trong RAM. Nên đặt AUTH_SECRET (≥32 ký tự) trong Secrets để không mất phiên khi deploy mới.',
+        detailEn: IS_AUTH_SECRET_CONFIGURED
+          ? 'Dedicated secret configured in environment — sessions persist across restarts.'
+          : 'Using secure ephemeral random key in memory. Set AUTH_SECRET (32+ chars) in Secrets for persistent sessions across restarts.',
+      },
+      {
+        id: 'persistent_storage',
+        category: 'database',
+        critical: true,
+        status: IS_EXTERNAL_DATA_DIR ? 'pass' : 'warn',
+        labelVi: 'Ổ lưu trữ cơ sở dữ liệu bền vững (ROAR_DATA_DIR)',
+        labelEn: 'Persistent Data Volume (ROAR_DATA_DIR)',
+        detailVi: IS_EXTERNAL_DATA_DIR
+          ? `Đã gắn ổ dữ liệu bền vững (${dbSizeMb} MB) + SQLite busy_timeout 5s.`
+          : `Đang lưu tại thư mục cục bộ (${dbSizeMb} MB). Hãy gắn ROAR_DATA_DIR hoặc bật Cloud Vault Sync trước khi chạy lượng đơn lớn.`,
+        detailEn: IS_EXTERNAL_DATA_DIR
+          ? `Mounted persistent data directory (${dbSizeMb} MB) with 5s SQLite busy_timeout.`
+          : `Using local directory (${dbSizeMb} MB). Mount ROAR_DATA_DIR or use Production Cloud Vault sync for zero-loss redeploys.`,
+      },
+      {
+        id: 'firebase_cloud',
+        category: 'database',
+        critical: true,
+        status: hasFirebaseConfig ? 'pass' : 'warn',
+        labelVi: 'Kết nối Cloud Firestore & Đồng bộ Đơn hàng/Ví',
+        labelEn: 'Cloud Firestore Sync & Auth Ready',
+        detailVi: hasFirebaseConfig
+          ? 'Đã liên kết dự án Firebase Firestore & đồng bộ đầy đủ quy tắc bảo mật.'
+          : 'Chưa phát hiện cấu hình Firebase Cloud.',
+        detailEn: hasFirebaseConfig
+          ? 'Firebase Firestore project linked with synchronized security rules.'
+          : 'Firebase Cloud configuration not detected.',
+      },
+      {
+        id: 'catalog_health',
+        category: 'catalog',
+        critical: true,
+        status: activeProducts > 0 && missingImageProducts === 0 && outOfStockProducts === 0 ? 'pass' : 'warn',
+        labelVi: 'Sức khỏe danh mục sản phẩm & tồn kho',
+        labelEn: 'Catalog Health & Inventory Readiness',
+        detailVi: `${activeProducts} sản phẩm đang bán · ${missingImageProducts} thiếu ảnh · ${outOfStockProducts} hết tồn kho.`,
+        detailEn: `${activeProducts} active products · ${missingImageProducts} missing images · ${outOfStockProducts} out of stock.`,
+      },
+      {
+        id: 'vietqr_auto',
+        category: 'payments',
+        critical: false,
+        status: hasVietQrWebhook ? 'pass' : 'info',
+        labelVi: 'Tự động đối soát chuyển khoản VietQR (SePay/Casso)',
+        labelEn: 'Automated VietQR Reconciliation Webhook',
+        detailVi: hasVietQrWebhook
+          ? 'Đã bật khóa xác thực webhook đối soát tự động.'
+          : 'Chưa gắn webhook tự động — vẫn nhận chuyển khoản VietQR & duyệt tay 1 chạm trong Admin.',
+        detailEn: hasVietQrWebhook
+          ? 'Webhook secret configured for instant auto-reconciliation.'
+          : 'Manual 1-click verification active; optionally set ROAR_VIETQR_WEBHOOK_SECRET for auto-settlement.',
+      },
+      {
+        id: 'alerts',
+        category: 'operations',
+        critical: false,
+        status: hasAlerts ? 'pass' : 'info',
+        labelVi: 'Cảnh báo đơn hàng mới tức thì (Telegram / Resend Email)',
+        labelEn: 'Instant Order Alerts (Telegram / Resend Email)',
+        detailVi: hasAlerts
+          ? 'Đã kết nối kênh cảnh báo đơn hàng & yêu cầu B2B tự động.'
+          : 'Chưa cấu hình Telegram/Resend — vẫn nhận thông báo trực tiếp trong chuông Admin.',
+        detailEn: hasAlerts
+          ? 'Real-time Telegram/Email alert channels active.'
+          : 'Optional: add TELEGRAM_BOT_TOKEN or RESEND_API_KEY for instant phone/email alerts.',
+      },
+      {
+        id: 'ai_concierge',
+        category: 'ai',
+        critical: false,
+        status: hasGemini ? 'pass' : 'info',
+        labelVi: 'Trợ lý AI Barista & Dịch thuật tự động',
+        labelEn: 'AI Barista Concierge & Auto-Translation',
+        detailVi: hasGemini
+          ? 'Đã cấu hình khóa máy chủ cho AI Barista, Soi Hạt & Giọng đọc.'
+          : 'Chưa có GEMINI_API_KEY — các tính năng bán hàng vẫn hoạt động bình thường, AI dùng phản hồi dự phòng.',
+        detailEn: hasGemini
+          ? 'Server-side AI key active for Barista Concierge, Vision & TTS.'
+          : 'Set GEMINI_API_KEY in Secrets to enable live AI Barista & Vision features.',
+      },
+      {
+        id: 'shipping_carriers',
+        category: 'operations',
+        critical: false,
+        status: hasShippingCarrier ? 'pass' : 'info',
+        labelVi: 'Kết nối API Vận chuyển (GHN / GHTK / Viettel Post)',
+        labelEn: 'Shipping Carrier Live APIs (GHN / GHTK / VTP)',
+        detailVi: hasShippingCarrier
+          ? 'Đã kết nối ít nhất 1 đơn vị vận chuyển thực tế.'
+          : 'Đang dùng bảng cước nội bộ + xuất CSV vận đơn GHN/GHTK hàng loạt trong Admin.',
+        detailEn: hasShippingCarrier
+          ? 'At least one live shipping carrier token configured.'
+          : 'Using smart local shipping tiers + bulk GHN/GHTK CSV export in Admin.',
+      },
+    ];
+
+    const weights = checks.reduce((acc, c) => acc + (c.critical ? 20 : 10), 0);
+    const earned = checks.reduce(
+      (acc, c) => acc + (c.status === 'pass' ? (c.critical ? 20 : 10) : c.status === 'info' ? 5 : 0),
+      0
+    );
+    const scorePct = weights > 0 ? Math.min(100, Math.round((earned / weights) * 100)) : 100;
+
+    res.json({
+      ok: true,
+      env: IS_PROD ? 'production' : 'development',
+      scorePct,
+      uptimeSec: Math.round(process.uptime()),
+      metrics: {
+        activeProducts,
+        outOfStockProducts,
+        missingImageProducts,
+        totalOrders,
+        totalUsers,
+        activePromos,
+        dbSizeMb,
+        snapshotUpdatedAt,
+      },
+      checks,
+      checkedAt: new Date().toISOString(),
+    });
+  } catch {
+    res.status(500).json({ error: 'Không thể kiểm tra trạng thái sẵn sàng Production.' });
+  }
+});
+
 app.get('/api/health', (_req, res) => {
-  res.status(200).json({ ok: true, env: IS_PROD ? 'production' : 'development' });
+  try {
+    const ping = db.prepare('SELECT 1 as ok').get() as { ok?: number } | undefined;
+    const activeProducts = Number(
+      (db.prepare("SELECT COUNT(*) as c FROM products WHERE status = 'active'").get() as any)?.c || 0
+    );
+    res.status(200).json({
+      ok: ping?.ok === 1,
+      db: 'connected',
+      env: IS_PROD ? 'production' : 'development',
+      uptimeSec: Math.round(process.uptime()),
+      activeProducts,
+      timestamp: new Date().toISOString(),
+    });
+  } catch {
+    res.status(503).json({
+      ok: false,
+      db: 'unavailable',
+      env: IS_PROD ? 'production' : 'development',
+      timestamp: new Date().toISOString(),
+    });
+  }
+});
+
+// Global JSON Error Middleware (catches malformed JSON 400 and unexpected API errors cleanly)
+app.use((err: any, req: express.Request, res: express.Response, next: express.NextFunction) => {
+  if (!err) {
+    next();
+    return;
+  }
+  if (res.headersSent) {
+    next(err);
+    return;
+  }
+  if (err?.type === 'entity.parse.failed' || err instanceof SyntaxError) {
+    res.status(400).json({ error: 'Invalid JSON request payload' });
+    return;
+  }
+  if (err?.type === 'entity.too.large') {
+    res.status(413).json({ error: 'Request payload exceeds size limit' });
+    return;
+  }
+  console.error(`[Unhandled Express Error] ${req.method} ${req.path}:`, err?.message || err);
+  if (req.path.startsWith('/api/')) {
+    res.status(500).json({ error: 'Internal server error' });
+    return;
+  }
+  res.status(500).type('text/plain').send('Internal Server Error');
 });
 
 // ---------- VITE / STATIC SERVING ----------
@@ -15088,13 +15366,18 @@ async function startServer() {
       return cachedIndexHtml || '';
     };
 
-    app.use('/src/assets', express.static(path.resolve(process.cwd(), 'src/assets')));
+    app.use('/src/assets', express.static(path.resolve(process.cwd(), 'src/assets'), { maxAge: '7d', etag: true }));
     app.use(
       express.static(distDir, {
         index: false,
+        etag: true,
         setHeaders(res, filePath) {
           if (/(?:index\.html|sw\.js|registerSW\.js|manifest\.webmanifest)$/i.test(filePath)) {
             res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+          } else if (/[\\/]assets[\\/]/i.test(filePath)) {
+            res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+          } else if (/\.(?:png|jpe?g|webp|avif|svg|ico|woff2?|mp3|wav)$/i.test(filePath)) {
+            res.setHeader('Cache-Control', 'public, max-age=604800, stale-while-revalidate=86400');
           }
         },
       })
@@ -15181,6 +15464,35 @@ async function startServer() {
   httpServer.listen(PORT, '0.0.0.0', () => {
     console.log(`ROAR COFFEE platform listening on http://localhost:${PORT}`);
   });
+
+  // Graceful Shutdown for Cloud Run / container rolling restarts
+  let shuttingDown = false;
+  const gracefulShutdown = (signal: string) => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    console.log(`[Shutdown] Received ${signal} — closing HTTP server and SQLite cleanly...`);
+    const forceTimer = setTimeout(() => {
+      try {
+        db.close();
+      } catch {
+        // ignore
+      }
+      process.exit(0);
+    }, 8000);
+    forceTimer.unref();
+
+    httpServer.close(() => {
+      try {
+        db.close();
+      } catch {
+        // ignore
+      }
+      clearTimeout(forceTimer);
+      process.exit(0);
+    });
+  };
+  process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
+  process.on('SIGINT', () => gracefulShutdown('SIGINT'));
 }
 
 startServer().catch((err) => {

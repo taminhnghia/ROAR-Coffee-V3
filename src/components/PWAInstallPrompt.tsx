@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Download, Share, Smartphone, Wifi, WifiOff, X } from 'lucide-react';
+import { Download, RefreshCw, Share, Smartphone, Wifi, WifiOff, X } from 'lucide-react';
 import { useI18n } from '../i18n/I18nContext';
 import { useOnlineStatus, usePWAInstall } from '../hooks/usePWAInstall';
 import { TOTAL_GAMES_COUNT } from '../lib/gamesCatalog';
@@ -298,6 +298,106 @@ export const OfflineIndicator: React.FC = () => {
           'Offline Mode — Cart & cached catalog remain active.'
         )}
       </span>
+    </div>
+  );
+};
+
+export const PWAUpdateBanner: React.FC = () => {
+  const { t } = useI18n();
+  const [updateReady, setUpdateReady] = useState(false);
+  const [dismissed, setDismissed] = useState(false);
+  const waitingWorkerRef = useRef<ServiceWorker | null>(null);
+
+  useEffect(() => {
+    if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
+
+    let cancelled = false;
+    const hadController = Boolean(navigator.serviceWorker.controller);
+
+    const handleControllerChange = () => {
+      if (!cancelled && hadController) {
+        setUpdateReady(true);
+      }
+    };
+
+    const bindRegistration = (reg: ServiceWorkerRegistration) => {
+      if (cancelled) return;
+      if (reg.waiting && hadController) {
+        waitingWorkerRef.current = reg.waiting;
+        setUpdateReady(true);
+      }
+      reg.addEventListener('updatefound', () => {
+        const installing = reg.installing;
+        if (!installing) return;
+        installing.addEventListener('statechange', () => {
+          if (installing.state === 'installed' && navigator.serviceWorker.controller && !cancelled) {
+            waitingWorkerRef.current = reg.waiting || installing;
+            setUpdateReady(true);
+          }
+        });
+      });
+    };
+
+    navigator.serviceWorker.addEventListener('controllerchange', handleControllerChange);
+    navigator.serviceWorker
+      .getRegistration()
+      .then((reg) => {
+        if (reg) bindRegistration(reg);
+      })
+      .catch(() => {});
+
+    return () => {
+      cancelled = true;
+      navigator.serviceWorker.removeEventListener('controllerchange', handleControllerChange);
+    };
+  }, []);
+
+  if (!updateReady || dismissed) return null;
+
+  const handleApplyUpdate = () => {
+    const waiting = waitingWorkerRef.current;
+    if (waiting) {
+      try {
+        waiting.postMessage({ type: 'SKIP_WAITING' });
+      } catch {
+        // fallback to direct reload
+      }
+    }
+    window.location.reload();
+  };
+
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className="fixed bottom-20 lg:bottom-5 right-4 z-[105] max-w-sm rounded-xl bg-[#002D1B]/95 text-[#F8F5EF] border border-[#C6A667]/50 shadow-2xl px-3.5 py-2.5 flex items-center gap-3 backdrop-blur-md"
+    >
+      <div className="w-8 h-8 rounded-lg bg-[#C6A667]/20 text-[#C6A667] flex items-center justify-center shrink-0">
+        <RefreshCw className="w-4 h-4" />
+      </div>
+      <div className="min-w-0 flex-1">
+        <p className="text-xs font-bold text-white leading-tight">
+          {t('ROAR COFFEE có bản cập nhật mới', 'New ROAR COFFEE update available')}
+        </p>
+        <p className="text-[11px] text-[#F8F5EF]/75 leading-snug mt-0.5">
+          {t('Tải lại để dùng tính năng & dữ liệu mới nhất.', 'Refresh to load the latest improvements.')}
+        </p>
+      </div>
+      <button
+        type="button"
+        onClick={handleApplyUpdate}
+        className="px-2.5 py-1.5 rounded-lg bg-[#C6A667] hover:bg-[#d8b878] text-[#111111] text-[11px] font-bold shrink-0 cursor-pointer"
+      >
+        {t('Cập nhật', 'Update')}
+      </button>
+      <button
+        type="button"
+        onClick={() => setDismissed(true)}
+        aria-label={t('Để sau', 'Later')}
+        className="p-1 rounded-md text-[#F8F5EF]/70 hover:text-white cursor-pointer shrink-0"
+      >
+        <X className="w-3.5 h-3.5" />
+      </button>
     </div>
   );
 };

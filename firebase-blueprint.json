@@ -1659,7 +1659,7 @@
         "voucherCode": { "type": "string", "maxLength": 64 },
         "paymentMethod": { "type": "string", "maxLength": 40 },
         "paymentStatus": { "type": "string", "enum": ["unpaid", "pending_verification", "paid", "paid_wallet", "refunded"] },
-        "orderStatus": { "type": "string", "enum": ["Pending", "Confirmed", "Roasting", "Shipping", "Completed", "Cancelled"] },
+        "orderStatus": { "type": "string", "enum": ["Pending", "Confirmed", "Processing", "Roasting", "Shipping", "Completed", "Cancelled", "Returned"] },
         "trackingCode": { "type": "string", "maxLength": 64 },
         "notes": { "type": "string", "maxLength": 800 },
         "items": { "type": "array" },
@@ -1674,7 +1674,7 @@
       "type": "object",
       "properties": {
         "orderNumber": { "type": "string", "minLength": 4, "maxLength": 48, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "orderStatus": { "type": "string", "enum": ["Pending", "Confirmed", "Roasting", "Shipping", "Completed", "Cancelled"] },
+        "orderStatus": { "type": "string", "enum": ["Pending", "Confirmed", "Processing", "Roasting", "Shipping", "Completed", "Cancelled", "Returned"] },
         "paymentStatus": { "type": "string", "enum": ["unpaid", "pending_verification", "paid", "paid_wallet", "refunded"] },
         "trackingCode": { "type": "string", "maxLength": 64 },
         "totalVnd": { "type": "integer" },
