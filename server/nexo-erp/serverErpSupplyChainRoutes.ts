@@ -12,7 +12,9 @@ import type {
   ErpStockMove,
   ErpSubModuleId,
   ErpSuiteState,
+  ErpStockRoute,
   ErpWarehouseLocation,
+  ErpWarehouseSubLocation,
   ErpWarehouseTransfer,
   ErpWarehouseTransferLine,
 } from '../../src/nexo-erp/types/erpTypes';
@@ -20,6 +22,7 @@ import type { ErpRouterDeps } from './serverErpRoutes';
 import { recordCashMovementFromExternal } from './serverErpCashRoutes.js';
 import { isAccountingPeriodLocked } from './serverErpStoreOmniRoutes.js';
 import { mergeRoarCoffeeLotsIntoStock } from './serverRoarCoffeeCatalog.js';
+import { requireErpSetupPermission } from './serverErpRbacHelper.ts';
 
 function uid(prefix: string): string {
   return `${prefix}_${Date.now().toString(36)}_${crypto.randomBytes(2).toString('hex')}`;
@@ -2667,5 +2670,474 @@ export function registerErpSupplyChainRoutes(app: express.Express, deps: ErpRout
 
     saveFullState(state);
     res.json({ ok: true, debt, state });
+  });
+
+
+  const VALID_WH_TYPES: Array<ErpWarehouseLocation['type']> = [
+    'central_dc',
+    'retail_store',
+    'fnb_outlet',
+    'cold_storage',
+    'branch',
+    'transit_hub',
+  ];
+
+  app.post('/api/erp/wms/warehouses', (req, res) => {
+    const session = deps.requireMemberSession(req, res);
+    if (!session) return;
+    const body = req.body ?? {};
+    const state = readFullState();
+    if (!requireErpSetupPermission(req, res, () => session, state, 'edit_config')) {
+      return;
+    }
+
+    const name = clampStr(body.name, 140);
+    if (!name) {
+      res.status(400).json({ error: 'Vui lòng nhập Tên Kho / Cửa hàng / Chi nhánh.' });
+      return;
+    }
+
+    const rawCode = clampStr(body.code, 28)
+      .toUpperCase()
+      .replace(/[^A-Z0-9_-]+/g, '-');
+    const code = rawCode || `KHO-${String((state.warehouses || []).length + 1).padStart(2, '0')}`;
+    if ((state.warehouses || []).some((w) => w.code.toUpperCase() === code.toUpperCase())) {
+      res.status(400).json({ error: `Mã kho / chi nhánh "${code}" đã tồn tại. Vui lòng chọn mã khác.` });
+      return;
+    }
+
+    const type: ErpWarehouseLocation['type'] = VALID_WH_TYPES.includes(body.type)
+      ? body.type
+      : 'branch';
+    const inboundSteps: 1 | 2 | 3 =
+      body.inboundSteps === 3 ? 3 : body.inboundSteps === 2 ? 2 : 1;
+    const outboundSteps: 1 | 2 | 3 =
+      body.outboundSteps === 3 ? 3 : body.outboundSteps === 2 ? 2 : 1;
+    const resupplyMode: ErpWarehouseLocation['resupplyMode'] =
+      body.resupplyMode === 'buy' ||
+      body.resupplyMode === 'resupply_from_warehouse' ||
+      body.resupplyMode === 'manufacture' ||
+      body.resupplyMode === 'buy_and_resupply'
+        ? body.resupplyMode
+        : type === 'central_dc'
+          ? 'buy'
+          : 'resupply_from_warehouse';
+
+    const resupplyFromWh = (state.warehouses || []).find(
+      (w) => w.id === clampStr(body.resupplyFromWarehouseId, 60)
+    );
+    const defaultWh = (state.warehouses || []).find(
+      (w) => w.id === clampStr(body.defaultWarehouseId, 60)
+    );
+    const validBizLocTypes: NonNullable<ErpWarehouseLocation['businessLocationType']>[] = [
+      'headquarters',
+      'branch',
+      'store',
+      'warehouse',
+      'business_point',
+    ];
+    const businessLocationType: ErpWarehouseLocation['businessLocationType'] = validBizLocTypes.includes(
+      body.businessLocationType
+    )
+      ? body.businessLocationType
+      : type === 'retail_store' || type === 'fnb_outlet'
+        ? 'store'
+        : type === 'branch'
+          ? 'branch'
+          : 'warehouse';
+    const nowIso = new Date().toISOString();
+
+    const locations: ErpWarehouseSubLocation[] = [
+      { id: uid('loc'), code: `${code}/INPUT`, name: 'Khu vực Tiếp nhận (Input)', usage: 'input', active: true },
+      ...(inboundSteps === 3
+        ? [{ id: uid('loc'), code: `${code}/QC`, name: 'Khu vực Kiểm định QC', usage: 'qc' as const, active: true }]
+        : []),
+      { id: uid('loc'), code: `${code}/STOCK`, name: 'Kho Lưu trữ Chính (FEFO Stock)', usage: 'internal', active: true },
+      { id: uid('loc'), code: `${code}/OUTPUT`, name: 'Khu vực Soạn & Chờ xuất (Output)', usage: 'output', active: true },
+      { id: uid('loc'), code: `${code}/SCRAP`, name: 'Kho Hàng lỗi / Hết hạn (Scrap)', usage: 'scrap', active: true },
+    ];
+
+    const created: ErpWarehouseLocation = {
+      id: uid('wh'),
+      code,
+      name,
+      type,
+      address: clampStr(body.address, 220) || 'Chưa cập nhật địa chỉ',
+      city: clampStr(body.city, 80) || undefined,
+      legalEntityName: clampStr(body.legalEntityName, 180) || undefined,
+      taxCode: clampStr(body.taxCode, 32) || undefined,
+      defaultWarehouseId: defaultWh?.id || resupplyFromWh?.id || undefined,
+      businessLocationType,
+      managerName: clampStr(body.managerName, 80) || session.payload.fullName || 'Quản lý Kho',
+      phone: clampStr(body.phone, 32) || undefined,
+      active: body.active !== false,
+      inboundSteps,
+      outboundSteps,
+      resupplyMode,
+      resupplyFromWarehouseId: resupplyFromWh?.id,
+      resupplyFromWarehouseName: resupplyFromWh?.name,
+      linkedSalesChannel: clampStr(body.linkedSalesChannel, 48) || undefined,
+      allowNegativeStock: Boolean(body.allowNegativeStock),
+      locations,
+      updatedAt: nowIso,
+    };
+
+    state.warehouses = [...(state.warehouses || []), created];
+
+    // Auto-create resupply Stock Route when linked to a parent hub warehouse
+    if (resupplyFromWh && (resupplyMode === 'resupply_from_warehouse' || resupplyMode === 'buy_and_resupply')) {
+      const route: ErpStockRoute = {
+        id: uid('route'),
+        code: `LUONG-${resupplyFromWh.code.slice(0, 6)}-${code.slice(0, 6)}`,
+        name: `Điều chuyển Bổ sung: ${resupplyFromWh.name} → ${created.name}`,
+        routeType: 'wh_to_branch',
+        sourceWarehouseId: resupplyFromWh.id,
+        sourceLabel: resupplyFromWh.name,
+        destWarehouseId: created.id,
+        destLabel: created.name,
+        steps: inboundSteps,
+        triggerMode: 'min_stock_reorder',
+        leadTimeDays: 1,
+        active: true,
+        note: `Tự động tạo luồng cấp hàng cho ${created.name}.`,
+        updatedAt: nowIso,
+      };
+      state.stockRoutes = [route, ...(state.stockRoutes || [])];
+    }
+
+    appendLog(
+      state,
+      'warehouse_wms',
+      created.code,
+      session.payload.fullName || 'Quản trị Kho',
+      `Tạo mới ${type === 'retail_store' ? 'Cửa hàng' : type === 'branch' ? 'Chi nhánh' : 'Kho'} "${created.name}" (Nhập ${inboundSteps} bước · Xuất ${outboundSteps} bước).`
+    );
+    saveFullState(state);
+    res.json({ ok: true, warehouse: created, state });
+  });
+
+  app.patch('/api/erp/wms/warehouses/:id', (req, res) => {
+    const session = deps.requireMemberSession(req, res);
+    if (!session) return;
+    const body = req.body ?? {};
+    const state = readFullState();
+    if (!requireErpSetupPermission(req, res, () => session, state, 'edit_config')) {
+      return;
+    }
+    const list = state.warehouses || [];
+    const target = list.find((w) => w.id === req.params.id);
+    if (!target) {
+      res.status(404).json({ error: 'Không tìm thấy Kho / Cửa hàng / Chi nhánh.' });
+      return;
+    }
+
+    if (body.name !== undefined && clampStr(body.name, 140)) target.name = clampStr(body.name, 140);
+    if (body.type && VALID_WH_TYPES.includes(body.type)) target.type = body.type;
+    if (body.address !== undefined) target.address = clampStr(body.address, 220);
+    if (body.city !== undefined) target.city = clampStr(body.city, 80) || undefined;
+    if (body.legalEntityName !== undefined) target.legalEntityName = clampStr(body.legalEntityName, 180) || undefined;
+    if (body.taxCode !== undefined) target.taxCode = clampStr(body.taxCode, 32) || undefined;
+    if (body.defaultWarehouseId !== undefined) {
+      const defWh = list.find((w) => w.id === clampStr(body.defaultWarehouseId, 60));
+      target.defaultWarehouseId = defWh?.id || undefined;
+    }
+    if (
+      body.businessLocationType === 'headquarters' ||
+      body.businessLocationType === 'branch' ||
+      body.businessLocationType === 'store' ||
+      body.businessLocationType === 'warehouse' ||
+      body.businessLocationType === 'business_point'
+    ) {
+      target.businessLocationType = body.businessLocationType;
+    }
+    if (body.managerName !== undefined) target.managerName = clampStr(body.managerName, 80);
+    if (body.phone !== undefined) target.phone = clampStr(body.phone, 32) || undefined;
+    if (body.active !== undefined) target.active = Boolean(body.active);
+    if (body.inboundSteps === 1 || body.inboundSteps === 2 || body.inboundSteps === 3) {
+      target.inboundSteps = body.inboundSteps;
+    }
+    if (body.outboundSteps === 1 || body.outboundSteps === 2 || body.outboundSteps === 3) {
+      target.outboundSteps = body.outboundSteps;
+    }
+    if (
+      body.resupplyMode === 'buy' ||
+      body.resupplyMode === 'resupply_from_warehouse' ||
+      body.resupplyMode === 'manufacture' ||
+      body.resupplyMode === 'buy_and_resupply'
+    ) {
+      target.resupplyMode = body.resupplyMode;
+    }
+    if (body.resupplyFromWarehouseId !== undefined) {
+      const parentWh = list.find(
+        (w) => w.id === clampStr(body.resupplyFromWarehouseId, 60) && w.id !== target.id
+      );
+      target.resupplyFromWarehouseId = parentWh?.id;
+      target.resupplyFromWarehouseName = parentWh?.name;
+    }
+    if (body.linkedSalesChannel !== undefined) {
+      target.linkedSalesChannel = clampStr(body.linkedSalesChannel, 48) || undefined;
+    }
+    if (body.allowNegativeStock !== undefined) {
+      target.allowNegativeStock = Boolean(body.allowNegativeStock);
+    }
+    if (Array.isArray(body.locations)) {
+      target.locations = body.locations
+        .map((loc: Record<string, unknown>) => ({
+          id: clampStr(loc.id, 48) || uid('loc'),
+          code: clampStr(loc.code, 48).toUpperCase(),
+          name: clampStr(loc.name, 120),
+          usage: (['internal', 'input', 'output', 'qc', 'scrap', 'transit'].includes(String(loc.usage))
+            ? String(loc.usage)
+            : 'internal') as ErpWarehouseSubLocation['usage'],
+          active: loc.active !== false,
+        }))
+        .filter((l: ErpWarehouseSubLocation) => l.code && l.name);
+    }
+    target.updatedAt = new Date().toISOString();
+
+    state.warehouses = list;
+    appendLog(
+      state,
+      'warehouse_wms',
+      target.code,
+      session.payload.fullName || 'Quản trị Kho',
+      `Điều chỉnh cấu hình "${target.name}" (Nhập ${target.inboundSteps || 1} bước · Xuất ${target.outboundSteps || 1} bước).`
+    );
+    saveFullState(state);
+    res.json({ ok: true, warehouse: target, state });
+  });
+
+  app.delete('/api/erp/wms/warehouses/:id', (req, res) => {
+    const session = deps.requireMemberSession(req, res);
+    if (!session) return;
+    const state = readFullState();
+    if (!requireErpSetupPermission(req, res, () => session, state, 'delete_config')) {
+      return;
+    }
+    const list = state.warehouses || [];
+    const target = list.find((w) => w.id === req.params.id);
+    if (!target) {
+      res.status(404).json({ error: 'Không tìm thấy kho/chi nhánh.' });
+      return;
+    }
+    const activeStock = (state.stockLots || [])
+      .filter((l) => l.warehouseId === target.id && l.qtyOnHand > 0)
+      .reduce((s, l) => s + l.qtyOnHand, 0);
+    if (activeStock > 0) {
+      target.active = false;
+      target.updatedAt = new Date().toISOString();
+      state.warehouses = list;
+      appendLog(
+        state,
+        'warehouse_wms',
+        target.code,
+        session.payload.fullName || 'Quản trị Kho',
+        `Tạm ngưng "${target.name}" (vẫn còn tồn kho ${activeStock} đơn vị nên không xóa cứng).`
+      );
+      saveFullState(state);
+      res.json({ ok: true, archived: true, state });
+      return;
+    }
+    state.warehouses = list.filter((w) => w.id !== target.id);
+    state.stockRoutes = (state.stockRoutes || []).filter(
+      (r) => r.sourceWarehouseId !== target.id && r.destWarehouseId !== target.id
+    );
+    appendLog(
+      state,
+      'warehouse_wms',
+      target.code,
+      session.payload.fullName || 'Quản trị Kho',
+      `Đã xóa kho / chi nhánh "${target.name}".`
+    );
+    saveFullState(state);
+    res.json({ ok: true, deleted: true, state });
+  });
+
+  app.post('/api/erp/wms/routes', (req, res) => {
+    const session = deps.requireMemberSession(req, res);
+    if (!session) return;
+    const body = req.body ?? {};
+    const state = readFullState();
+    if (!requireErpSetupPermission(req, res, () => session, state, 'edit_config')) {
+      return;
+    }
+    const name = clampStr(body.name, 160);
+    if (!name) {
+      res.status(400).json({ error: 'Vui lòng nhập Tên luồng kho.' });
+      return;
+    }
+    const validTypes: ErpStockRoute['routeType'][] = [
+      'buy_to_wh',
+      'wh_to_branch',
+      'branch_to_customer',
+      'mto_manufacture',
+      'return_to_dc',
+    ];
+    const routeType: ErpStockRoute['routeType'] = validTypes.includes(body.routeType)
+      ? body.routeType
+      : 'wh_to_branch';
+    const srcWh = (state.warehouses || []).find((w) => w.id === clampStr(body.sourceWarehouseId, 60));
+    const destWh = (state.warehouses || []).find((w) => w.id === clampStr(body.destWarehouseId, 60));
+    const steps: 1 | 2 | 3 = body.steps === 3 ? 3 : body.steps === 2 ? 2 : 1;
+    const triggerMode: ErpStockRoute['triggerMode'] =
+      body.triggerMode === 'min_stock_reorder' || body.triggerMode === 'on_sales_order'
+        ? body.triggerMode
+        : 'manual';
+
+    const list = state.stockRoutes || [];
+    const code =
+      clampStr(body.code, 28).toUpperCase() ||
+      `LUONG-${String(list.length + 1).padStart(2, '0')}`;
+    const created: ErpStockRoute = {
+      id: uid('route'),
+      code,
+      name,
+      routeType,
+      sourceWarehouseId: srcWh?.id,
+      sourceLabel: srcWh?.name || clampStr(body.sourceLabel, 100) || 'Nhà cung cấp (NCC)',
+      destWarehouseId: destWh?.id,
+      destLabel: destWh?.name || clampStr(body.destLabel, 100) || 'Khách hàng',
+      steps,
+      triggerMode,
+      leadTimeDays: clampNum(body.leadTimeDays, 0, 90),
+      active: body.active !== false,
+      note: clampStr(body.note, 240) || undefined,
+      updatedAt: new Date().toISOString(),
+    };
+
+    state.stockRoutes = [created, ...list];
+    appendLog(
+      state,
+      'warehouse_wms',
+      created.code,
+      session.payload.fullName || 'Quản trị Kho',
+      `Thiết lập luồng kho "${created.name}" (${created.sourceLabel} → ${created.destLabel}, ${steps} bước).`
+    );
+    saveFullState(state);
+    res.json({ ok: true, route: created, state });
+  });
+
+  app.patch('/api/erp/wms/routes/:id', (req, res) => {
+    const session = deps.requireMemberSession(req, res);
+    if (!session) return;
+    const body = req.body ?? {};
+    const state = readFullState();
+    if (!requireErpSetupPermission(req, res, () => session, state, 'edit_config')) {
+      return;
+    }
+    const list = state.stockRoutes || [];
+    const target = list.find((r) => r.id === req.params.id);
+    if (!target) {
+      res.status(404).json({ error: 'Không tìm thấy luồng kho.' });
+      return;
+    }
+    if (body.name !== undefined && clampStr(body.name, 160)) target.name = clampStr(body.name, 160);
+    if (body.steps === 1 || body.steps === 2 || body.steps === 3) target.steps = body.steps;
+    if (body.triggerMode === 'manual' || body.triggerMode === 'min_stock_reorder' || body.triggerMode === 'on_sales_order') {
+      target.triggerMode = body.triggerMode;
+    }
+    if (body.leadTimeDays !== undefined) target.leadTimeDays = clampNum(body.leadTimeDays, 0, 90);
+    if (body.active !== undefined) target.active = Boolean(body.active);
+    if (body.note !== undefined) target.note = clampStr(body.note, 240) || undefined;
+    target.updatedAt = new Date().toISOString();
+    state.stockRoutes = list;
+    saveFullState(state);
+    res.json({ ok: true, route: target, state });
+  });
+
+  app.delete('/api/erp/wms/routes/:id', (req, res) => {
+    const session = deps.requireMemberSession(req, res);
+    if (!session) return;
+    const state = readFullState();
+    if (!requireErpSetupPermission(req, res, () => session, state, 'delete_config')) {
+      return;
+    }
+    state.stockRoutes = (state.stockRoutes || []).filter((r) => r.id !== req.params.id);
+    saveFullState(state);
+    res.json({ ok: true, state });
+  });
+
+  app.post('/api/erp/wms/routes/:id/execute', (req, res) => {
+    const session = deps.requireMemberSession(req, res);
+    if (!session) return;
+    const body = req.body ?? {};
+    const state = readFullState();
+    const route = (state.stockRoutes || []).find((r) => r.id === req.params.id);
+    if (!route) {
+      res.status(404).json({ error: 'Không tìm thấy luồng kho cần chạy.' });
+      return;
+    }
+    if (!route.sourceWarehouseId || !route.destWarehouseId) {
+      res.status(400).json({
+        error: 'Luồng này không phải luồng chuyển kho nội bộ giữa 2 kho/chi nhánh (vui lòng tạo PO hoặc SO tương ứng).',
+      });
+      return;
+    }
+    const sku = clampStr(body.sku, 48);
+    const qty = clampNum(body.qty, 1, 100_000);
+    if (!sku) {
+      res.status(400).json({ error: 'Vui lòng chọn mã sản phẩm (SKU) để chạy luồng chuyển kho.' });
+      return;
+    }
+    const today = todayStr();
+    const availLots = (state.stockLots || []).filter(
+      (l) =>
+        l.warehouseId === route.sourceWarehouseId &&
+        l.sku.toUpperCase() === sku.toUpperCase() &&
+        l.qtyOnHand > 0 &&
+        (!l.expiryDate || l.expiryDate >= today)
+    );
+    const availQty = availLots.reduce((s, l) => s + l.qtyOnHand, 0);
+    if (availQty < qty) {
+      res.status(400).json({
+        error: `Kho nguồn "${route.sourceLabel}" chỉ còn ${availQty} đơn vị hợp lệ cho ${sku} (yêu cầu chuyển ${qty}).`,
+      });
+      return;
+    }
+    const prod =
+      (state.productCatalog || []).find((p) => p.sku.toUpperCase() === sku.toUpperCase()) ||
+      availLots[0];
+    const transfers = state.warehouseTransfers || [];
+    const code = `CK-ROUTE-${String(transfers.length + 1).padStart(3, '0')}`;
+    const newTransfer: ErpWarehouseTransfer = {
+      id: uid('wt'),
+      code,
+      direction: 'internal_transfer',
+      sourceDocType: 'replenishment',
+      sourceDocId: route.id,
+      sourceDocCode: route.code,
+      partnerName: route.destLabel,
+      warehouseId: route.sourceWarehouseId,
+      warehouseName: route.sourceLabel,
+      destWarehouseId: route.destWarehouseId,
+      destWarehouseName: route.destLabel,
+      status: 'pending',
+      scheduledDate: today,
+      lines: [
+        {
+          id: uid('wtl'),
+          sku: prod.sku,
+          productName: 'name' in prod ? prod.name : prod.productName,
+          unit: prod.unit,
+          demandQty: qty,
+          doneQty: 0,
+          unitCostVnd: 'standardCostVnd' in prod ? prod.standardCostVnd : prod.unitCostVnd,
+          lotNumber: availLots[0]?.lotNumber,
+          expiryDate: availLots[0]?.expiryDate,
+        },
+      ],
+      note: `Tạo tự động từ luồng kho ${route.code} (${route.steps} bước).`,
+      createdAt: new Date().toISOString(),
+    };
+    state.warehouseTransfers = [newTransfer, ...transfers];
+    appendLog(
+      state,
+      'warehouse_wms',
+      code,
+      session.payload.fullName || 'Điều phối Kho',
+      `Kích hoạt luồng ${route.code}: tạo phiếu chuyển kho ${code} (${qty} ${prod.unit} ${sku}) từ ${route.sourceLabel} → ${route.destLabel}.`
+    );
+    saveFullState(state);
+    res.json({ ok: true, transfer: newTransfer, state });
   });
 }

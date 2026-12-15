@@ -919,14 +919,12 @@ export const ErpRoleHomeDashboard: React.FC<ErpRoleHomeDashboardProps> = ({
     !searchQuery.trim() || 'ứng dụng kho ứng dụng apps store'.includes(searchQuery.trim().toLowerCase());
 
   return (
-    <div className="space-y-4">
-      {/* ===================================================================== */}
-      {/* 1. SERENE SLIM TOP UTILITY BAR (UNCLUTTERED ODOO HOME STYLE)          */}
-      {/* ===================================================================== */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5 px-1">
-        {/* Left: Quiet Search Input */}
-        <div className="relative w-full sm:w-64">
-          <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
+    <div className="space-y-3">
+      {/* 1. COMPACT SINGLE-ROW ROLE HOME UTILITY BAR */}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-white px-2.5 py-1.5 dark:border-slate-800 dark:bg-slate-900">
+        {/* Left: Compact App Filter */}
+        <div className="relative w-full sm:w-56">
+          <Search className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
           <input
             type="text"
             value={searchQuery}
@@ -936,19 +934,19 @@ export const ErpRoleHomeDashboard: React.FC<ErpRoleHomeDashboardProps> = ({
                 setPositionDashboardOpen(false);
               }
             }}
-            placeholder="Tìm ứng dụng..."
-            className="h-9 w-full rounded-lg border border-slate-200/90 bg-white pl-9 pr-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100"
+            placeholder="Lọc nhanh ứng dụng..."
+            className="h-8 w-full rounded-lg border border-slate-200/80 bg-slate-50/70 pl-8 pr-2.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
           />
         </div>
 
-        {/* Right: Compact View Switch + Role Selector + Profile */}
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
+        {/* Right: Role Selector + Compact View Switch + Profile */}
+        <div className="flex flex-wrap items-center gap-1.5 shrink-0">
           {canSwitchRole && (
             <select
               aria-label="Chọn vai trò nhân sự để xem Bàn làm việc"
               value={rbac.roleId}
               onChange={(e) => setActiveDemoRoleId(e.target.value || null)}
-              className="h-9 max-w-[240px] rounded-lg border border-slate-200/90 bg-white px-2.5 text-xs font-medium text-slate-800 focus:border-indigo-500 focus:outline-none dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100"
+              className="h-8 max-w-[215px] rounded-lg border border-slate-200/80 bg-slate-50/70 px-2 text-xs font-medium text-slate-800 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
             >
               {COMPANY_DEPARTMENTS.map((dept) => {
                 const deptAccounts = COMPANY_DEMO_ACCOUNTS.filter(
@@ -972,20 +970,20 @@ export const ErpRoleHomeDashboard: React.FC<ErpRoleHomeDashboardProps> = ({
             <button
               type="button"
               onClick={() => setActiveDemoRoleId(null)}
-              className="inline-flex h-9 items-center rounded-lg bg-slate-900 px-2.5 text-xs font-semibold text-white hover:bg-slate-800 whitespace-nowrap cursor-pointer dark:bg-slate-100 dark:text-slate-900"
+              className="inline-flex h-8 items-center rounded-lg bg-slate-900 px-2.5 text-xs font-semibold text-white hover:bg-slate-800 whitespace-nowrap cursor-pointer dark:bg-slate-100 dark:text-slate-900"
             >
               Về CEO
             </button>
           )}
 
-          <div className="inline-flex items-center rounded-lg border border-slate-200/90 bg-white p-0.5 dark:border-slate-800 dark:bg-slate-900">
+          <div className="inline-flex items-center rounded-lg border border-slate-200/80 bg-slate-50/70 p-0.5 dark:border-slate-700 dark:bg-slate-950">
             <button
               type="button"
               onClick={() => {
                 setPositionDashboardOpen(false);
                 handleSetViewMode('icons');
               }}
-              className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-medium whitespace-nowrap cursor-pointer transition-colors ${
+              className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium whitespace-nowrap cursor-pointer transition-colors ${
                 !positionDashboardOpen && viewMode === 'icons'
                   ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900'
                   : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
@@ -1001,7 +999,7 @@ export const ErpRoleHomeDashboard: React.FC<ErpRoleHomeDashboardProps> = ({
                 setPositionDashboardOpen(false);
                 handleSetViewMode('folders');
               }}
-              className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-medium whitespace-nowrap cursor-pointer transition-colors ${
+              className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium whitespace-nowrap cursor-pointer transition-colors ${
                 !positionDashboardOpen && viewMode === 'folders'
                   ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900'
                   : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
@@ -1014,7 +1012,7 @@ export const ErpRoleHomeDashboard: React.FC<ErpRoleHomeDashboardProps> = ({
             <button
               type="button"
               onClick={() => setPositionDashboardOpen((v) => !v)}
-              className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-medium whitespace-nowrap cursor-pointer transition-colors ${
+              className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium whitespace-nowrap cursor-pointer transition-colors ${
                 positionDashboardOpen
                   ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900'
                   : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
@@ -1036,12 +1034,12 @@ export const ErpRoleHomeDashboard: React.FC<ErpRoleHomeDashboardProps> = ({
               })
             }
             title={`Hồ sơ 360° & Sơ đồ tổ chức · ${displayName} (${rbac.roleName})`}
-            className="inline-flex h-9 items-center gap-2 rounded-lg border border-slate-200/90 bg-white px-2.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 whitespace-nowrap cursor-pointer dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800"
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-200/80 bg-white px-2 text-xs font-semibold text-slate-800 hover:bg-slate-50 whitespace-nowrap cursor-pointer dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700"
           >
-            <span className="flex h-6 w-6 items-center justify-center rounded-md bg-indigo-600 text-[10px] font-bold text-white">
+            <span className="flex h-5 w-5 items-center justify-center rounded bg-indigo-600 text-[10px] font-bold text-white">
               {getInitials(displayName)}
             </span>
-            <span className="hidden md:inline max-w-[120px] truncate">{displayName}</span>
+            <span className="hidden md:inline max-w-[115px] truncate">{displayName}</span>
           </button>
         </div>
       </div>

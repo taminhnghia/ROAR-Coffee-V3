@@ -130,181 +130,146 @@ export const ErpInternalNavStrip: React.FC<ErpInternalNavStripProps> = ({
   return (
     <nav
       aria-label="Điều hướng nội bộ ERP và luồng nghiệp vụ"
-      className="rounded-xl border border-slate-200/90 bg-white dark:border-slate-800 dark:bg-slate-900 overflow-hidden"
+      className="flex flex-wrap items-center justify-between gap-x-2.5 gap-y-1.5 rounded-xl border border-slate-200/85 bg-white px-2.5 py-1.5 dark:border-slate-800 dark:bg-slate-900"
     >
-      {/* Row 1: History Back/Forward + Breadcrumb + 4-Domain Group Switcher */}
-      <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-b border-slate-100 dark:border-slate-800/80">
-        <div className="flex items-center gap-1.5 min-w-0">
-          <div className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-slate-950 shrink-0">
-            <button
-              type="button"
-              onClick={onGoBack}
-              disabled={!canGoBack}
-              title="Quay lại phân hệ trước"
-              aria-label="Quay lại phân hệ trước"
-              className="flex h-7 w-7 sm:h-7.5 sm:w-7.5 items-center justify-center text-slate-600 hover:text-slate-900 disabled:opacity-30 disabled:cursor-not-allowed dark:text-slate-300 dark:hover:text-white cursor-pointer"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" />
-            </button>
-            <span className="h-4 w-px bg-slate-200 dark:bg-slate-800" aria-hidden="true" />
-            <button
-              type="button"
-              onClick={onGoForward}
-              disabled={!canGoForward}
-              title="Tiến tới phân hệ sau"
-              aria-label="Tiến tới phân hệ sau"
-              className="flex h-7 w-7 sm:h-7.5 sm:w-7.5 items-center justify-center text-slate-600 hover:text-slate-900 disabled:opacity-30 disabled:cursor-not-allowed dark:text-slate-300 dark:hover:text-white cursor-pointer"
-            >
-              <ArrowRight className="h-3.5 w-3.5" />
-            </button>
-          </div>
+      {/* Left: Back/Forward + Compact Breadcrumb + Inline Interlink Flow */}
+      <div className="flex items-center gap-2 min-w-0 flex-1 overflow-x-auto no-scrollbar">
+        <div className="inline-flex items-center rounded-md border border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-slate-950 shrink-0">
+          <button
+            type="button"
+            onClick={onGoBack}
+            disabled={!canGoBack}
+            title="Quay lại phân hệ trước"
+            aria-label="Quay lại phân hệ trước"
+            className="flex h-6 w-6 items-center justify-center text-slate-600 hover:text-slate-900 disabled:opacity-30 disabled:cursor-not-allowed dark:text-slate-300 dark:hover:text-white cursor-pointer"
+          >
+            <ArrowLeft className="h-3 w-3" />
+          </button>
+          <span className="h-3.5 w-px bg-slate-200 dark:bg-slate-800" aria-hidden="true" />
+          <button
+            type="button"
+            onClick={onGoForward}
+            disabled={!canGoForward}
+            title="Tiến tới phân hệ sau"
+            aria-label="Tiến tới phân hệ sau"
+            className="flex h-6 w-6 items-center justify-center text-slate-600 hover:text-slate-900 disabled:opacity-30 disabled:cursor-not-allowed dark:text-slate-300 dark:hover:text-white cursor-pointer"
+          >
+            <ArrowRight className="h-3 w-3" />
+          </button>
+        </div>
 
-          {/* Breadcrumb Trail */}
-          <ol className="flex items-center gap-1 text-xs min-w-0 overflow-hidden">
-            {onNavigateWorkspace && (
-              <li className="hidden sm:flex items-center gap-1 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => onNavigateWorkspace('dashboard')}
-                  className="inline-flex items-center gap-1 text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white transition-colors whitespace-nowrap cursor-pointer"
-                >
-                  <Home className="h-3 w-3" />
-                  <span>NEXO</span>
-                </button>
-                <ChevronRight className="h-3 w-3 text-slate-300 dark:text-slate-700" aria-hidden="true" />
-              </li>
-            )}
-            <li className="flex items-center gap-1 shrink-0">
+        {/* Compact Breadcrumb */}
+        <ol className="flex items-center gap-1 text-[11px] shrink-0">
+          {onNavigateWorkspace && (
+            <li className="hidden sm:flex items-center gap-1">
               <button
                 type="button"
-                onClick={onOpenLauncher}
-                className="font-medium text-slate-500 hover:text-indigo-700 dark:text-slate-400 dark:hover:text-indigo-300 transition-colors whitespace-nowrap cursor-pointer"
+                onClick={() => onNavigateWorkspace('dashboard')}
+                className="inline-flex items-center gap-1 text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white cursor-pointer"
               >
-                ERP
+                <Home className="h-3 w-3" />
+                <span>ERP</span>
               </button>
               <ChevronRight className="h-3 w-3 text-slate-300 dark:text-slate-700" aria-hidden="true" />
             </li>
-            <li className="hidden md:flex items-center gap-1 shrink-0">
-              <span className="text-slate-500 dark:text-slate-400 whitespace-nowrap">
-                {activeGroup.shortLabel}
-              </span>
-              <ChevronRight className="h-3 w-3 text-slate-300 dark:text-slate-700" aria-hidden="true" />
-            </li>
-            <li className="font-semibold text-slate-900 dark:text-white truncate">
-              {activeModule.shortLabel}
-            </li>
-          </ol>
-        </div>
+          )}
+          <li className="font-semibold text-slate-900 dark:text-white whitespace-nowrap">
+            {activeModule.shortLabel}
+          </li>
+        </ol>
 
-        {/* Right: 4-Group Fast Rail (Desktop) + Mobile Interlink Trigger */}
-        <div className="flex items-center gap-1.5 shrink-0">
-          <div className="hidden lg:flex items-center gap-1 rounded-lg bg-slate-100/90 p-0.5 border border-slate-200/80 dark:border-slate-800 dark:bg-slate-950">
-            {groups.map((grp) => {
-              const targetId = firstModuleByGroup.get(grp.key);
-              if (!targetId) return null;
-              const isCurrentGroup = activeGroup.key === grp.key;
+        {/* Inline Interlink Flow Steps */}
+        {flowSteps.length > 0 && (
+          <div className="hidden md:flex items-center gap-1 pl-2 ml-1 border-l border-slate-200 dark:border-slate-800 min-w-0">
+            <Compass className="h-3 w-3 shrink-0 text-indigo-500" aria-hidden="true" />
+            {flowSteps.slice(0, 5).map((step, idx) => {
+              const isActive = step.moduleId === activeModule.id;
+              const count = pendingCounts[step.moduleId] || 0;
               return (
-                <button
-                  key={grp.key}
-                  type="button"
-                  onClick={() => {
-                    if (!isCurrentGroup) onSelectModule(targetId);
-                  }}
-                  className={`px-2.5 py-1 rounded-md text-[11px] font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
-                    isCurrentGroup
-                      ? 'bg-white text-slate-900 shadow-xs font-semibold dark:bg-slate-800 dark:text-white'
-                      : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
-                  }`}
-                >
-                  {grp.shortLabel}
-                </button>
+                <React.Fragment key={step.moduleId}>
+                  {idx > 0 && (
+                    <ChevronRight className="h-2.5 w-2.5 shrink-0 text-slate-300 dark:text-slate-700" aria-hidden="true" />
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => onSelectModule(step.moduleId)}
+                    className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                      isActive
+                        ? 'bg-slate-900 text-white font-semibold dark:bg-slate-100 dark:text-slate-900'
+                        : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'
+                    }`}
+                  >
+                    <span>{step.label}</span>
+                    {count > 0 && (
+                      <span
+                        className={`font-mono-num text-[10px] font-semibold tabular-nums ${
+                          isActive ? 'text-amber-300 dark:text-amber-700' : 'text-amber-600 dark:text-amber-400'
+                        }`}
+                      >
+                        {count}
+                      </span>
+                    )}
+                  </button>
+                </React.Fragment>
               );
             })}
           </div>
-
-          {onOpenMobileInterlinks && (
-            <button
-              type="button"
-              onClick={onOpenMobileInterlinks}
-              className="md:hidden inline-flex h-7 items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50/80 px-2 text-[11px] font-semibold text-indigo-700 whitespace-nowrap shrink-0 dark:border-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300"
-            >
-              <Link2 className="h-3 w-3" />
-              <span>Liên kết</span>
-            </button>
-          )}
-        </div>
+        )}
       </div>
 
-      {/* Row 2: End-to-End Interactive Workflow Chain + Recently Visited Quick Links */}
-      {(flowSteps.length > 0 || recentItems.length > 0) && (
-        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 px-3 py-2 bg-slate-50/65 dark:bg-slate-950/40 text-xs">
-          {/* End-to-End Business Process Interlink Stepper */}
-          {flowSteps.length > 0 && (
-            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar min-w-0 flex-1">
-              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 dark:text-slate-400 whitespace-nowrap shrink-0 pr-1">
-                <Compass className="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400" />
-                <span className="hidden sm:inline">Luồng liên kết:</span>
-              </span>
-              {flowSteps.map((step, idx) => {
-                const isActive = step.moduleId === activeModule.id;
-                const count = pendingCounts[step.moduleId] || 0;
-                return (
-                  <React.Fragment key={step.moduleId}>
-                    {idx > 0 && (
-                      <ChevronRight
-                        className="h-3 w-3 shrink-0 text-slate-300 dark:text-slate-700"
-                        aria-hidden="true"
-                      />
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => onSelectModule(step.moduleId)}
-                      className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
-                        isActive
-                          ? 'bg-slate-900 text-white font-semibold dark:bg-slate-100 dark:text-slate-900'
-                          : 'text-slate-600 hover:bg-slate-200/70 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white'
-                      }`}
-                    >
-                      <span>{step.label}</span>
-                      {count > 0 && (
-                        <span
-                          className={`font-mono-num text-[10px] font-semibold tabular-nums ${
-                            isActive
-                              ? 'text-amber-300 dark:text-amber-700'
-                              : 'text-amber-600 dark:text-amber-400'
-                          }`}
-                        >
-                          {count}
-                        </span>
-                      )}
-                    </button>
-                  </React.Fragment>
-                );
-              })}
-            </div>
-          )}
+      {/* Right: Compact Domain Tabs + Recent Hint + Mobile Link */}
+      <div className="flex items-center gap-1.5 shrink-0">
+        {recentItems.length > 0 && (
+          <div className="hidden 2xl:flex items-center gap-1.5 pr-2 border-r border-slate-200 dark:border-slate-800">
+            <History className="h-3 w-3 text-slate-400" />
+            {recentItems.slice(0, 2).map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => onSelectModule(item.id)}
+                className="text-[11px] font-medium text-slate-500 hover:text-indigo-600 dark:text-slate-400 dark:hover:text-indigo-300 whitespace-nowrap cursor-pointer"
+              >
+                {item.shortLabel}
+              </button>
+            ))}
+          </div>
+        )}
 
-          {/* Recent Visited ERP Modules */}
-          {recentItems.length > 0 && (
-            <div className="hidden xl:flex items-center gap-2 shrink-0 pl-3 border-l border-slate-200 dark:border-slate-800">
-              <span className="inline-flex items-center gap-1 text-[11px] text-slate-400 dark:text-slate-500 whitespace-nowrap">
-                <History className="h-3 w-3" />
-                <span>Vừa mở:</span>
-              </span>
-              {recentItems.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => onSelectModule(item.id)}
-                  className="text-[11px] font-medium text-slate-600 hover:text-indigo-700 hover:underline underline-offset-4 dark:text-slate-300 dark:hover:text-indigo-300 whitespace-nowrap cursor-pointer"
-                >
-                  {item.shortLabel}
-                </button>
-              ))}
-            </div>
-          )}
+        <div className="hidden lg:flex items-center gap-0.5 rounded-md bg-slate-100/90 p-0.5 border border-slate-200/70 dark:border-slate-800 dark:bg-slate-950">
+          {groups.map((grp) => {
+            const targetId = firstModuleByGroup.get(grp.key);
+            if (!targetId) return null;
+            const isCurrentGroup = activeGroup.key === grp.key;
+            return (
+              <button
+                key={grp.key}
+                type="button"
+                onClick={() => {
+                  if (!isCurrentGroup) onSelectModule(targetId);
+                }}
+                className={`px-2 py-0.5 rounded text-[11px] font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                  isCurrentGroup
+                    ? 'bg-white text-slate-900 shadow-xs font-semibold dark:bg-slate-800 dark:text-white'
+                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
+                }`}
+              >
+                {grp.shortLabel}
+              </button>
+            );
+          })}
         </div>
-      )}
+
+        {onOpenMobileInterlinks && (
+          <button
+            type="button"
+            onClick={onOpenMobileInterlinks}
+            className="md:hidden inline-flex h-6 items-center gap-1 rounded-md border border-indigo-200 bg-indigo-50/80 px-2 text-[11px] font-semibold text-indigo-700 whitespace-nowrap shrink-0 dark:border-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300"
+          >
+            <Link2 className="h-3 w-3" />
+            <span>Liên kết</span>
+          </button>
+        )}
+      </div>
     </nav>
   );
 };

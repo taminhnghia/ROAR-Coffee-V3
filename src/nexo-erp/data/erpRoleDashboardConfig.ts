@@ -823,6 +823,27 @@ export const ODOO_MODULE_SHOWCASE: Record<ErpSubModuleId, OdooModuleShowcaseSpec
       };
     },
   },
+  executive_pro: {
+    id: 'executive_pro',
+    title: 'Trí tuệ Điều hành & AI Pro',
+    shortLabel: 'AI & Pro Suite',
+    tagline: 'AI Vision Quét Hóa Đơn, Dự báo Đứt hàng, Tuổi nợ AR/AP, Bảng lương BHXH/TNCN, OKR & Màn hình POS',
+    categoryLabel: 'Quản trị & Phê duyệt',
+    icon: Sparkles,
+    iconTileClass: 'bg-indigo-600 text-white shadow-indigo-600/25',
+    accentTextClass: 'text-indigo-700 dark:text-indigo-400',
+    previewKind: 'executive_cockpit',
+    highlights: ['AI Vision bóc tách hóa đơn NĐ123 & Ủy nhiệm chi', 'Dự báo đứt hàng, Tuổi nợ, Bảng lương & OKR'],
+    liveSummary: (s) => {
+      const lowStock = (s?.stockLots || []).filter((l) => l.qtyOnHand <= Math.max(5, l.minStockQty || 10)).length;
+      const openDebts = (s?.debtEntries || []).filter((d) => d.remainingAmountVnd > 0).length;
+      return {
+        primary: `${lowStock} SKU sắp đứt hàng · ${openDebts} công nợ mở`,
+        secondary: 'AI Scan · Payroll · OKR · TV War Room',
+        badgeCount: lowStock,
+      };
+    },
+  },
 };
 
 export interface RoleDashboardKpi {

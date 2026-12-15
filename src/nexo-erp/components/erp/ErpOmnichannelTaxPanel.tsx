@@ -1,16 +1,12 @@
 import React, { useMemo, useState } from 'react';
-import * as XLSX from 'xlsx';
 import {
   Bike,
   CheckCircle2,
   ChefHat,
-  FileSpreadsheet,
-  FileText,
   Plus,
   Printer,
   QrCode,
   Send,
-  XCircle,
 } from 'lucide-react';
 import type {
   ErpDeliveryOrder,
@@ -19,15 +15,9 @@ import type {
 } from '../../types/erpTypes';
 import { memberAuthFetch } from '../../utils/memberAuth';
 import { safeReadApiJson } from '../../utils/safeApiJson';
-import {
-  printTableQrDocument,
-  printVatInvoiceDocument,
-} from '../../utils/erpPrintDocuments';
-import {
-  downloadVatInvoiceXmlNd123,
-  exportVatDeclaration01GtgtExcel,
-} from '../../utils/erpTaxXmlExport';
+import { printTableQrDocument } from '../../utils/erpPrintDocuments';
 import { CompactTabBar } from '../ui/CompactTabBar';
+import { ErpVatTaxSettlementSection } from './ErpVatTaxSettlementSection';
 
 interface ErpOmnichannelTaxPanelProps {
   state: ErpSuiteState;
@@ -90,15 +80,7 @@ export const ErpOmnichannelTaxPanel: React.FC<ErpOmnichannelTaxPanelProps> = ({
   const [delPrice, setDelPrice] = useState(menuItems[0]?.priceVnd || 59_000);
   const [delCommPct, setDelCommPct] = useState(20);
 
-  // Tab 3: VAT e-Invoice form & Tax Summary
-  const [vatSourceCode, setVatSourceCode] = useState('');
-  const [vatBuyerName, setVatBuyerName] = useState('');
-  const [vatTaxCode, setVatTaxCode] = useState('');
-  const [vatAddress, setVatAddress] = useState('');
-  const [vatDesc, setVatDesc] = useState('Cung ứng cà phê & nguyên liệu pha chế chuỗi');
-  const [vatQty, setVatQty] = useState(10);
-  const [vatUnitPrice, setVatUnitPrice] = useState(185_000);
-  const [vatRatePct, setVatRatePct] = useState<0 | 5 | 8 | 10>(8);
+  // Tab 3: Tax period shared between KPI strip and VAT Settlement section
   const [vatPeriodFilter, setVatPeriodFilter] = useState(new Date().toISOString().slice(0, 7));
 
   const callApi = async (url: string, method: string, payload: unknown, okMsg: string) => {
@@ -126,20 +108,34 @@ export const ErpOmnichannelTaxPanel: React.FC<ErpOmnichannelTaxPanelProps> = ({
     }
   };
 
-  // Tax Summary (Input VAT 1331 from PO RFQs vs Output VAT 3331 from issued VAT Invoices)
+  // Real Tax Summary: Output VAT 3331 vs Deductible Purchase VAT 1331
   const taxSummary = useMemo(() => {
-    const issued = vatInvoices.filter((v) => v.status === 'issued' && v.period === vatPeriodFilter);
+    const issued = vatInvoices.filter(
+      (v) => v.status === 'issued' && (v.period || v.issueDate.slice(0, 7)) === vatPeriodFilter
+    );
     const outputSubtotal = issued.reduce((s, v) => s + v.subtotalVnd, 0);
     const outputVat3331 = issued.reduce((s, v) => s + v.vatAmountVnd, 0);
-    // Estimate deductible Input VAT 1331 from received/confirmed POs in same period (8%)
-    const periodPos = (state.rfqs || []).filter(
-      (r) => r.status === 'received' || r.status === 'po_issued' || r.status === 'matched_paid'
+
+    const periodPurchase = (state.purchaseVatInvoices || []).filter(
+      (p) =>
+        p.status !== 'rejected' &&
+        p.status !== 'cancelled' &&
+        (p.period || p.invoiceDate.slice(0, 7)) === vatPeriodFilter
     );
-    const inputSubtotal = periodPos.reduce((s, r) => s + r.poQty * r.poUnitPriceVnd, 0);
-    const inputVat1331 = Math.round(inputSubtotal * 0.08);
+    const deductiblePurchase = periodPurchase.filter((p) => p.deductible);
+    const inputSubtotal = periodPurchase.reduce((s, p) => s + p.subtotalVnd, 0);
+    const inputVat1331 = deductiblePurchase.reduce((s, p) => s + p.vatAmountVnd, 0);
     const netPayable = outputVat3331 - inputVat1331;
-    return { issued, outputSubtotal, outputVat3331, inputSubtotal, inputVat1331, netPayable };
-  }, [vatInvoices, vatPeriodFilter, state.rfqs]);
+    return {
+      issued,
+      purchaseCount: periodPurchase.length,
+      outputSubtotal,
+      outputVat3331,
+      inputSubtotal,
+      inputVat1331,
+      netPayable,
+    };
+  }, [vatInvoices, vatPeriodFilter, state.purchaseVatInvoices]);
 
   const activeDeliveryCount = deliveryOrders.filter(
     (d) => d.status === 'new' || d.status === 'preparing' || d.status === 'driver_pickup'
@@ -201,70 +197,6 @@ export const ErpOmnichannelTaxPanel: React.FC<ErpOmnichannelTaxPanelProps> = ({
     }
   };
 
-  const handleLoadFromSo = (soCode: string) => {
-    setVatSourceCode(soCode);
-    const so = (state.salesOrders || []).find((s) => s.code === soCode);
-    if (!so) return;
-    setVatBuyerName(so.customerName);
-    const first = so.lines[0];
-    if (first) {
-      setVatDesc(first.productName);
-      setVatQty(first.qty);
-      setVatUnitPrice(first.unitPriceVnd);
-    }
-  };
-
-  const handleIssueVat = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const ok = await callApi(
-      '/api/erp/omni/vat-invoices',
-      'POST',
-      {
-        sourceDocCode: vatSourceCode || undefined,
-        sourceType: vatSourceCode ? 'sales_order' : 'manual',
-        buyerName: vatBuyerName,
-        buyerTaxCode: vatTaxCode,
-        buyerAddress: vatAddress || 'TP. Hồ Chí Minh',
-        vatRatePct,
-        lines: [
-          {
-            sku: vatSourceCode || 'NEXO-VAT',
-            description: vatDesc,
-            unit: 'đơn vị',
-            qty: vatQty,
-            unitPriceVnd: vatUnitPrice,
-          },
-        ],
-      },
-      'Đã phát hành Hóa đơn Điện tử VAT, cấp mã CQT và ghi nhận thuế đầu ra TK 3331.'
-    );
-    if (ok) {
-      setVatBuyerName('');
-      setVatTaxCode('');
-      setVatAddress('');
-      setVatSourceCode('');
-    }
-  };
-
-  const handleExportVatExcel = () => {
-    const rows = taxSummary.issued.map((inv, idx) => ({
-      STT: idx + 1,
-      'Ký hiệu': inv.serialNo,
-      'Số hóa đơn': inv.invoiceNumber,
-      'Ngày lập': inv.issueDate,
-      'Mã CQT': inv.cqtCode,
-      'Đơn vị mua': inv.buyerName,
-      'Mã số thuế': inv.buyerTaxCode,
-      'Doanh thu chưa thuế (VNĐ)': inv.subtotalVnd,
-      'Thuế suất (%)': inv.vatRatePct,
-      'Thuế GTGT 3331 (VNĐ)': inv.vatAmountVnd,
-      'Tổng thanh toán (VNĐ)': inv.totalVnd,
-    }));
-    const wb = XLSX.utils.book_new();
-    const ws = XLSX.utils.json_to_sheet(rows);
-    XLSX.utils.book_append_sheet(wb, ws, `BangKeVAT_${vatPeriodFilter}`);
-    XLSX.writeFile(wb, `NEXO_BangKe_ThueGTGT_${vatPeriodFilter}.xlsx`);
-  };
 
   return (
     <div className="space-y-5">
@@ -335,7 +267,12 @@ export const ErpOmnichannelTaxPanel: React.FC<ErpOmnichannelTaxPanelProps> = ({
         items={[
           { id: 'table_qr', label: 'Đặt món QR tại bàn → Bếp KDS', shortLabel: 'QR tại bàn', count: tables.length },
           { id: 'delivery_hub', label: 'Trung tâm Đơn Giao đồ ăn (Grab/Shopee/Be)', shortLabel: 'Delivery Hub', count: activeDeliveryCount || undefined },
-          { id: 'vat_einvoice', label: 'Hóa đơn Điện tử VAT & Tờ khai GTGT', shortLabel: 'HĐĐT VAT', count: vatInvoices.length },
+          {
+            id: 'vat_einvoice',
+            label: 'HĐĐT VAT (3331), HĐ Mua vào (1331) & Quyết toán Thuế',
+            shortLabel: 'HĐĐT VAT & Thuế',
+            count: vatInvoices.length + (state.purchaseVatInvoices || []).length,
+          },
         ]}
       />
 
@@ -702,232 +639,16 @@ export const ErpOmnichannelTaxPanel: React.FC<ErpOmnichannelTaxPanelProps> = ({
         </div>
       )}
 
-      {/* TAB 3: ELECTRONIC VAT INVOICE & TAX RETURN */}
+      {/* TAB 3: ELECTRONIC VAT INVOICE, INPUT PURCHASE VAT & TAX SETTLEMENT */}
       {activeTab === 'vat_einvoice' && (
-        <div className="space-y-4">
-          <form
-            onSubmit={handleIssueVat}
-            className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-900/50"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="text-xs font-semibold text-slate-900 dark:text-white">
-                Phát hành Hóa đơn Điện tử VAT (Tự cấp mã CQT & hạch toán TK 3331)
-              </div>
-              <select
-                value={vatSourceCode}
-                onChange={(e) => handleLoadFromSo(e.target.value)}
-                className="h-8 rounded-lg border border-slate-200 bg-white px-2.5 text-xs dark:border-slate-700 dark:bg-slate-950"
-              >
-                <option value="">-- Lấy nhanh từ Đơn hàng SO --</option>
-                {(state.salesOrders || []).map((so) => (
-                  <option key={so.id} value={so.code}>
-                    {so.code} — {so.customerName} ({fmtVnd(so.totalVnd)})
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="grid grid-cols-1 gap-2.5 md:grid-cols-12">
-              <div className="md:col-span-4">
-                <label className="mb-1 block text-[11px] text-slate-500">Đơn vị mua hàng *</label>
-                <input
-                  type="text"
-                  required
-                  value={vatBuyerName}
-                  onChange={(e) => setVatBuyerName(e.target.value)}
-                  placeholder="Công ty TNHH Thương mại ABC"
-                  className="h-9 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-xs dark:border-slate-700 dark:bg-slate-950"
-                />
-              </div>
-              <div className="md:col-span-3">
-                <label className="mb-1 block text-[11px] text-slate-500">Mã số thuế (MST) *</label>
-                <input
-                  type="text"
-                  required
-                  value={vatTaxCode}
-                  onChange={(e) => setVatTaxCode(e.target.value)}
-                  placeholder="0316889911"
-                  className="h-9 w-full rounded-lg border border-slate-200 bg-white px-2.5 font-mono text-xs dark:border-slate-700 dark:bg-slate-950"
-                />
-              </div>
-              <div className="md:col-span-5">
-                <label className="mb-1 block text-[11px] text-slate-500">Địa chỉ xuất hóa đơn</label>
-                <input
-                  type="text"
-                  value={vatAddress}
-                  onChange={(e) => setVatAddress(e.target.value)}
-                  placeholder="Số nhà, đường, phường/xã, quận/huyện, tỉnh/TP"
-                  className="h-9 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-xs dark:border-slate-700 dark:bg-slate-950"
-                />
-              </div>
-              <div className="md:col-span-4">
-                <label className="mb-1 block text-[11px] text-slate-500">Nội dung hàng hóa / dịch vụ</label>
-                <input
-                  type="text"
-                  value={vatDesc}
-                  onChange={(e) => setVatDesc(e.target.value)}
-                  className="h-9 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-xs dark:border-slate-700 dark:bg-slate-950"
-                />
-              </div>
-              <div className="md:col-span-2">
-                <label className="mb-1 block text-[11px] text-slate-500">Số lượng</label>
-                <input
-                  type="number"
-                  min={1}
-                  value={vatQty}
-                  onChange={(e) => setVatQty(Number(e.target.value) || 1)}
-                  className="h-9 w-full rounded-lg border border-slate-200 bg-white px-2 text-right font-mono text-xs dark:border-slate-700 dark:bg-slate-950"
-                />
-              </div>
-              <div className="md:col-span-2">
-                <label className="mb-1 block text-[11px] text-slate-500">Đơn giá chưa VAT</label>
-                <input
-                  type="number"
-                  min={1000}
-                  step={1000}
-                  value={vatUnitPrice}
-                  onChange={(e) => setVatUnitPrice(Number(e.target.value) || 0)}
-                  className="h-9 w-full rounded-lg border border-slate-200 bg-white px-2 text-right font-mono text-xs dark:border-slate-700 dark:bg-slate-950"
-                />
-              </div>
-              <div className="md:col-span-2">
-                <label className="mb-1 block text-[11px] text-slate-500">Thuế suất GTGT</label>
-                <select
-                  value={vatRatePct}
-                  onChange={(e) => setVatRatePct(Number(e.target.value) as 0 | 5 | 8 | 10)}
-                  className="h-9 w-full rounded-lg border border-slate-200 bg-white px-2 text-xs dark:border-slate-700 dark:bg-slate-950"
-                >
-                  <option value={0}>0% (KCT/XK)</option>
-                  <option value={5}>5%</option>
-                  <option value={8}>8% (Giảm thuế)</option>
-                  <option value={10}>10% (Chuẩn)</option>
-                </select>
-              </div>
-              <div className="flex items-end md:col-span-2">
-                <button
-                  type="submit"
-                  disabled={busy}
-                  className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-lg bg-slate-900 px-3 text-xs font-medium text-white hover:bg-slate-800 dark:bg-white dark:text-slate-900 cursor-pointer whitespace-nowrap"
-                >
-                  <FileText className="h-3.5 w-3.5" />
-                  Phát hành HĐĐT
-                </button>
-              </div>
-            </div>
-          </form>
-
-          {/* VAT Tax Ledger Toolbar */}
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-xs">
-              <span className="font-medium text-slate-700 dark:text-slate-300">Kỳ kê khai thuế GTGT:</span>
-              <input
-                type="month"
-                value={vatPeriodFilter}
-                onChange={(e) => setVatPeriodFilter(e.target.value)}
-                className="h-8 rounded-lg border border-slate-200 bg-white px-2 font-mono text-xs dark:border-slate-700 dark:bg-slate-950"
-              />
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={handleExportVatExcel}
-                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 cursor-pointer whitespace-nowrap"
-              >
-                <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-600" />
-                Xuất Bảng kê Thuế GTGT (.xlsx)
-              </button>
-              <button
-                type="button"
-                onClick={() => exportVatDeclaration01GtgtExcel(state, vatPeriodFilter)}
-                className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-emerald-600 px-3 text-xs font-semibold text-white hover:bg-emerald-700 cursor-pointer whitespace-nowrap"
-              >
-                <FileSpreadsheet className="h-3.5 w-3.5" />
-                Tờ khai 01/GTGT (TT80)
-              </button>
-            </div>
-          </div>
-
-          <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
-            <table className="w-full text-left text-xs">
-              <thead>
-                <tr className="border-b border-slate-200 text-[11px] text-slate-500 dark:border-slate-800 dark:text-slate-400">
-                  <th className="py-2.5 pl-3.5 font-medium">Ký hiệu / Số HĐ</th>
-                  <th className="py-2.5 px-2 font-medium">Đơn vị mua / MST</th>
-                  <th className="py-2.5 px-2 font-medium">Mã CQT</th>
-                  <th className="py-2.5 px-2 text-right font-medium">Trước thuế</th>
-                  <th className="py-2.5 px-2 text-right font-medium">VAT</th>
-                  <th className="py-2.5 px-2 text-right font-medium">Tổng cộng</th>
-                  <th className="py-2.5 pr-3.5 text-right font-medium">Thao tác</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
-                {vatInvoices.map((inv) => (
-                  <tr key={inv.id} className={inv.status === 'cancelled' ? 'opacity-55' : ''}>
-                    <td className="py-2.5 pl-3.5 font-mono">
-                      <div className="font-semibold text-slate-900 dark:text-white">
-                        {inv.serialNo} / {inv.invoiceNumber}
-                      </div>
-                      <div className="text-[11px] text-slate-500">{inv.issueDate}</div>
-                    </td>
-                    <td className="py-2.5 px-2">
-                      <div className="font-medium text-slate-900 dark:text-white">{inv.buyerName}</div>
-                      <div className="font-mono text-[11px] text-slate-500">MST: {inv.buyerTaxCode}</div>
-                    </td>
-                    <td className="py-2.5 px-2 font-mono text-[11px] text-slate-600 dark:text-slate-400">
-                      <div>{inv.cqtCode}</div>
-                      <div className={inv.status === 'cancelled' ? 'text-rose-600' : 'text-emerald-600'}>
-                        {inv.status === 'cancelled' ? 'Đã hủy' : 'Đã cấp mã CQT'}
-                      </div>
-                    </td>
-                    <td className="py-2.5 px-2 text-right font-mono tabular-nums">{fmtVnd(inv.subtotalVnd)}</td>
-                    <td className="py-2.5 px-2 text-right font-mono tabular-nums">
-                      {fmtVnd(inv.vatAmountVnd)} ({inv.vatRatePct}%)
-                    </td>
-                    <td className="py-2.5 px-2 text-right font-mono font-semibold tabular-nums text-slate-900 dark:text-white">
-                      {fmtVnd(inv.totalVnd)}
-                    </td>
-                    <td className="py-2.5 pr-3.5 text-right">
-                      <div className="inline-flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => printVatInvoiceDocument(inv)}
-                          className="inline-flex h-7 items-center gap-1 rounded border border-slate-200 px-2 text-[11px] font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 cursor-pointer whitespace-nowrap"
-                        >
-                          <Printer className="h-3 w-3" />
-                          In HĐĐT
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => downloadVatInvoiceXmlNd123(inv)}
-                          className="inline-flex h-7 items-center gap-1 rounded border border-indigo-200 bg-indigo-50 px-2 text-[11px] font-medium text-indigo-700 hover:bg-indigo-100 dark:border-indigo-800 dark:bg-indigo-950/40 dark:text-indigo-300 cursor-pointer whitespace-nowrap"
-                        >
-                          XML NĐ123
-                        </button>
-                        {inv.status === 'issued' && (
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() =>
-                              callApi(
-                                `/api/erp/omni/vat-invoices/${inv.id}/cancel`,
-                                'POST',
-                                {},
-                                `Đã hủy Hóa đơn VAT ${inv.serialNo}/${inv.invoiceNumber}.`
-                              )
-                            }
-                            className="inline-flex h-7 items-center gap-1 rounded border border-rose-200 px-2 text-[11px] font-medium text-rose-600 hover:bg-rose-50 dark:border-rose-900/50 dark:text-rose-400 cursor-pointer"
-                          >
-                            <XCircle className="h-3 w-3" />
-                            Hủy
-                          </button>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
+        <ErpVatTaxSettlementSection
+          state={state}
+          onStateChange={onStateChange}
+          onNavigateModule={onNavigateModule}
+          vatPeriodFilter={vatPeriodFilter}
+          onPeriodChange={setVatPeriodFilter}
+          onFeedback={setFeedback}
+        />
       )}
     </div>
   );

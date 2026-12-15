@@ -659,6 +659,30 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
+
+    function isValidErpStateShard(data, shardId) {
+      return data.keys().hasAll([
+          'shardId', 'ownerId', 'updatedBy', 'updatedByName',
+          'revision', 'payload', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'shardId', 'ownerId', 'updatedBy', 'updatedByName',
+          'revision', 'payload', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.shardId) &&
+        data.shardId == shardId &&
+        data.shardId.size() <= 64 &&
+        isValidId(data.ownerId) &&
+        isValidId(data.updatedBy) &&
+        data.updatedBy == request.auth.uid &&
+        isValidString(data.updatedByName, 1, 120) &&
+        isValidInt(data.revision, 1, 10000000) &&
+        data.payload is map &&
+        data.payload.keys().size() <= 20 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
     function isValidCrmAutomationRule(data, ruleKey) {
       return data.keys().hasAll([
           'ruleKey', 'ruleIdNum', 'nameVi', 'nameEn', 'triggerType', 'daysThreshold',
@@ -2048,6 +2072,35 @@ service cloud.firestore {
         incoming().updatedAt == request.time;
 
       allow delete: if isVerified() && isValidId(shardId) && isAdmin();
+    }
+
+    // --- Collection: /erp_shards/{shardId} (Verified Owner & Admin ROAR ERP Cloud Shards) ---
+    match /erp_shards/{shardId} {
+      allow get: if isValidId(shardId) && isVerified() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isVerified() && (resource.data.ownerId == request.auth.uid || isAdmin()) && request.query.limit <= 30;
+
+      allow create: if isVerified() &&
+        isValidId(shardId) &&
+        isValidErpStateShard(incoming(), shardId) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isVerified() &&
+        isValidId(shardId) &&
+        isValidErpStateShard(incoming(), shardId) &&
+        incoming().shardId == existing().shardId &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time &&
+        (existing().ownerId == request.auth.uid || isAdmin()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'updatedBy', 'updatedByName', 'revision', 'payload', 'updatedAt'
+        ]);
+
+      allow delete: if isVerified() && isValidId(shardId) && (existing().ownerId == request.auth.uid || isAdmin());
     }
   }
 }

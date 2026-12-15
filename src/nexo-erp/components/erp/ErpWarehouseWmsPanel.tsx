@@ -30,6 +30,7 @@ import { CompactTabBar } from '../ui/CompactTabBar';
 import { ErpWmsProTabs, type WmsProTabId } from './ErpWmsProTabs';
 import { ErpProductCatalogTab } from './ErpProductCatalogTab';
 import { ErpWms3plWavePanel } from './ErpWms3plWavePanel';
+import { ErpWarehouseNetworkRoutesTab } from './ErpWarehouseNetworkRoutesTab';
 import type { ErpDetailTarget } from './ErpRecordDetailDrawer';
 import { ErpDocLink } from '../../utils/erpDirectLink';
 
@@ -69,7 +70,7 @@ export const ErpWarehouseWmsPanel: React.FC<ErpWarehouseWmsPanelProps> = ({
   onOpenDetail,
 }) => {
   const [tab, setTab] = useState<
-    'transfers' | 'catalog' | 'expiry' | 'xnt' | 'moves' | 'wms_3pl' | WmsProTabId
+    'transfers' | 'network_routes' | 'catalog' | 'expiry' | 'xnt' | 'moves' | 'wms_3pl' | WmsProTabId
   >('transfers');
   const [selectedWhId, setSelectedWhId] = useState<string>('all');
   const [expiryFilter, setExpiryFilter] = useState<'all' | ExpiryStatus>('all');
@@ -449,6 +450,12 @@ export const ErpWarehouseWmsPanel: React.FC<ErpWarehouseWmsPanelProps> = ({
             count: pendingTransfers.length,
           },
           {
+            id: 'network_routes',
+            label: 'Kho, Cửa hàng, Chi nhánh & Luồng kho',
+            shortLabel: 'Kho & Luồng kho',
+            count: warehouses.length,
+          },
+          {
             id: 'catalog',
             label: 'Danh mục SP (Lô / Tiêu dùng / Dịch vụ)',
             shortLabel: 'Sản phẩm & Lô',
@@ -504,6 +511,16 @@ export const ErpWarehouseWmsPanel: React.FC<ErpWarehouseWmsPanelProps> = ({
           },
         ]}
       />
+
+      {/* TAB: WAREHOUSE, STORE, BRANCH & STOCK ROUTES */}
+      {tab === 'network_routes' && (
+        <ErpWarehouseNetworkRoutesTab
+          state={state}
+          onStateChange={onStateChange}
+          onSwitchToTransfers={() => setTab('transfers')}
+          isManager={isManager}
+        />
+      )}
 
       {/* TAB: MASTER PRODUCT CATALOG & LOT MANAGER */}
       {tab === 'catalog' && (

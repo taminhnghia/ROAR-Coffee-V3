@@ -40,6 +40,7 @@ import {
   ShoppingCart,
   Sparkles,
   Stamp,
+  Tv,
   UserCheck,
   UserPlus,
   Users,
@@ -88,8 +89,11 @@ const ErpNexoApexSuitePanel = lazy(() => import('./erp/ErpNexoApexSuitePanel').t
 const ErpNexoHorizonSuitePanel = lazy(() => import('./erp/ErpNexoHorizonSuitePanel').then((m) => ({ default: m.ErpNexoHorizonSuitePanel })));
 const ErpMarketingSuitePanel = lazy(() => import('./erp/ErpMarketingSuitePanel').then((m) => ({ default: m.ErpMarketingSuitePanel })));
 const ErpQrGpsAttendancePanel = lazy(() => import('./erp/ErpQrGpsAttendancePanel').then((m) => ({ default: m.ErpQrGpsAttendancePanel })));
+const ErpExecutiveProSuitePanel = lazy(() => import('./erp/ErpExecutiveProSuitePanel').then((m) => ({ default: m.ErpExecutiveProSuitePanel })));
+import type { ExecutiveProTabId } from './erp/ErpExecutiveProSuitePanel';
+import { ErpCommandPaletteModal } from './erp/ErpCommandPaletteModal';
+import { ErpTvWarRoomOverlay } from './erp/ErpTvWarRoomOverlay';
 import { ERP_QUICK_CREATE_LABEL, ErpQuickCreateModal } from './erp/ErpQuickCreateModal';
-import { ErpCommandPalette } from './erp/ErpCommandPalette';
 import { ErpRecordDetailDrawer, type ErpDetailTarget } from './erp/ErpRecordDetailDrawer';
 import { resolveTargetByCode } from './erp/erpOrderLinkResolver';
 import {
@@ -306,9 +310,18 @@ const ERP_MODULE_ACCENT: Record<ErpSubModuleId, ToolbarAccentKey> = {
   marketing_trade_promo: 'amber',
   marketing_content_social: 'rose',
   marketing_crm_leads: 'indigo',
+  executive_pro: 'indigo',
 };
 
 const ERP_MODULES: ErpModuleTabDef[] = [
+  {
+    id: 'executive_pro',
+    group: 'governance',
+    label: 'Trí tuệ Điều hành & AI Pro (Scan HĐ, Dự báo, Lương, OKR, POS)',
+    shortLabel: 'AI & Pro Suite',
+    subtitle: 'AI Vision Quét Hóa Đơn NĐ123, Dự báo Đứt hàng, Tuổi nợ AR/AP, Bảng lương BHXH/TNCN, Cây OKR & Màn hình Phụ POS',
+    icon: Sparkles,
+  },
   {
     id: 'system_setup',
     group: 'governance',
@@ -657,6 +670,8 @@ export const ErpSuiteWorkspaceView: React.FC<ErpSuiteWorkspaceViewProps> = ({
   const [quickCreateOpen, setQuickCreateOpen] = useState(false);
   const [commandOpen, setCommandOpen] = useState(false);
   const [driveBackupOpen, setDriveBackupOpen] = useState(false);
+  const [tvWarRoomOpen, setTvWarRoomOpen] = useState(false);
+  const [proSuiteTab, setProSuiteTab] = useState<ExecutiveProTabId>('ai_scanner');
   const [alertCategoryFilter, setAlertCategoryFilter] = useState<
     'all' | 'warehouse' | 'debt' | 'approval' | 'order'
   >('all');
@@ -1582,16 +1597,16 @@ export const ErpSuiteWorkspaceView: React.FC<ErpSuiteWorkspaceViewProps> = ({
   const activeGroupAccent = TOOLBAR_ACCENT_STYLES[ERP_GROUP_ACCENT[activeDef.group]];
 
   return (
-    <div className="space-y-3 sm:space-y-4">
+    <div className="space-y-2.5">
       {/* ===================================================================== */}
-      {/* DESKTOP STREAMLINED ERP TOP BAR (Compact 1-Row + Whisper-Quiet Tabs)  */}
+      {/* DESKTOP COMPACT ERP COMMAND HEADER                                    */}
       {/* ===================================================================== */}
       <div
         className={`hidden md:block rounded-xl border border-slate-200/90 bg-white dark:border-slate-800 dark:bg-slate-900 ${activeAccent.topStripe}`}
       >
-        {/* Main Compact Single Row: Navigation Left · Search + Quick Action + Compact Icon Utilities Right */}
-        <div className="flex items-center justify-between gap-2 px-2.5 py-2">
-          {/* Left: App Grid + Role Home + Module Switcher */}
+        {/* Main Compact Single Row */}
+        <div className="flex items-center justify-between gap-2 px-2.5 py-1.5">
+          {/* Left: App Grid + Role Home + Module Switcher + Quick AI & TV Power Triggers */}
           <div className="flex items-center gap-1.5 min-w-0 shrink-0">
             <button
               type="button"
@@ -1616,6 +1631,34 @@ export const ErpSuiteWorkspaceView: React.FC<ErpSuiteWorkspaceViewProps> = ({
             >
               <Home className="h-3.5 w-3.5 shrink-0" />
               <span>Bàn làm việc</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setProSuiteTab('ai_scanner');
+                setRoleHomeOpen(false);
+                handleOpenErpModule('executive_pro');
+              }}
+              title="AI Quét Hóa Đơn, Dự báo Đứt hàng, Tuổi nợ, Lương & OKR"
+              className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+                !roleHomeOpen && effectiveActive === 'executive_pro'
+                  ? 'border-indigo-600 bg-indigo-50 text-indigo-700 dark:border-indigo-500 dark:bg-indigo-950/60 dark:text-indigo-300'
+                  : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700'
+              }`}
+            >
+              <Sparkles className="h-3.5 w-3.5 shrink-0 text-indigo-600 dark:text-indigo-400" />
+              <span>AI &amp; Pro</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setTvWarRoomOpen(true)}
+              title="Mở Màn hình TV War Room Toàn Màn Hình 16:9"
+              className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap transition-colors cursor-pointer dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+            >
+              <Tv className="h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
+              <span className="hidden xl:inline">TV War Room</span>
             </button>
 
             {!roleHomeOpen && (
@@ -2155,23 +2198,25 @@ export const ErpSuiteWorkspaceView: React.FC<ErpSuiteWorkspaceViewProps> = ({
         )}
       </div>
 
-      {/* Internal ERP Navigation Bar & Cross-Module Workflow Interlink Strip */}
-      <ErpInternalNavStrip
-        activeModule={activeDef}
-        activeGroup={activeGroupDef}
-        groups={ERP_GROUPS}
-        visibleModules={visibleModules}
-        pendingCounts={pendingCounts}
-        recentModules={recentModules}
-        canGoBack={canGoBack}
-        canGoForward={canGoForward}
-        onGoBack={handleGoBack}
-        onGoForward={handleGoForward}
-        onSelectModule={handleOpenErpModule}
-        onOpenLauncher={onOpenAppLauncher}
-        onNavigateWorkspace={onNavigateWorkspaceTab}
-        onOpenMobileInterlinks={() => setInterlinkSheetOpen(true)}
-      />
+      {/* Internal ERP Navigation Bar (shown ONLY inside an active module — hidden on Role Home to stay ultra-compact) */}
+      {!roleHomeOpen && (
+        <ErpInternalNavStrip
+          activeModule={activeDef}
+          activeGroup={activeGroupDef}
+          groups={ERP_GROUPS}
+          visibleModules={visibleModules}
+          pendingCounts={pendingCounts}
+          recentModules={recentModules}
+          canGoBack={canGoBack}
+          canGoForward={canGoForward}
+          onGoBack={handleGoBack}
+          onGoForward={handleGoForward}
+          onSelectModule={handleOpenErpModule}
+          onOpenLauncher={onOpenAppLauncher}
+          onNavigateWorkspace={onNavigateWorkspaceTab}
+          onOpenMobileInterlinks={() => setInterlinkSheetOpen(true)}
+        />
+      )}
 
       {/* Collapsible Smart Automated Action Center */}
       {showAlerts && state && (() => {
@@ -2558,6 +2603,15 @@ export const ErpSuiteWorkspaceView: React.FC<ErpSuiteWorkspaceViewProps> = ({
             />
           )}
 
+          {effectiveActive === 'executive_pro' && (
+            <ErpExecutiveProSuitePanel
+              state={state}
+              onStateChange={mergeErpState}
+              onNavigateModule={handleOpenErpModule}
+              initialTab={proSuiteTab}
+            />
+          )}
+
           {effectiveActive === 'dms_franchise' && (
             <ErpDmsFranchisePanel
               state={state}
@@ -2741,20 +2795,33 @@ export const ErpSuiteWorkspaceView: React.FC<ErpSuiteWorkspaceViewProps> = ({
         </>
       ) : null}
 
-      <ErpCommandPalette
+      <ErpCommandPaletteModal
         open={commandOpen}
         onClose={() => setCommandOpen(false)}
-        modules={commandModules}
         state={state}
-        onSelectModule={handleOpenErpModule}
-        onOpenQuickCreate={(sub) => {
-          if (handleOpenErpModule(sub)) {
-            setQuickCreateOpen(true);
-          }
+        modules={commandModules.map((m) => ({
+          id: m.id,
+          label: m.label,
+          desc: m.subtitle,
+        }))}
+        onNavigateModule={(id) => {
+          setRoleHomeOpen(false);
+          handleOpenErpModule(id);
         }}
-        onOpenRecordDetail={(_sub, target) => {
-          handleOpenDetailGuarded(target);
+        onOpenExecutivePro={(tab) => {
+          setProSuiteTab(tab);
+          setRoleHomeOpen(false);
+          handleOpenErpModule('executive_pro');
         }}
+        onOpenTvWarRoom={() => setTvWarRoomOpen(true)}
+        onSwitchRole={(roleId) => setActiveDemoRoleId(roleId)}
+      />
+
+      <ErpTvWarRoomOverlay
+        open={tvWarRoomOpen}
+        onClose={() => setTvWarRoomOpen(false)}
+        state={state}
+        onRefreshState={() => loadState(false)}
       />
 
       <ErpMobileInterlinkSheet

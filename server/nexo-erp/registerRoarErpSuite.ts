@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import type http from 'node:http';
 import path from 'node:path';
 import type express from 'express';
+import { GoogleGenAI } from '@google/genai';
 import {
   type AuthedRequest,
   SESSION_COOKIE_NAME,
@@ -1003,6 +1004,119 @@ export function registerRoarErpSuite(
     } catch (err) {
       res.status(500).json({
         error: err instanceof Error ? err.message : 'Không thể nạp danh mục sản phẩm ROAR Coffee.',
+      });
+    }
+  });
+
+  // 2b. Server-side Gemini Vision AI Invoice & Payment Slip Scanner
+  app.post('/api/erp/ai/scan-document', async (req, res) => {
+    if (!requireMemberSession(req, res)) return;
+    const apiKey = String(process.env.GEMINI_API_KEY || '').trim();
+    if (!apiKey) {
+      res.status(503).json({
+        error: 'GEMINI_API_KEY chưa được thiết lập trên máy chủ. Vui lòng kiểm tra trong Settings > Secrets.',
+      });
+      return;
+    }
+    try {
+      const dataUrl = String(req.body?.dataUrl || req.body?.imageBase64 || '').trim();
+      const docType = String(req.body?.docType || 'invoice').trim();
+      if (!dataUrl || dataUrl.length < 32) {
+        res.status(400).json({ error: 'Vui lòng tải lên ảnh hóa đơn hoặc ủy nhiệm chi hợp lệ.' });
+        return;
+      }
+      let mimeType = String(req.body?.mimeType || 'image/jpeg').trim().toLowerCase();
+      let base64Data = dataUrl;
+      const match = /^data:([^;]+);base64,(.+)$/i.exec(dataUrl);
+      if (match) {
+        mimeType = match[1].toLowerCase();
+        base64Data = match[2];
+      }
+      const allowedMimes = new Set(['image/png', 'image/jpeg', 'image/webp', 'application/pdf']);
+      if (!allowedMimes.has(mimeType)) {
+        res.status(400).json({ error: 'Chỉ hỗ trợ PNG, JPG, WEBP hoặc PDF.' });
+        return;
+      }
+      if (base64Data.length > 10_000_000) {
+        res.status(413).json({ error: 'Tệp vượt quá giới hạn 7MB.' });
+        return;
+      }
+      const ai = new GoogleGenAI({
+        apiKey,
+        httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+      });
+      const isPdf = mimeType === 'application/pdf';
+      const promptText =
+        docType === 'payment_slip'
+          ? 'Trích xuất chính xác thông tin từ ủy nhiệm chi / biên lai chuyển khoản ngân hàng Việt Nam này cho hệ thống kế toán ROAR COFFEE ERP. Trả về JSON thuần theo schema.'
+          : 'Trích xuất chính xác thông tin từ hóa đơn VAT / phiếu nhập hàng nhà cung cấp Việt Nam này cho hệ thống kế toán ROAR COFFEE ERP. Trả về JSON thuần theo schema.';
+
+      const interaction = await ai.interactions.create({
+        model: 'gemini-4-hydrogen',
+        system_instruction:
+          'Bạn là trợ lý kế toán trưởng chuyên bóc tách hóa đơn GTGT và chứng từ ngân hàng Việt Nam (VND). Mọi số tiền trả về dạng số nguyên VND (không dấu phẩy). Nếu trường nào không có trong ảnh, trả về chuỗi rỗng hoặc 0.',
+        input: [
+          {
+            type: isPdf ? 'document' : 'image',
+            mime_type: mimeType,
+            data: base64Data,
+          },
+          {
+            type: 'text',
+            text: promptText,
+          },
+        ],
+        generation_config: { thinking_level: 'low' },
+        store: false,
+        response_format: {
+          type: 'text',
+          mime_type: 'application/json',
+          schema: {
+            type: 'object',
+            properties: {
+              documentKind: { type: 'string' },
+              vendorOrSenderName: { type: 'string' },
+              taxCode: { type: 'string' },
+              documentNumber: { type: 'string' },
+              documentDate: { type: 'string' },
+              bankName: { type: 'string' },
+              bankReference: { type: 'string' },
+              subtotalVnd: { type: 'number' },
+              vatPct: { type: 'number' },
+              vatAmountVnd: { type: 'number' },
+              totalAmountVnd: { type: 'number' },
+              memo: { type: 'string' },
+              confidencePct: { type: 'number' },
+              lineItems: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  properties: {
+                    description: { type: 'string' },
+                    qty: { type: 'number' },
+                    unitPriceVnd: { type: 'number' },
+                    amountVnd: { type: 'number' },
+                  },
+                  required: ['description', 'qty', 'unitPriceVnd', 'amountVnd'],
+                },
+              },
+            },
+            required: [
+              'documentKind',
+              'vendorOrSenderName',
+              'documentNumber',
+              'totalAmountVnd',
+              'memo',
+            ],
+          },
+        },
+      });
+      const rawText = (interaction.output_text || '').trim();
+      const extracted = JSON.parse(rawText || '{}');
+      res.json({ ok: true, extracted });
+    } catch (err) {
+      res.status(500).json({
+        error: err instanceof Error ? err.message : 'Lỗi phân tích chứng từ bằng AI.',
       });
     }
   });

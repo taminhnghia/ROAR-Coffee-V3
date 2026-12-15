@@ -604,6 +604,18 @@ export const ERP_INTERLINK_GRAPH: Record<ErpSubModuleId, ErpModuleInterlinkMeta>
       { tab: 'leads', label: 'Khách hàng CRM', relation: 'Đồng bộ danh bạ khách hàng' },
     ],
   },
+  executive_pro: {
+    flowId: 'governance_ai',
+    erpLinks: [
+      { moduleId: 'omnichannel_tax', relation: 'Ghi sổ Hóa đơn VAT Đầu vào (TK 1331)', direction: 'downstream' },
+      { moduleId: 'warehouse_wms', relation: 'Dự báo đứt hàng & tạo RFQ đặt bù', direction: 'related' },
+      { moduleId: 'accounting_gl', relation: 'Hạch toán Bảng lương & Đối soát Tuổi nợ', direction: 'downstream' },
+      { moduleId: 'enterprise_suite', relation: 'Điều hành tổng hợp 360° & KPI', direction: 'upstream' },
+    ],
+    workspaceLinks: [
+      { tab: 'reports', label: 'Báo cáo Điều hành', relation: 'Phân tích hiệu suất & OKR' },
+    ],
+  },
 };
 
 export const ERP_RECENT_STORAGE_KEY = 'nexo_erp_recent_modules_v1';

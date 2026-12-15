@@ -4,8 +4,16 @@ import {
   findCompanyAccountByRoleId,
   type CompanyAccountRoleSpec,
 } from '../data/erpCompanyOrgMatrix';
-import type { ErpRolePermissionMatrix, ErpSubModuleId, ErpSuiteState } from '../types/erpTypes';
+import type {
+  ErpRbacResourceKey,
+  ErpResourceCrudAction,
+  ErpResourceCrudPerm,
+  ErpRolePermissionMatrix,
+  ErpSubModuleId,
+  ErpSuiteState,
+} from '../types/erpTypes';
 import { getActiveMemberUser } from './memberAuth';
+import { resolveResourcePermissions } from './erpRbacPermissions';
 
 const STORAGE_KEY = 'nexo_erp_demo_role_id_v1';
 const listeners = new Set<() => void>();
@@ -62,6 +70,7 @@ export interface EffectiveErpRbac {
   approvalLimitVnd: number;
   allowedBranchScope: string;
   allowedModules: ErpSubModuleId[] | ['ALL'];
+  resourcePermissions: Record<ErpRbacResourceKey, ErpResourceCrudPerm>;
 }
 
 export function deriveRoleEditDeleteDefaults(
@@ -207,7 +216,25 @@ export function resolveEffectiveErpRbac(
     approvalLimitVnd: liveMatrix?.approvalLimitVnd ?? fallbackSpec.approvalLimitVnd,
     allowedBranchScope: liveMatrix?.allowedBranchScope || fallbackSpec.allowedBranchScope,
     allowedModules: liveMatrix?.allowedModules || fallbackSpec.allowedModules,
+    resourcePermissions: resolveResourcePermissions({
+      roleId: fallbackSpec.roleId,
+      canApproveOrders: liveMatrix ? liveMatrix.canApproveOrders : fallbackSpec.canApproveOrders,
+      canClosePeriod,
+      canManagePricing,
+      canOverrideGuardrail,
+      allowedModules: liveMatrix?.allowedModules || fallbackSpec.allowedModules,
+      resourcePermissions: liveMatrix?.resourcePermissions,
+    }),
   };
+}
+
+export function canRbacAction(
+  rbac: EffectiveErpRbac | null | undefined,
+  resource: ErpRbacResourceKey,
+  action: ErpResourceCrudAction
+): boolean {
+  if (!rbac) return true;
+  return Boolean(rbac.resourcePermissions?.[resource]?.[action]);
 }
 
 /**

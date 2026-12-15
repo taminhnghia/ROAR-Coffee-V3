@@ -30,6 +30,7 @@ const SHARD_KEYS: Record<ShardName, Array<keyof ErpSuiteState>> = {
   core_ops: ['boms', 'manufacturingOrders', 'qcChecks', 'glAccounts', 'journalEntries', 'rfqs'],
   supply_chain: [
     'warehouses',
+    'stockRoutes',
     'stockMoves',
     'warehouseTransfers',
     'salesOrders',
@@ -66,6 +67,8 @@ const SHARD_KEYS: Record<ShardName, Array<keyof ErpSuiteState>> = {
     'sopChecklists',
     'deliveryOrders',
     'vatInvoices',
+    'purchaseVatInvoices',
+    'vatSettlements',
     'accountingPeriods',
   ],
   dms_gov: [

@@ -5,6 +5,7 @@ import {
 } from '../data/erpCompanyOrgMatrix';
 import type { ErpModulesConfig, ErpProductMaster, ErpSuiteState } from '../types/erpTypes';
 import type { PosChainProState } from '../types/posChainPro';
+import { pullErpCloudShard, scheduleErpCloudPush } from './erpFirestoreSync';
 
 const LOCAL_ERP_STATE_KEY = 'roar_erp_local_state_v2';
 const LOCAL_ERP_MODULES_KEY = 'roar_erp_local_modules_v2';
@@ -50,6 +51,9 @@ function writeLocalJson(key: string, value: unknown): void {
     window.localStorage.setItem(key, JSON.stringify(value));
   } catch {
     // Ignore storage quota errors
+  }
+  if (key === LOCAL_ERP_STATE_KEY && value && typeof value === 'object') {
+    scheduleErpCloudPush(value as ErpSuiteState);
   }
 }
 
@@ -229,8 +233,14 @@ async function hydrateLocalErpState(): Promise<ErpSuiteState> {
   }
 
   const base = buildDefaultLocalErpState();
+  const cloud = await pullErpCloudShard().catch(() => ({ state: null, revision: 0, savedAtIso: null }));
   const seeded = await fetchJsonAsset<Partial<ErpSuiteState>>('/erp-seed/erp-suite-state.json');
-  const state: ErpSuiteState = seeded ? ({ ...base, ...seeded } as ErpSuiteState) : existing || base;
+  const state: ErpSuiteState = {
+    ...base,
+    ...(seeded || {}),
+    ...(existing || {}),
+    ...(cloud.state || {}),
+  } as ErpSuiteState;
 
   if (!Array.isArray(state.warehouses) || state.warehouses.length === 0) {
     state.warehouses = base.warehouses;
@@ -555,6 +565,157 @@ async function handleLocalErpApiFallback(input: string, init: RequestInit = {}):
     state.salesOrders = [order as never, ...(state.salesOrders || [])];
     writeLocalJson(LOCAL_ERP_STATE_KEY, state);
     return jsonResponse({ ok: true, order, state });
+  }
+
+  if (pathname === '/api/erp/ai/scan-document' && method === 'POST') {
+    try {
+      const vercelRes = await fetch('/api/erp-ai-scan', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: typeof init.body === 'string' ? init.body : JSON.stringify(body),
+      });
+      const ct = (vercelRes.headers.get('content-type') || '').toLowerCase();
+      if (ct.includes('application/json')) {
+        return vercelRes;
+      }
+    } catch {
+      // Fall through to helpful error JSON
+    }
+    return jsonResponse(
+      { error: 'Dịch vụ AI Quét Hóa Đơn yêu cầu biến môi trường GEMINI_API_KEY trên máy chủ.' },
+      503
+    );
+  }
+
+  // VAT Tax Settlement & Purchase VAT Invoices (V1.0 Upgrade)
+  if (pathname === '/api/erp/omni/purchase-vat-invoices' && method === 'POST') {
+    const now = new Date().toISOString();
+    const inv = {
+      id: makeId('pvat'),
+      createdAt: now,
+      status: 'verified',
+      deductible: true,
+      importSource: 'manual',
+      ...body,
+    };
+    const prev = Array.isArray((state as unknown as Record<string, unknown>).purchaseVatInvoices)
+      ? ((state as unknown as Record<string, unknown>).purchaseVatInvoices as unknown[])
+      : [];
+    (state as unknown as Record<string, unknown>).purchaseVatInvoices = [inv, ...prev];
+    writeLocalJson(LOCAL_ERP_STATE_KEY, state);
+    return jsonResponse({ ok: true, invoice: inv, state });
+  }
+
+  if (pathname === '/api/erp/omni/purchase-vat-invoices/bulk-import' && method === 'POST') {
+    const now = new Date().toISOString();
+    const items = Array.isArray(body.invoices) ? body.invoices : [];
+    const mapped = items.map((item) => ({
+      id: makeId('pvat'),
+      createdAt: now,
+      status: 'verified',
+      deductible: true,
+      ...(typeof item === 'object' && item ? (item as Record<string, unknown>) : {}),
+    }));
+    const prev = Array.isArray((state as unknown as Record<string, unknown>).purchaseVatInvoices)
+      ? ((state as unknown as Record<string, unknown>).purchaseVatInvoices as unknown[])
+      : [];
+    (state as unknown as Record<string, unknown>).purchaseVatInvoices = [...mapped, ...prev];
+    writeLocalJson(LOCAL_ERP_STATE_KEY, state);
+    return jsonResponse({ ok: true, importedCount: mapped.length, state });
+  }
+
+  if (pathname.startsWith('/api/erp/omni/purchase-vat-invoices/')) {
+    const id = decodeURIComponent(pathname.split('/').pop() || '');
+    const prev = Array.isArray((state as unknown as Record<string, unknown>).purchaseVatInvoices)
+      ? ((state as unknown as Record<string, unknown>).purchaseVatInvoices as Array<Record<string, unknown>>)
+      : [];
+    if (method === 'PATCH' || method === 'PUT') {
+      (state as unknown as Record<string, unknown>).purchaseVatInvoices = prev.map((it) =>
+        it.id === id ? { ...it, ...body } : it
+      );
+      writeLocalJson(LOCAL_ERP_STATE_KEY, state);
+      return jsonResponse({ ok: true, state });
+    }
+    if (method === 'DELETE') {
+      (state as unknown as Record<string, unknown>).purchaseVatInvoices = prev.filter((it) => it.id !== id);
+      writeLocalJson(LOCAL_ERP_STATE_KEY, state);
+      return jsonResponse({ ok: true, state });
+    }
+  }
+
+  if (pathname === '/api/erp/omni/vat-settlements' && method === 'POST') {
+    const now = new Date().toISOString();
+    const rec = {
+      id: makeId('vatset'),
+      code: `QT-GTGT-${String(body.period || now.slice(0, 7)).replace('-', '')}`,
+      status: 'settled',
+      settledAt: now,
+      ...body,
+    };
+    const prev = Array.isArray((state as unknown as Record<string, unknown>).vatSettlements)
+      ? ((state as unknown as Record<string, unknown>).vatSettlements as unknown[])
+      : [];
+    (state as unknown as Record<string, unknown>).vatSettlements = [rec, ...prev];
+    writeLocalJson(LOCAL_ERP_STATE_KEY, state);
+    return jsonResponse({ ok: true, settlement: rec, state });
+  }
+
+  // Warehouse Network & Stock Routes (V1.0 Upgrade)
+  if (pathname === '/api/erp/wms/warehouses' && method === 'POST') {
+    const wh = { id: makeId('wh'), active: true, updatedAt: new Date().toISOString(), ...body };
+    state.warehouses = [wh as never, ...(state.warehouses || [])];
+    writeLocalJson(LOCAL_ERP_STATE_KEY, state);
+    return jsonResponse({ ok: true, warehouse: wh, state });
+  }
+
+  if (pathname.startsWith('/api/erp/wms/warehouses/')) {
+    const id = decodeURIComponent(pathname.split('/').pop() || '');
+    if (method === 'PATCH' || method === 'PUT') {
+      state.warehouses = (state.warehouses || []).map((w) =>
+        w.id === id ? ({ ...w, ...body, updatedAt: new Date().toISOString() } as never) : w
+      );
+      writeLocalJson(LOCAL_ERP_STATE_KEY, state);
+      return jsonResponse({ ok: true, state });
+    }
+    if (method === 'DELETE') {
+      state.warehouses = (state.warehouses || []).filter((w) => w.id !== id);
+      writeLocalJson(LOCAL_ERP_STATE_KEY, state);
+      return jsonResponse({ ok: true, state });
+    }
+  }
+
+  if (pathname === '/api/erp/wms/routes' && method === 'POST') {
+    const route = { id: makeId('rt'), active: true, updatedAt: new Date().toISOString(), ...body };
+    const prev = Array.isArray((state as unknown as Record<string, unknown>).stockRoutes)
+      ? ((state as unknown as Record<string, unknown>).stockRoutes as unknown[])
+      : [];
+    (state as unknown as Record<string, unknown>).stockRoutes = [route, ...prev];
+    writeLocalJson(LOCAL_ERP_STATE_KEY, state);
+    return jsonResponse({ ok: true, route, state });
+  }
+
+  if (pathname.startsWith('/api/erp/wms/routes/')) {
+    const parts = pathname.split('/');
+    const isExecute = parts[parts.length - 1] === 'execute';
+    const id = decodeURIComponent(isExecute ? parts[parts.length - 2] || '' : parts[parts.length - 1] || '');
+    const prev = Array.isArray((state as unknown as Record<string, unknown>).stockRoutes)
+      ? ((state as unknown as Record<string, unknown>).stockRoutes as Array<Record<string, unknown>>)
+      : [];
+    if (isExecute && method === 'POST') {
+      return jsonResponse({ ok: true, executedRouteId: id, state });
+    }
+    if (method === 'PATCH' || method === 'PUT') {
+      (state as unknown as Record<string, unknown>).stockRoutes = prev.map((r) =>
+        r.id === id ? { ...r, ...body, updatedAt: new Date().toISOString() } : r
+      );
+      writeLocalJson(LOCAL_ERP_STATE_KEY, state);
+      return jsonResponse({ ok: true, state });
+    }
+    if (method === 'DELETE') {
+      (state as unknown as Record<string, unknown>).stockRoutes = prev.filter((r) => r.id !== id);
+      writeLocalJson(LOCAL_ERP_STATE_KEY, state);
+      return jsonResponse({ ok: true, state });
+    }
   }
 
   if (pathname === '/api/erp/enterprise/rbac/company-accounts') {

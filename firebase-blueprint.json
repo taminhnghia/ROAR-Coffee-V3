@@ -1897,6 +1897,63 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "ErpStateShard": {
+      "title": "ErpStateShard",
+      "description": "Owner-isolated and admin-accessible cloud persistence shard for ROAR Company ERP (NEXO Suite) operational tables.",
+      "type": "object",
+      "properties": {
+        "shardId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedByName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10000000
+        },
+        "payload": {
+          "type": "object",
+          "description": "Native Firestore Map of sharded ERP domain arrays."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "shardId",
+        "ownerId",
+        "updatedBy",
+        "updatedByName",
+        "revision",
+        "payload",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -2031,6 +2088,10 @@
     "/socialflow_cloud/{shardId}": {
       "schema": { "$ref": "#/entities/SocialFlowCloudShard" },
       "description": "Admin-isolated cloud sync shard for SocialFlow Hub channels, posts, campaigns, and Creator Vault."
+    },
+    "/erp_shards/{shardId}": {
+      "schema": { "$ref": "#/entities/ErpStateShard" },
+      "description": "Verified owner & admin cloud sync shards for ROAR Company ERP (14 operational domains)."
     }
   }
 }

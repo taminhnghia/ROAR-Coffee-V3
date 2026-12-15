@@ -60,6 +60,7 @@ export const ERP_QUICK_CREATE_LABEL: Record<ErpSubModuleId, string> = {
   marketing_trade_promo: 'Tạo CT Trade & POSM',
   marketing_content_social: 'Thêm Lịch Content',
   marketing_crm_leads: 'Thêm Lead Khách hàng',
+  executive_pro: 'Quét Hóa Đơn AI',
 };
 
 const ERP_QUICK_GUIDE: Record<ErpSubModuleId, string> = {
@@ -137,6 +138,8 @@ const ERP_QUICK_GUIDE: Record<ErpSubModuleId, string> = {
     'Lập lịch đăng bài Content & Social Media đa nền tảng, gắn người thực hiện và theo dõi trạng thái duyệt bài đến khi xuất bản.',
   marketing_crm_leads:
     'Nhập nhanh Lead từ quảng cáo, hội chợ hoặc giới thiệu để phân công nhân sự kinh doanh chăm sóc và chuyển đổi sang đơn hàng SO.',
+  executive_pro:
+    'Sử dụng AI Vision Quét Hóa Đơn & Ủy nhiệm chi, Dự báo Đứt hàng, Tuổi nợ AR/AP, Bảng lương BHXH/TNCN, Cây OKR và Màn hình Phụ POS.',
 };
 
 export const ErpQuickCreateModal: React.FC<ErpQuickCreateModalProps> = ({
