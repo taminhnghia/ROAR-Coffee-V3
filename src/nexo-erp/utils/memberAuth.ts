@@ -1,6 +1,7 @@
 import type { MemberSessionUser } from '../types';
 import { auth } from '../firebase';
 import { getActiveDemoRoleId } from './erpRbacContext';
+import { erpResilientFetch } from './erpResilientFetch';
 
 let memberToken: string | null = null;
 let bridgeManagerToken: string | null = null;
@@ -37,7 +38,7 @@ export function setBridgeManagerToken(token: string | null): void {
 
 export async function bridgeFirebaseManagerToken(idToken: string): Promise<boolean> {
   try {
-    const res = await fetch('/api/erp/auth/firebase-bridge', {
+    const res = await erpResilientFetch('/api/erp/auth/firebase-bridge', {
       method: 'POST',
       credentials: 'include',
       headers: { 'Content-Type': 'application/json' },
@@ -84,7 +85,7 @@ export async function clearMemberSession(): Promise<void> {
   currentMemberUser = null;
   if (tokenToRevoke) {
     try {
-      await fetch('/api/erp/auth/logout', {
+      await erpResilientFetch('/api/erp/auth/logout', {
         method: 'POST',
         credentials: 'include',
         headers: { Authorization: `Bearer ${tokenToRevoke}` },
@@ -109,7 +110,7 @@ export async function memberAuthFetch(input: string, init: RequestInit = {}): Pr
     if (init.body && !headers.has('Content-Type')) {
       headers.set('Content-Type', 'application/json');
     }
-    return fetch(input, { ...init, credentials: 'include', headers });
+    return erpResilientFetch(input, { ...init, credentials: 'include', headers });
   };
 
   let res = await runFetch();

@@ -28,6 +28,7 @@ import {
   memberAuthFetch,
   setMemberSession,
 } from '../nexo-erp/utils/memberAuth';
+import { erpResilientFetch } from '../nexo-erp/utils/erpResilientFetch';
 import {
   getActiveDemoRoleId,
   setActiveDemoRoleId,
@@ -306,7 +307,7 @@ export function RoarErpPage() {
     setLoginBusy(true);
     setLoginError(null);
     try {
-      const res = await fetch('/api/erp/auth/login', {
+      const res = await erpResilientFetch('/api/erp/auth/login', {
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
@@ -315,6 +316,11 @@ export function RoarErpPage() {
           password: loginPassword,
         }),
       });
+      const ct = (res.headers.get('content-type') || '').toLowerCase();
+      if (!ct.includes('application/json')) {
+        setLoginError('Máy chủ ROAR ERP đang khởi động lại, vui lòng thử lại sau vài giây.');
+        return;
+      }
       const data = (await res.json()) as {
         ok?: boolean;
         token?: string;
@@ -349,7 +355,7 @@ export function RoarErpPage() {
       setDefaultRoleHomeOpen(true);
       setLoginPassword('');
     } catch {
-      setLoginError('Không thể kết nối máy chủ ROAR ERP.');
+      setLoginError('Không thể kết nối máy chủ ROAR ERP. Vui lòng thử lại sau vài giây.');
     } finally {
       setLoginBusy(false);
     }
@@ -360,12 +366,17 @@ export function RoarErpPage() {
     setLoginBusy(true);
     setLoginError(null);
     try {
-      const res = await fetch('/api/erp/auth/company-session', {
+      const res = await erpResilientFetch('/api/erp/auth/company-session', {
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ roleId: validRole }),
       });
+      const ct = (res.headers.get('content-type') || '').toLowerCase();
+      if (!ct.includes('application/json')) {
+        setLoginError('Máy chủ ROAR ERP đang khởi động lại, vui lòng thử lại sau vài giây.');
+        return;
+      }
       const data = (await res.json()) as {
         ok?: boolean;
         token?: string;

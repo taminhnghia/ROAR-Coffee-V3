@@ -878,7 +878,7 @@ export function registerRoarErpSuite(
       return;
     }
 
-    // C) Try built-in ROAR Company Role spec with configured or default demo password
+    // C) Try built-in ROAR Company Role spec (or ROAR Admin email) with configured or default demo password
     const companySpec = findCompanyAccountByIdentifier(identifier);
     const configuredDemoPass = String(process.env.ROAR_ERP_DEMO_PASSWORD || '').trim();
     const demoSwitchDisabled = process.env.ROAR_ERP_DISABLE_DEMO_SWITCH === 'true';
@@ -886,6 +886,24 @@ export function registerRoarErpSuite(
       ? password === configuredDemoPass
       : !demoSwitchDisabled &&
         (password === 'Roar@2026' || password === 'RoarAdmin!2026' || password === 'Nexo@2026');
+    if (
+      matchesDemoPass &&
+      (identifier === 'admin@roarcoffee.vn' || identifier === 'admin' || identifier === 'roarcoffee.vn@gmail.com')
+    ) {
+      const payload: UnifiedErpSessionPayload = {
+        sub: roarUser ? `roar_user_${roarUser.id}` : 'roar_erp_admin',
+        userId: roarUser ? `roar_user_${roarUser.id}` : 'roar_erp_admin',
+        username: 'admin',
+        role: 'manager',
+        fullName: roarUser?.full_name || 'ROAR Coffee Admin',
+        email: roarUser?.email || 'admin@roarcoffee.vn',
+        isSuperAdmin: true,
+        activeRoleId: 'ceo',
+      };
+      const token = issueErpToken(payload);
+      res.json({ ok: true, token, user: payload });
+      return;
+    }
     if (companySpec && matchesDemoPass) {
       const payload: UnifiedErpSessionPayload = {
         sub: `erp_role_${companySpec.roleId}`,

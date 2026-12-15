@@ -13,7 +13,7 @@
       "variancePct": 0,
       "status": "matched",
       "note": "Khớp 100% số lượng & đơn giá PO ↔ Nhập kho ↔ HĐĐT",
-      "updatedAt": "2026-12-14T18:24:18.775Z"
+      "updatedAt": "2026-12-15T12:16:20.578Z"
     },
     {
       "id": "twm_2",
@@ -28,7 +28,7 @@
       "variancePct": 7.3,
       "status": "blocked_variance",
       "note": "Tự động KHÓA CHI: Hóa đơn cao hơn thực nhập 7,3% (vượt ngưỡng dung sai 2%).",
-      "updatedAt": "2026-12-14T18:24:18.775Z"
+      "updatedAt": "2026-12-15T12:16:20.578Z"
     },
     {
       "id": "twm_3",
@@ -43,7 +43,7 @@
       "variancePct": 0,
       "status": "paid",
       "note": "Đã duyệt chi tự động qua lệnh chuyển khoản ngân hàng.",
-      "updatedAt": "2026-12-14T18:24:18.775Z"
+      "updatedAt": "2026-12-15T12:16:20.578Z"
     }
   ],
   "rfqComparisons": [
@@ -240,7 +240,7 @@
       "bookRateVnd": 25200,
       "marketRateVnd": 25480,
       "unrealizedGainLossVnd": 13580000,
-      "lastRevaluedAt": "2026-12-14T18:24:18.775Z"
+      "lastRevaluedAt": "2026-12-15T12:16:20.578Z"
     },
     {
       "id": "fx_2",
@@ -249,7 +249,7 @@
       "bookRateVnd": 27150,
       "marketRateVnd": 26920,
       "unrealizedGainLossVnd": -3266000,
-      "lastRevaluedAt": "2026-12-14T18:24:18.775Z"
+      "lastRevaluedAt": "2026-12-15T12:16:20.578Z"
     },
     {
       "id": "fx_3",
@@ -258,7 +258,7 @@
       "bookRateVnd": 3490,
       "marketRateVnd": 3530,
       "unrealizedGainLossVnd": 7400000,
-      "lastRevaluedAt": "2026-12-14T18:24:18.775Z"
+      "lastRevaluedAt": "2026-12-15T12:16:20.578Z"
     },
     {
       "id": "fx_4",
@@ -267,7 +267,7 @@
       "bookRateVnd": 18750,
       "marketRateVnd": 18960,
       "unrealizedGainLossVnd": 4620000,
-      "lastRevaluedAt": "2026-12-14T18:24:18.775Z"
+      "lastRevaluedAt": "2026-12-15T12:16:20.578Z"
     }
   ],
   "workflowRules": [
@@ -480,7 +480,7 @@
         "inventory:sync"
       ],
       "createdAt": "2026-10-15T08:00:00.000Z",
-      "lastUsedAt": "2026-12-14T18:24:18.775Z",
+      "lastUsedAt": "2026-12-15T12:16:20.578Z",
       "active": true
     },
     {
@@ -492,7 +492,7 @@
         "ledger:read"
       ],
       "createdAt": "2026-11-02T09:30:00.000Z",
-      "lastUsedAt": "2026-12-14T18:24:18.775Z",
+      "lastUsedAt": "2026-12-15T12:16:20.578Z",
       "active": true
     }
   ],
@@ -504,7 +504,7 @@
       "secretHint": "whsec_••••a82f",
       "active": true,
       "lastStatus": 200,
-      "lastFiredAt": "2026-12-14T18:24:18.775Z"
+      "lastFiredAt": "2026-12-15T12:16:20.578Z"
     },
     {
       "id": "wh_2",
@@ -513,7 +513,7 @@
       "secretHint": "whsec_••••d41c",
       "active": true,
       "lastStatus": 200,
-      "lastFiredAt": "2026-12-14T18:24:18.775Z"
+      "lastFiredAt": "2026-12-15T12:16:20.578Z"
     }
   ],
   "recurringContracts": [
@@ -582,5 +582,5 @@
       "status": "at_risk"
     }
   ],
-  "updatedAt": "2026-12-14T18:24:18.775Z"
+  "updatedAt": "2026-12-15T12:16:20.578Z"
 }
