@@ -183,7 +183,7 @@ export const ErpCompanyRbacDemoPanel: React.FC<ErpCompanyRbacDemoPanelProps> = (
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(accountsSheet), '1_TaiKhoan_34_ViTri');
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(matrixSheet), '2_MaTran_PhanQuyen_RBAC');
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(scenariosSheet), '3_KichBan_Demo_PhongBan');
-    XLSX.writeFile(wb, `NEXO_Bo_CauHinh_PhanQuyen_Demo_34_ViTri_${new Date().toISOString().slice(0, 10)}.xlsx`);
+    XLSX.writeFile(wb, `ROAR_Coffee_Bo_CauHinh_PhanQuyen_Demo_34_ViTri_${new Date().toISOString().slice(0, 10)}.xlsx`);
   };
 
   return (

@@ -844,6 +844,31 @@ export const ODOO_MODULE_SHOWCASE: Record<ErpSubModuleId, OdooModuleShowcaseSpec
       };
     },
   },
+  reports_hub: {
+    id: 'reports_hub',
+    title: 'Trung tâm Báo cáo Tổng hợp 360°',
+    shortLabel: 'Báo cáo 360°',
+    tagline: 'Bán hàng đa chiều (Chi nhánh, NV, Tuyến, Địa bàn), XNT Kho, Mua hàng, Đi tuyến, Hợp đồng, Thu Chi & Sản xuất',
+    categoryLabel: 'Quản trị & Phê duyệt',
+    icon: BarChart3,
+    iconTileClass: 'bg-[#00552B] text-white shadow-emerald-900/25',
+    accentTextClass: 'text-[#00552B] dark:text-emerald-400',
+    previewKind: 'executive_cockpit',
+    highlights: [
+      'Pivot bán hàng 7 tiêu chí: Chi nhánh, NV, Tuyến DMS, Địa bàn, Kênh, SKU, Khách hàng',
+      '9 phân hệ báo cáo toàn diện · Xuất Excel 10 sheet & In PDF chuẩn CIP ROAR Coffee',
+    ],
+    liveSummary: (s) => {
+      const orderCount = (s?.salesOrders?.length || 0) + (s?.retailReceipts?.length || 0);
+      const lotCount = s?.stockLots?.length || 0;
+      const rev = (s?.salesOrders || []).reduce((sum, o) => sum + (o.totalVnd || 0), 0);
+      return {
+        primary: `${orderCount} đơn hàng · ${lotCount} lô kho`,
+        secondary: `Tổng DT ${fmtCompactVnd(rev)} · Xuất 10 sheet Excel`,
+        badgeCount: 0,
+      };
+    },
+  },
 };
 
 export interface RoleDashboardKpi {

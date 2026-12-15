@@ -268,7 +268,7 @@ export const ErpPowerGovernancePanel: React.FC<ErpPowerGovernancePanelProps> = (
     const wb = XLSX.utils.book_new();
     const ws = XLSX.utils.json_to_sheet(sampleRows);
     XLSX.utils.book_append_sheet(wb, ws, sheetName);
-    XLSX.writeFile(wb, `NEXO_Mau_${sheetName}.xlsx`);
+    XLSX.writeFile(wb, `ROAR_Coffee_Mau_${sheetName}.xlsx`);
   };
 
   const buildAutoMapping = (headers: string[], target: ImportTarget): Record<string, string> => {

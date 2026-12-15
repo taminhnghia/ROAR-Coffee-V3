@@ -56,6 +56,7 @@ import type {
 } from '../types/erpTypes';
 import { memberAuthFetch } from '../utils/memberAuth';
 import { safeReadApiJson } from '../utils/safeApiJson';
+import { subscribeErpRealtime } from '../utils/erpRealtimeClient';
 import { fetchErpCloudSnapshot, saveErpCloudSnapshot } from '../services/erpCloudSync';
 import { COMPANY_DEMO_ACCOUNTS } from '../data/erpCompanyOrgMatrix';
 import {
@@ -90,6 +91,7 @@ const ErpNexoHorizonSuitePanel = lazy(() => import('./erp/ErpNexoHorizonSuitePan
 const ErpMarketingSuitePanel = lazy(() => import('./erp/ErpMarketingSuitePanel').then((m) => ({ default: m.ErpMarketingSuitePanel })));
 const ErpQrGpsAttendancePanel = lazy(() => import('./erp/ErpQrGpsAttendancePanel').then((m) => ({ default: m.ErpQrGpsAttendancePanel })));
 const ErpExecutiveProSuitePanel = lazy(() => import('./erp/ErpExecutiveProSuitePanel').then((m) => ({ default: m.ErpExecutiveProSuitePanel })));
+const ErpUnifiedReportsHubPanel = lazy(() => import('./erp/ErpUnifiedReportsHubPanel').then((m) => ({ default: m.ErpUnifiedReportsHubPanel })));
 import type { ExecutiveProTabId } from './erp/ErpExecutiveProSuitePanel';
 import { ErpCommandPaletteModal } from './erp/ErpCommandPaletteModal';
 import { ErpTvWarRoomOverlay } from './erp/ErpTvWarRoomOverlay';
@@ -311,9 +313,18 @@ const ERP_MODULE_ACCENT: Record<ErpSubModuleId, ToolbarAccentKey> = {
   marketing_content_social: 'rose',
   marketing_crm_leads: 'indigo',
   executive_pro: 'indigo',
+  reports_hub: 'emerald',
 };
 
 const ERP_MODULES: ErpModuleTabDef[] = [
+  {
+    id: 'reports_hub',
+    group: 'governance',
+    label: 'Trung tâm Báo cáo Tổng hợp 360° (Bán hàng, Kho, Mua hàng, Tuyến, HĐ, Thu Chi)',
+    shortLabel: 'Báo cáo 360°',
+    subtitle: 'Báo cáo toàn diện 9 trụ cột: Bán hàng đa chiều (Chi nhánh/NV/Tuyến/Địa bàn), XNT Kho FEFO, Mua hàng, DMS, Hợp đồng, Thu Chi & Sản xuất',
+    icon: BarChart3,
+  },
   {
     id: 'executive_pro',
     group: 'governance',
@@ -793,6 +804,29 @@ export const ErpSuiteWorkspaceView: React.FC<ErpSuiteWorkspaceViewProps> = ({
 
   useEffect(() => {
     loadState(false);
+  }, [loadState]);
+
+  useEffect(() => {
+    let refreshTimer: number | null = null;
+    const unsubscribe = subscribeErpRealtime({
+      onEvent: (ev) => {
+        if (
+          ev.type === 'order:web_to_erp' ||
+          ev.type === 'order:erp_to_web' ||
+          ev.type === 'erp:state_updated' ||
+          ev.type === 'bridge:synced'
+        ) {
+          if (refreshTimer !== null) window.clearTimeout(refreshTimer);
+          refreshTimer = window.setTimeout(() => {
+            void loadState(true);
+          }, 250);
+        }
+      },
+    });
+    return () => {
+      if (refreshTimer !== null) window.clearTimeout(refreshTimer);
+      unsubscribe();
+    };
   }, [loadState]);
 
   useEffect(() => {
@@ -1631,6 +1665,23 @@ export const ErpSuiteWorkspaceView: React.FC<ErpSuiteWorkspaceViewProps> = ({
             >
               <Home className="h-3.5 w-3.5 shrink-0" />
               <span>Bàn làm việc</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setRoleHomeOpen(false);
+                handleOpenErpModule('reports_hub');
+              }}
+              title="Trung tâm Báo cáo Tổng hợp 360° (Bán hàng, Kho, Mua hàng, Tuyến, Hợp đồng, Thu Chi)"
+              className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+                !roleHomeOpen && effectiveActive === 'reports_hub'
+                  ? 'border-[#00552B] bg-[#00552B] text-white dark:border-emerald-500 dark:bg-emerald-600 dark:text-white'
+                  : 'border-emerald-200/90 bg-emerald-50/70 text-[#00552B] hover:bg-emerald-100/80 dark:border-emerald-800/80 dark:bg-emerald-950/50 dark:text-emerald-300 dark:hover:bg-emerald-950'
+              }`}
+            >
+              <BarChart3 className="h-3.5 w-3.5 shrink-0" />
+              <span>Báo cáo 360°</span>
             </button>
 
             <button
@@ -2609,6 +2660,16 @@ export const ErpSuiteWorkspaceView: React.FC<ErpSuiteWorkspaceViewProps> = ({
               onStateChange={mergeErpState}
               onNavigateModule={handleOpenErpModule}
               initialTab={proSuiteTab}
+            />
+          )}
+
+          {effectiveActive === 'reports_hub' && (
+            <ErpUnifiedReportsHubPanel
+              state={state}
+              onNavigateModule={handleOpenErpModule}
+              onRefreshState={() => {
+                void loadState(true);
+              }}
             />
           )}
 

@@ -1593,8 +1593,10 @@ export function registerErpSupplyChainRoutes(app: express.Express, deps: ErpRout
       res.status(400).json({ error: 'Đơn hàng này đã được xác nhận trước đó.' });
       return;
     }
-    executeConfirmSalesOrder(state, so, session.payload.fullName || 'Kinh doanh FMCG');
+    const actor = session.payload.fullName || 'Kinh doanh FMCG';
+    executeConfirmSalesOrder(state, so, actor);
     saveFullState(state);
+    deps.onSalesOrderChanged?.(so, actor);
     res.json({ ok: true, salesOrder: so, state });
   });
 
@@ -2243,6 +2245,7 @@ export function registerErpSupplyChainRoutes(app: express.Express, deps: ErpRout
           state.warehouseTransfers = [backorderTr, ...(state.warehouseTransfers || [])].slice(0, 300);
           linkedSo.warehouseTransferCode = backorderCode;
         }
+        deps.onSalesOrderChanged?.(linkedSo, actor);
       }
     } else if (transfer.direction === 'internal_transfer' && transfer.destWarehouseId && transfer.destWarehouseName) {
       const lots = state.stockLots || [];
@@ -2669,6 +2672,12 @@ export function registerErpSupplyChainRoutes(app: express.Express, deps: ErpRout
     );
 
     saveFullState(state);
+    if (debt.type === 'receivable') {
+      const syncedSo = (state.salesOrders || []).find((s) => s.code === debt.sourceDocCode);
+      if (syncedSo) {
+        deps.onSalesOrderChanged?.(syncedSo, actor);
+      }
+    }
     res.json({ ok: true, debt, state });
   });
 

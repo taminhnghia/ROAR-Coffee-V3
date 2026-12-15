@@ -513,7 +513,7 @@ export const ErpEnterpriseCockpitTab: React.FC<ErpEnterpriseCockpitTabProps> = (
     );
     XLSX.utils.book_append_sheet(wb, cfSheet, 'DuBaoDongTien13Tuan');
     XLSX.utils.book_append_sheet(wb, dmSheet, 'HoachDinhTonKhoROP');
-    XLSX.writeFile(wb, `NEXO_DuBaoDongTien_NhuCau_${todayIso}.xlsx`);
+    XLSX.writeFile(wb, `ROAR_Coffee_DuBaoDongTien_NhuCau_${todayIso}.xlsx`);
   };
 
   if (mode === 'executive') {

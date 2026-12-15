@@ -74,6 +74,7 @@ const KPI_TONE_CLASS: Record<string, string> = {
 
 // Clean Odoo-inspired ordering for the unified Home App Grid
 const EXECUTIVE_PRIORITY_MODULE_ORDER: ErpSubModuleId[] = [
+  'reports_hub',
   'discuss',
   'docs_sheets_esg',
   'knowledge_lms',
@@ -114,6 +115,7 @@ const EXECUTIVE_PRIORITY_MODULE_ORDER: ErpSubModuleId[] = [
 ];
 
 const ODOO_ICON_COLOR_BY_MODULE: Partial<Record<ErpSubModuleId, string>> = {
+  reports_hub: 'text-[#00552B] dark:text-emerald-400',
   discuss: 'text-orange-500 dark:text-orange-400',
   docs_sheets_esg: 'text-sky-600 dark:text-sky-400',
   knowledge_lms: 'text-teal-600 dark:text-teal-400',

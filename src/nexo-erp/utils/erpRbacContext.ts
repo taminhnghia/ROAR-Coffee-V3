@@ -270,6 +270,16 @@ export function isModuleAllowedForRbac(rbac: EffectiveErpRbac, moduleId: ErpSubM
   ) {
     return true;
   }
+  if (
+    moduleId === 'reports_hub' &&
+    (rbac.canExportExcel ||
+      rbac.canViewCostAndMargin ||
+      rbac.canApproveOrders ||
+      rbac.canClosePeriod ||
+      rbac.canEditSystemConfig)
+  ) {
+    return true;
+  }
   if (!rbac.allowedModules || rbac.allowedModules.length === 0) return true;
   if ((rbac.allowedModules as string[]).includes('ALL')) return true;
   return (rbac.allowedModules as ErpSubModuleId[]).includes(moduleId);

@@ -72,6 +72,12 @@ import {
   registerErpMasterSetupRoutes,
 } from './serverErpMasterSetupRoutes.ts';
 import { registerErpMarketingAttendanceRoutes } from './serverErpMarketingAttendanceRoutes.ts';
+import {
+  attachErpRealtimeClient,
+  broadcastErpRealtimeEvent,
+  getRealtimeClientCount,
+  getRecentRealtimeEvents,
+} from './erpRealtimeHub.ts';
 
 export interface UnifiedErpSessionPayload {
   sub: string;
@@ -198,8 +204,10 @@ function extractBearerToken(req: express.Request): string | null {
 
 function resolveErpSession(req: express.Request): UnifiedErpSession | null {
   const bearer = extractBearerToken(req);
-  if (bearer) {
-    const payload = verifyAuthToken(bearer);
+  const queryToken = typeof req.query?.token === 'string' ? req.query.token.trim() : '';
+  const candidateToken = bearer || queryToken;
+  if (candidateToken) {
+    const payload = verifyAuthToken(candidateToken);
     if (payload) {
       return { payload };
     }
@@ -686,7 +694,29 @@ function syncRoarCoffeeSqliteIntoErp(): {
   let ordersSynced = 0;
   for (const ro of roarOrders) {
     const code = String(ro.order_number || `ROAR-ORD-${ro.id}`).toUpperCase();
-    if (existingOrderCodes.has(code)) continue;
+    const mappedStatus = mapRoarOrderStatusToErp(ro.order_status);
+    const mappedDelivery = mapRoarDeliveryStatusToErp(ro.order_status);
+    const mappedPayment: ErpSalesOrder['paymentStatus'] =
+      ro.payment_status === 'paid' || ro.payment_status === 'paid_wallet' ? 'paid' : 'unpaid';
+
+    const existingSo = salesOrders.find((o) => String(o.code || '').toUpperCase() === code);
+    if (existingSo) {
+      let changed = false;
+      if (existingSo.status !== mappedStatus) {
+        existingSo.status = mappedStatus;
+        changed = true;
+      }
+      if (existingSo.deliveryStatus !== mappedDelivery) {
+        existingSo.deliveryStatus = mappedDelivery;
+        changed = true;
+      }
+      if (existingSo.paymentStatus !== mappedPayment) {
+        existingSo.paymentStatus = mappedPayment;
+        changed = true;
+      }
+      if (changed) ordersSynced++;
+      continue;
+    }
 
     const rawItems = itemsStmt.all(ro.id) as Array<{
       id: number;
@@ -741,11 +771,11 @@ function syncRoarCoffeeSqliteIntoErp(): {
       subtotalVnd: Number(ro.subtotal || ro.total || 0),
       discountVnd: Number(ro.discount_amount || 0),
       totalVnd: Number(ro.total || 0),
-      status: mapRoarOrderStatusToErp(ro.order_status),
-      deliveryStatus: mapRoarDeliveryStatusToErp(ro.order_status),
-      paymentStatus: ro.payment_status === 'paid' ? 'paid' : 'unpaid',
-      salesRep: 'ROAR Storefront Online',
-      note: ro.notes || `Đồng bộ tự động từ đơn hàng ROAR Storefront #${code}`,
+      status: mappedStatus,
+      deliveryStatus: mappedDelivery,
+      paymentStatus: mappedPayment,
+      salesRep: 'Website ROAR Coffee',
+      note: ro.notes || `Đồng bộ tự động từ Website ROAR Coffee #${code}`,
       createdAt: ro.created_at || now,
     };
 
@@ -765,6 +795,261 @@ function syncRoarCoffeeSqliteIntoErp(): {
     ordersSynced,
     syncedAt: now,
   };
+}
+
+function mapErpOrderStatusToRoarWebsite(so: ErpSalesOrder): {
+  orderStatus: string;
+  paymentStatus?: string;
+} {
+  if (so.status === 'cancelled') {
+    return { orderStatus: 'Cancelled' };
+  }
+  if (so.status === 'paid' || (so.deliveryStatus === 'delivered' && so.paymentStatus === 'paid')) {
+    return { orderStatus: 'Completed', paymentStatus: 'paid' };
+  }
+  if (so.deliveryStatus === 'delivered') {
+    return { orderStatus: 'Completed', paymentStatus: so.paymentStatus === 'paid' ? 'paid' : undefined };
+  }
+  if (so.deliveryStatus === 'partial') {
+    return { orderStatus: 'Shipping', paymentStatus: so.paymentStatus === 'paid' ? 'paid' : undefined };
+  }
+  if (so.status === 'confirmed') {
+    return { orderStatus: 'Confirmed', paymentStatus: so.paymentStatus === 'paid' ? 'paid' : undefined };
+  }
+  return { orderStatus: 'Pending', paymentStatus: so.paymentStatus === 'paid' ? 'paid' : undefined };
+}
+
+export function syncWebsiteOrderToErpRealtime(
+  orderIdOrNumber: number | string,
+  actorNote = 'Website ROAR Coffee'
+): { synced: boolean; orderCode?: string; salesOrderId?: string } {
+  try {
+    const isNum = typeof orderIdOrNumber === 'number' || /^\d+$/.test(String(orderIdOrNumber));
+    const ro = (
+      isNum
+        ? roarDb
+            .prepare(
+              'SELECT id, order_number, customer_name, customer_phone, shipping_address, subtotal, discount_amount, total, payment_status, order_status, notes, created_at FROM orders WHERE id = ?'
+            )
+            .get(Number(orderIdOrNumber))
+        : roarDb
+            .prepare(
+              'SELECT id, order_number, customer_name, customer_phone, shipping_address, subtotal, discount_amount, total, payment_status, order_status, notes, created_at FROM orders WHERE UPPER(order_number) = ?'
+            )
+            .get(String(orderIdOrNumber).trim().toUpperCase())
+    ) as
+      | {
+          id: number;
+          order_number: string;
+          customer_name: string;
+          customer_phone?: string;
+          shipping_address?: string;
+          subtotal: number;
+          discount_amount: number;
+          total: number;
+          payment_status: string;
+          order_status: string;
+          notes?: string;
+          created_at: string;
+        }
+      | undefined;
+
+    if (!ro) return { synced: false };
+
+    const now = new Date().toISOString();
+    const state = loadHydratedErpState();
+    const defaultWh = state.warehouses?.[0];
+    const warehouseId = defaultWh?.id || 'wh_dc';
+    const warehouseName = defaultWh?.name || 'Kho Trung Tâm ROAR Coffee';
+
+    const code = String(ro.order_number || `ROAR-ORD-${ro.id}`).toUpperCase();
+    const mappedStatus = mapRoarOrderStatusToErp(ro.order_status);
+    const mappedDelivery = mapRoarDeliveryStatusToErp(ro.order_status);
+    const mappedPayment: ErpSalesOrder['paymentStatus'] =
+      ro.payment_status === 'paid' || ro.payment_status === 'paid_wallet' ? 'paid' : 'unpaid';
+
+    const salesOrders = [...(state.salesOrders || [])];
+    const existingIdx = salesOrders.findIndex(
+      (o) => String(o.code || '').toUpperCase() === code || o.id === `so_roar_${ro.id}`
+    );
+
+    const rawItems = roarDb
+      .prepare('SELECT id, sku, product_name_vi, quantity, unit_price_vnd, line_total_vnd FROM order_items WHERE order_id = ?')
+      .all(ro.id) as Array<{
+      id: number;
+      sku?: string;
+      product_name_vi?: string;
+      quantity: number;
+      unit_price_vnd: number;
+      line_total_vnd: number;
+    }>;
+
+    const lines: ErpSalesOrderLine[] = rawItems.map((it, idx) => ({
+      id: `sol_roar_${ro.id}_${it.id || idx}`,
+      sku: String(it.sku || 'ROAR-SKU').toUpperCase(),
+      productName: it.product_name_vi || 'Sản phẩm ROAR Coffee',
+      unit: 'Gói',
+      qty: Math.max(1, Number(it.quantity || 1)),
+      bonusQty: 0,
+      unitPriceVnd: Number(it.unit_price_vnd || 0),
+      discountPct: 0,
+      lineTotalVnd: Number(it.line_total_vnd || 0),
+    }));
+
+    const orderDateIso = (ro.created_at || now).slice(0, 10);
+    let targetSo: ErpSalesOrder;
+    const isNew = existingIdx < 0;
+
+    if (isNew) {
+      targetSo = {
+        id: `so_roar_${ro.id}`,
+        code,
+        customerName: ro.customer_name || 'Khách hàng Website ROAR Coffee',
+        customerPhone: ro.customer_phone || '',
+        deliveryAddress: ro.shipping_address || 'TP. Hồ Chí Minh',
+        expectedDeliveryDate: orderDateIso,
+        channel: 'retail_store',
+        warehouseId,
+        warehouseName,
+        paymentTerms: 'immediate',
+        dueDate: orderDateIso,
+        lines:
+          lines.length > 0
+            ? lines
+            : [
+                {
+                  id: `sol_roar_${ro.id}_0`,
+                  sku: 'ROAR-ORDER',
+                  productName: `Đơn hàng Website ${code}`,
+                  unit: 'Đơn',
+                  qty: 1,
+                  bonusQty: 0,
+                  unitPriceVnd: Number(ro.total || 0),
+                  discountPct: 0,
+                  lineTotalVnd: Number(ro.total || 0),
+                },
+              ],
+        subtotalVnd: Number(ro.subtotal || ro.total || 0),
+        discountVnd: Number(ro.discount_amount || 0),
+        totalVnd: Number(ro.total || 0),
+        status: mappedStatus,
+        deliveryStatus: mappedDelivery,
+        paymentStatus: mappedPayment,
+        salesRep: 'Website ROAR Coffee',
+        note: ro.notes || `Đồng bộ realtime từ Website ROAR Coffee #${code}`,
+        createdAt: ro.created_at || now,
+      };
+      salesOrders.unshift(targetSo);
+    } else {
+      targetSo = {
+        ...salesOrders[existingIdx],
+        status: mappedStatus,
+        deliveryStatus: mappedDelivery,
+        paymentStatus: mappedPayment,
+        totalVnd: Number(ro.total || salesOrders[existingIdx].totalVnd || 0),
+        note: ro.notes || salesOrders[existingIdx].note,
+      };
+      salesOrders[existingIdx] = targetSo;
+    }
+
+    const debts = [...(state.debtEntries || [])];
+    if (mappedPayment === 'paid') {
+      const linkedDebt = debts.find(
+        (d) => d.type === 'receivable' && String(d.sourceDocCode || '').toUpperCase() === code
+      );
+      if (linkedDebt && linkedDebt.remainingAmountVnd > 0) {
+        linkedDebt.paidAmountVnd = linkedDebt.totalAmountVnd;
+        linkedDebt.remainingAmountVnd = 0;
+        linkedDebt.status = 'paid';
+      }
+    }
+
+    const logEntry = {
+      id: `act_sync_${Date.now().toString(36)}_${crypto.randomBytes(2).toString('hex')}`,
+      module: 'sales_fmcg' as const,
+      recordCode: code,
+      actorName: actorNote,
+      summary: isNew
+        ? `Đồng bộ realtime đơn hàng mới #${code} từ Website ROAR Coffee (${Number(ro.total || 0).toLocaleString('vi-VN')} đ · ${ro.order_status}).`
+        : `Cập nhật realtime đơn Website #${code} → ${ro.order_status} (Thanh toán: ${ro.payment_status}).`,
+      createdAt: now,
+    };
+
+    state.salesOrders = salesOrders.slice(0, 600);
+    state.debtEntries = debts;
+    state.activityLogs = [logEntry, ...(state.activityLogs || [])].slice(0, 150);
+    state.stateVersion = (state.stateVersion || 1) + 1;
+    writeJsonFile(ERP_SUITE_STATE_FILE, state);
+
+    broadcastErpRealtimeEvent({
+      type: 'order:web_to_erp',
+      source: 'web',
+      orderCode: code,
+      orderId: ro.id,
+      salesOrderId: targetSo.id,
+      status: ro.order_status,
+      paymentStatus: ro.payment_status,
+      actor: actorNote,
+      summary: logEntry.summary,
+    });
+
+    return { synced: true, orderCode: code, salesOrderId: targetSo.id };
+  } catch {
+    return { synced: false };
+  }
+}
+
+export function syncErpSalesOrderToWebsiteRealtime(
+  so: ErpSalesOrder,
+  actorNote = 'ROAR Coffee ERP'
+): { synced: boolean; orderId?: number; orderNumber?: string } {
+  try {
+    const code = String(so.code || '').trim().toUpperCase();
+    if (!code) return { synced: false };
+
+    const existing = roarDb
+      .prepare('SELECT id, order_number, order_status, payment_status FROM orders WHERE UPPER(order_number) = ?')
+      .get(code) as { id: number; order_number: string; order_status: string; payment_status: string } | undefined;
+
+    if (!existing) {
+      broadcastErpRealtimeEvent({
+        type: 'erp:state_updated',
+        source: 'erp',
+        orderCode: code,
+        salesOrderId: so.id,
+        status: so.status,
+        paymentStatus: so.paymentStatus,
+        actor: actorNote,
+        summary: `Cập nhật đơn hàng ERP ${code} (${so.status} · ${so.deliveryStatus}).`,
+      });
+      return { synced: false };
+    }
+
+    const mapped = mapErpOrderStatusToRoarWebsite(so);
+    const nextPayment = mapped.paymentStatus || existing.payment_status;
+
+    if (existing.order_status !== mapped.orderStatus || existing.payment_status !== nextPayment) {
+      roarDb
+        .prepare("UPDATE orders SET order_status = ?, payment_status = ?, updated_at = datetime('now') WHERE id = ?")
+        .run(mapped.orderStatus, nextPayment, existing.id);
+    }
+
+    broadcastErpRealtimeEvent({
+      type: 'order:erp_to_web',
+      source: 'erp',
+      orderCode: existing.order_number,
+      orderId: existing.id,
+      salesOrderId: so.id,
+      status: mapped.orderStatus,
+      paymentStatus: nextPayment,
+      actor: actorNote,
+      summary: `Đồng bộ realtime từ ERP → Website: Đơn #${existing.order_number} cập nhật ${mapped.orderStatus} (${nextPayment}).`,
+    });
+
+    return { synced: true, orderId: existing.id, orderNumber: existing.order_number };
+  } catch {
+    return { synced: false };
+  }
 }
 
 export function registerRoarErpSuite(
@@ -1121,6 +1406,72 @@ export function registerRoarErpSuite(
     }
   });
 
+  // 2.5 Realtime Website <-> ERP SSE Stream & Direct Order Sync Endpoints
+  app.get('/api/erp/realtime/stream', (req, res) => {
+    const session = resolveErpSession(req);
+    if (!session) {
+      res.status(401).json({ error: 'Yêu cầu đăng nhập ROAR Admin hoặc ERP để kết nối đồng bộ realtime.' });
+      return;
+    }
+    attachErpRealtimeClient(req, res);
+  });
+
+  app.get('/api/erp/realtime/status', (req, res) => {
+    const session = requireMemberSession(req, res);
+    if (!session) return;
+    res.json({
+      ok: true,
+      connectedClients: getRealtimeClientCount(),
+      recentEvents: getRecentRealtimeEvents(),
+    });
+  });
+
+  app.patch('/api/erp/sales-orders/:id/status', (req, res) => {
+    const session = requireMemberSession(req, res);
+    if (!session) return;
+    const state = loadHydratedErpState();
+    const so = (state.salesOrders || []).find((s) => s.id === req.params.id || s.code === req.params.id);
+    if (!so) {
+      res.status(404).json({ error: 'Không tìm thấy đơn bán hàng (SO).' });
+      return;
+    }
+    const body = (req.body || {}) as Partial<ErpSalesOrder>;
+    const allowedStatuses = new Set(['draft', 'confirmed', 'delivered', 'paid', 'cancelled']);
+    const allowedDelivery = new Set(['pending', 'partial', 'delivered']);
+    const allowedPayment = new Set(['unpaid', 'partial', 'paid']);
+
+    if (body.status && allowedStatuses.has(body.status)) {
+      so.status = body.status;
+    }
+    if (body.deliveryStatus && allowedDelivery.has(body.deliveryStatus)) {
+      so.deliveryStatus = body.deliveryStatus;
+    }
+    if (body.paymentStatus && allowedPayment.has(body.paymentStatus)) {
+      so.paymentStatus = body.paymentStatus;
+    }
+    if (typeof body.note === 'string' && body.note.trim()) {
+      so.note = body.note.trim().slice(0, 500);
+    }
+
+    const actor = session.payload.fullName || 'ROAR Coffee ERP';
+    state.activityLogs = [
+      {
+        id: `act_so_${Date.now().toString(36)}_${crypto.randomBytes(2).toString('hex')}`,
+        module: 'sales_fmcg' as const,
+        recordCode: so.code,
+        actorName: actor,
+        summary: `Cập nhật trạng thái đơn ${so.code}: ${so.status} · Giao hàng: ${so.deliveryStatus} · TT: ${so.paymentStatus}.`,
+        createdAt: new Date().toISOString(),
+      },
+      ...(state.activityLogs || []),
+    ].slice(0, 150);
+    state.stateVersion = (state.stateVersion || 1) + 1;
+    writeJsonFile(ERP_SUITE_STATE_FILE, state);
+
+    const webSync = syncErpSalesOrderToWebsiteRealtime(so, actor);
+    res.json({ ok: true, salesOrder: so, webSync, state });
+  });
+
   // 3. Register all 22 NEXO-ERP modular route suites
   const coreDeps = {
     erpSuiteStateFile: ERP_SUITE_STATE_FILE,
@@ -1129,6 +1480,9 @@ export function registerRoarErpSuite(
     writeJsonFile,
     requireMemberSession,
     requireManagerSession,
+    onSalesOrderChanged: (so: ErpSalesOrder, actor: string) => {
+      syncErpSalesOrderToWebsiteRealtime(so, actor);
+    },
   };
 
   registerErpRoutes(app, coreDeps);

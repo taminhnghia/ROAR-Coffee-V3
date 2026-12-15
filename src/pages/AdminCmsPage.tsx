@@ -7,6 +7,10 @@ import { downloadSitemapExcel, ROAR_SITEMAP_ROUTES } from '../lib/sitemapRoutesC
 import type { PrintableOrder } from '../components/admin/AdminOrderReceiptModal';
 import { AdminExecutiveMorningBrief } from '../components/admin/AdminExecutiveMorningBrief';
 import {
+  publishErpRealtimeLocalEvent,
+  subscribeErpRealtime,
+} from '../nexo-erp/utils/erpRealtimeClient';
+import {
   Archive,
   Bell,
   Boxes,
@@ -491,7 +495,15 @@ export const AdminCmsPage: React.FC = () => {
     window.addEventListener('focus', onRefreshSignal);
     window.addEventListener('roar:runtime-updated', onRefreshSignal);
     window.addEventListener('storage', onStorage);
+    const unsubscribeRealtime = subscribeErpRealtime({
+      onEvent: (ev) => {
+        if (ev.type === 'order:erp_to_web' || ev.type === 'order:web_to_erp') {
+          loadAll();
+        }
+      },
+    });
     return () => {
+      unsubscribeRealtime();
       window.removeEventListener('focus', onRefreshSignal);
       window.removeEventListener('roar:runtime-updated', onRefreshSignal);
       window.removeEventListener('storage', onStorage);
@@ -749,7 +761,15 @@ export const AdminCmsPage: React.FC = () => {
       body: JSON.stringify(patch),
     });
     if (res.ok) {
-      showToast(t('Đã cập nhật đơn hàng & gửi thông báo cho khách', 'Order updated & customer notified'));
+      publishErpRealtimeLocalEvent({
+        type: 'order:web_to_erp',
+        source: 'web',
+        orderId: id,
+        status: patch.orderStatus,
+        paymentStatus: patch.paymentStatus,
+        summary: `Website Admin cập nhật đơn #${id} (${patch.orderStatus || ''})`,
+      });
+      showToast(t('Đã cập nhật đơn hàng & đồng bộ realtime về ERP', 'Order updated & synced realtime to ERP'));
       loadAll();
     } else {
       const d = await res.json().catch(() => ({}));

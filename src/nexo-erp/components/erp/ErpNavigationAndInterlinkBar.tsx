@@ -52,7 +52,7 @@ const WORKSPACE_QUICK_LIST: Array<{
   label: string;
   subtitle: string;
 }> = [
-  { tab: 'dashboard', label: 'Tổng quan NEXO', subtitle: 'KPI điều hành & doanh thu' },
+  { tab: 'dashboard', label: 'Tổng quan ROAR Coffee', subtitle: 'KPI điều hành & doanh thu' },
   { tab: 'pos', label: 'Bán hàng tại Quầy (POS)', subtitle: 'Thu ngân & in hóa đơn' },
   { tab: 'orders', label: 'Đơn hàng, Giao thu & HĐĐT', subtitle: 'Quản lý đơn & COD' },
   { tab: 'leads', label: 'Khách hàng & Quét SĐT', subtitle: 'Hồ sơ CRM & phân nhóm' },
@@ -562,7 +562,7 @@ export const ErpMobileInterlinkSheet: React.FC<ErpMobileInterlinkSheetProps> = (
               }`}
             >
               <LayoutDashboard className="h-3.5 w-3.5" />
-              <span>NEXO</span>
+              <span>ROAR</span>
             </button>
           </div>
         </div>

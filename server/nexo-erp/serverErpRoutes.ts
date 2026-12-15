@@ -28,6 +28,7 @@ import type {
   ErpModulesConfig,
   ErpQcCheck,
   ErpRecruitmentCandidate,
+  ErpSalesOrder,
   ErpRentalBooking,
   ErpRestaurantTable,
   ErpRfqRecord,
@@ -58,6 +59,7 @@ export interface ErpRouterDeps {
   writeJsonFile: (filePath: string, data: unknown) => void;
   requireMemberSession: (req: express.Request, res: express.Response) => ErpSessionInfo | null;
   requireManagerSession: (req: express.Request, res: express.Response) => ErpSessionInfo | null;
+  onSalesOrderChanged?: (so: ErpSalesOrder, actor: string) => void;
 }
 
 function uid(prefix: string): string {

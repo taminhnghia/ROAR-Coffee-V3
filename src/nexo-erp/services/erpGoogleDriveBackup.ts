@@ -7,7 +7,7 @@ import type { ErpSuiteState } from '../types/erpTypes';
 
 const DRIVE_API_BASE = 'https://www.googleapis.com/drive/v3/files';
 const DRIVE_UPLOAD_BASE = 'https://www.googleapis.com/upload/drive/v3/files';
-const NEXO_BACKUP_FOLDER_NAME = 'NEXO ERP Backup';
+const NEXO_BACKUP_FOLDER_NAME = 'ROAR Coffee ERP Backup';
 
 export interface DriveBackupFileItem {
   id: string;
@@ -150,7 +150,7 @@ export async function uploadErpJsonBackupToDrive(
 ): Promise<DriveBackupFileItem> {
   const folder = await ensureNexoBackupFolder(token);
   const stamp = new Date().toISOString().replace(/[:T]/g, '-').slice(0, 16);
-  const fileName = `NEXO_ERP_Backup_${stamp}.json`;
+  const fileName = `ROAR_Coffee_ERP_Backup_${stamp}.json`;
   const snapshot = {
     schemaVersion: 'nexo-erp-backup-v1',
     exportedAt: new Date().toISOString(),

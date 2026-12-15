@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom';
 import { TOTAL_GAMES_COUNT } from '../lib/gamesCatalog';
 import { trackSocialFlowUtmConversion } from '../lib/utmTracker';
+import { publishErpRealtimeLocalEvent } from '../nexo-erp/utils/erpRealtimeClient';
 import {
   Banknote,
   Building2,
@@ -373,6 +374,13 @@ const PaymentQRPanel: React.FC<{
           contact: customerEmail || '',
           amountVnd: totalVnd,
           summary: `${option.labelVi} · Mã GD: ${txRef || transferMemo}`,
+        });
+        publishErpRealtimeLocalEvent({
+          type: 'order:web_to_erp',
+          source: 'web',
+          orderCode: orderNumber,
+          paymentStatus: 'pending_verification',
+          summary: `Khách xác nhận chuyển khoản đơn #${orderNumber}`,
         });
         showToast(t('Đã ghi nhận thông báo chuyển khoản!', 'Transfer notification recorded!'));
       } else {

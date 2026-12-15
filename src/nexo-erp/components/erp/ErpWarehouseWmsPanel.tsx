@@ -293,7 +293,7 @@ export const ErpWarehouseWmsPanel: React.FC<ErpWarehouseWmsPanelProps> = ({
     const ws = XLSX.utils.json_to_sheet(rows);
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'BaoCao_XuatNhapTon');
-    XLSX.writeFile(wb, `NEXO_BaoCao_XNT_${new Date().toISOString().slice(0, 10)}.xlsx`);
+    XLSX.writeFile(wb, `ROAR_Coffee_BaoCao_XNT_${new Date().toISOString().slice(0, 10)}.xlsx`);
   };
 
   const filteredTransfers = useMemo(() => {

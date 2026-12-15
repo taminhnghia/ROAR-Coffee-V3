@@ -276,7 +276,7 @@ export const ErpEnterpriseOpsFinanceTab: React.FC<ErpEnterpriseOpsFinanceTabProp
       }));
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(outRows), 'BangKeBanRa_3331');
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(inRows), 'BangKeMuaVao_1331');
-    XLSX.writeFile(wb, `NEXO_BangKeThueGTGT_${todayIso}.xlsx`);
+    XLSX.writeFile(wb, `ROAR_Coffee_BangKeThueGTGT_${todayIso}.xlsx`);
   };
 
   // =========================================================================
@@ -1154,7 +1154,7 @@ export const ErpEnterpriseOpsFinanceTab: React.FC<ErpEnterpriseOpsFinanceTabProp
       }))
     );
     XLSX.utils.book_append_sheet(wb, ws, 'VetKiemToanERP');
-    XLSX.writeFile(wb, `NEXO_AuditTrail_${todayIso}.xlsx`);
+    XLSX.writeFile(wb, `ROAR_Coffee_AuditTrail_${todayIso}.xlsx`);
   };
 
   const permColumns: Array<{

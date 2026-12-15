@@ -236,7 +236,7 @@ export const ErpAccountingProTabs: React.FC<ErpAccountingProTabsProps> = ({
     ];
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(bsRows), 'CanDoiKeToan');
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(cfRows), 'LuuChuyenTienTe');
-    XLSX.writeFile(wb, `NEXO_BCTC_${closePeriod}.xlsx`);
+    XLSX.writeFile(wb, `ROAR_Coffee_BCTC_${closePeriod}.xlsx`);
   };
 
   return (

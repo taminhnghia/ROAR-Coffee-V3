@@ -204,7 +204,7 @@ export const ErpPrintPreviewModal: React.FC = () => {
       setConfirmDriveUpload(false);
       setDriveResult({
         type: 'ok',
-        text: `Đã lưu tệp "${uploaded.name}" vào thư mục NEXO ERP Backup trên Google Drive.`,
+        text: `Đã lưu tệp "${uploaded.name}" vào thư mục ROAR Coffee ERP Backup trên Google Drive.`,
         link: uploaded.webViewLink,
       });
     } catch (err) {
@@ -408,7 +408,7 @@ export const ErpPrintPreviewModal: React.FC = () => {
             <div className="min-w-0 flex-1">
               Xác nhận tải bản lưu chứng từ <strong>{payload.title}</strong> (khổ{' '}
               <strong>{activePreset.shortLabel}</strong>) lên thư mục{' '}
-              <strong>NEXO ERP Backup</strong> trên Google Drive của bạn?
+              <strong>ROAR Coffee ERP Backup</strong> trên Google Drive của bạn?
             </div>
             <div className="flex items-center gap-1.5 shrink-0">
               <button
@@ -672,7 +672,7 @@ export const ErpPrintPreviewModal: React.FC = () => {
                     setBrand(DEFAULT_NEXO_PRINT_BRAND);
                     savePrintBrandConfig(DEFAULT_NEXO_PRINT_BRAND);
                   }}
-                  title="Khôi phục mặc định NEXO"
+                  title="Khôi phục mặc định ROAR Coffee"
                   className="inline-flex items-center gap-1 text-[11px] text-slate-500 hover:text-slate-900 cursor-pointer dark:hover:text-slate-200"
                 >
                   <RotateCcw className="h-3 w-3" />
@@ -683,20 +683,20 @@ export const ErpPrintPreviewModal: React.FC = () => {
               {/* Logo Upload Card */}
               <div className="rounded-xl border border-slate-200 bg-white p-3 space-y-2.5 dark:border-slate-800 dark:bg-slate-900">
                 <div className="flex items-center gap-3">
-                  <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-950">
+                  <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-emerald-900/20 bg-[#00552B] text-[#C6A667]">
                     {brand.logoDataUrl ? (
                       <img
                         src={brand.logoDataUrl}
-                        alt="Logo doanh nghiệp"
-                        className="h-full w-full object-contain p-1"
+                        alt="Logo ROAR Coffee"
+                        className="h-full w-full object-contain bg-white p-1"
                       />
                     ) : (
-                      <span className="font-bold text-slate-900 dark:text-white">NEXO</span>
+                      <span className="font-bold tracking-tight text-xs">ROAR</span>
                     )}
                   </div>
                   <div className="min-w-0 flex-1 space-y-1">
                     <div className="text-[11px] font-semibold text-slate-800 dark:text-slate-200">
-                      {brand.logoDataUrl ? 'Logo công ty đã tải lên' : 'Logo mặc định NEXO'}
+                      {brand.logoDataUrl ? 'Logo công ty đã tải lên' : 'Logo mặc định ROAR Coffee'}
                     </div>
                     <div className="flex items-center gap-1.5">
                       <button

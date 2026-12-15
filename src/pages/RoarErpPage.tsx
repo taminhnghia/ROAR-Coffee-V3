@@ -29,6 +29,7 @@ import {
   setMemberSession,
 } from '../nexo-erp/utils/memberAuth';
 import { erpResilientFetch } from '../nexo-erp/utils/erpResilientFetch';
+import { subscribeErpRealtime } from '../nexo-erp/utils/erpRealtimeClient';
 import {
   getActiveDemoRoleId,
   setActiveDemoRoleId,
@@ -294,6 +295,14 @@ export function RoarErpPage() {
     if (!erpUser) return;
     loadModulesConfig();
     loadBridgeSummary();
+    const unsubscribe = subscribeErpRealtime({
+      onEvent: (ev) => {
+        if (ev.type === 'order:web_to_erp' || ev.type === 'order:erp_to_web' || ev.type === 'bridge:synced') {
+          void loadBridgeSummary();
+        }
+      },
+    });
+    return unsubscribe;
   }, [erpUser, loadModulesConfig, loadBridgeSummary]);
 
   useEffect(() => {

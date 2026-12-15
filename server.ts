@@ -66,7 +66,10 @@ import { registerEngagementRoutes } from './serverEngagementRoutes.ts';
 import { registerRoarGiftRoutes } from './src/server/roarGiftRoutes.ts';
 import { registerSocialFlowRoutes } from './src/server/socialflowRoutes.ts';
 import { attachRealtimeWebSocketServer, registerRealtimeSagaRoutes } from './server/realtimeSaga.ts';
-import { registerRoarErpSuite } from './server/nexo-erp/registerRoarErpSuite.ts';
+import {
+  registerRoarErpSuite,
+  syncWebsiteOrderToErpRealtime,
+} from './server/nexo-erp/registerRoarErpSuite.ts';
 import { hashBackupCode, verifyTotpCode } from './server/totp.ts';
 import {
   initOtpTable,
@@ -4654,6 +4657,10 @@ app.post('/api/orders', (req: AuthedRequest, res) => {
 
   try {
     const created = createOrderTx();
+    syncWebsiteOrderToErpRealtime(
+      created.order.orderId,
+      `Website ROAR (${String(req.body?.customerName || 'Khách lẻ').trim()})`
+    );
     void dispatchOperationalAlert(db, {
       eventType: 'new_order',
       title: `Đơn hàng mới ${created.order.orderNumber} (${Number(created.order.total || 0).toLocaleString('vi-VN')}₫)`,
@@ -5241,6 +5248,7 @@ app.post('/api/orders/:orderNumber/confirm-payment-reference', (req, res) => {
       linkUrl: '/account?tab=orders',
     });
   }
+  syncWebsiteOrderToErpRealtime(order.id, 'Website Thanh toán QR/CK');
   res.json({ ok: true, paymentStatus: 'pending_verification' });
 });
 
@@ -5553,6 +5561,7 @@ app.post('/api/orders/:orderNumber/request-action', requireAuth, (req: AuthedReq
       settleOrderCancellationOrReturn(order, 'Cancelled', req.authUser?.email || 'customer');
     })();
     scheduleSnapshotSync(db);
+    syncWebsiteOrderToErpRealtime(order.id, `Khách hủy đơn (${req.authUser?.email || order.customer_email})`);
     void dispatchOperationalAlert(db, {
       eventType: 'cancel_return',
       title: `Khách hủy đơn ${order.order_number}`,
@@ -5564,6 +5573,7 @@ app.post('/api/orders/:orderNumber/request-action', requireAuth, (req: AuthedReq
   }
   if (action === 'return' && order.order_status === 'Completed') {
     db.prepare("UPDATE orders SET notes = notes || ' [Return Requested]', updated_at = datetime('now') WHERE id = ?").run(order.id);
+    syncWebsiteOrderToErpRealtime(order.id, `Yêu cầu đổi trả (${req.authUser?.email || order.customer_email})`);
     void dispatchOperationalAlert(db, {
       eventType: 'cancel_return',
       title: `Yêu cầu Đổi/Trả đơn ${order.order_number}`,
@@ -6387,6 +6397,9 @@ app.post('/api/admin/orders/bulk-status', requirePermission('orders'), (req: Aut
     `Updated ${updatedCount} orders to ${nextStatus}`
   );
   scheduleSnapshotSync(db);
+  for (const oid of cleanIds) {
+    syncWebsiteOrderToErpRealtime(Number(oid), `Website Admin (${req.authUser?.email || 'admin'})`);
+  }
   res.json({ ok: true, updatedCount, orderStatus: nextStatus });
 });
 
@@ -6600,6 +6613,7 @@ app.patch('/api/admin/orders/:id', requirePermission('orders'), (req: AuthedRequ
     }
   }
   scheduleSnapshotSync(db);
+  syncWebsiteOrderToErpRealtime(id, `Website Admin (${req.authUser?.email || 'admin'})`);
   logAudit(req.authUser!.userId, req.authUser!.email, 'UPDATE_ORDER', 'order', id, {
     orderStatus,
     paymentStatus,

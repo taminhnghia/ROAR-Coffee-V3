@@ -260,7 +260,7 @@ export const ErpChainFinancePanel: React.FC<ErpChainFinancePanelProps> = ({
     const ws = XLSX.utils.json_to_sheet(rows);
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'PnL_Chi_Nhanh');
-    XLSX.writeFile(wb, `NEXO_PnL_Chuoi_${new Date().toISOString().slice(0, 7)}.xlsx`);
+    XLSX.writeFile(wb, `ROAR_Coffee_PnL_Chuoi_${new Date().toISOString().slice(0, 7)}.xlsx`);
   };
 
   const handleCreateReorder = async (e: React.FormEvent) => {

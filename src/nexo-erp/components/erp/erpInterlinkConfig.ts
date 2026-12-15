@@ -616,6 +616,20 @@ export const ERP_INTERLINK_GRAPH: Record<ErpSubModuleId, ErpModuleInterlinkMeta>
       { tab: 'reports', label: 'Báo cáo Điều hành', relation: 'Phân tích hiệu suất & OKR' },
     ],
   },
+  reports_hub: {
+    flowId: 'governance_ai',
+    erpLinks: [
+      { moduleId: 'sales_fmcg', relation: 'Tổng hợp doanh thu SO theo chi nhánh, NV, tuyến & địa bàn', direction: 'upstream' },
+      { moduleId: 'warehouse_wms', relation: 'Báo cáo Xuất-Nhập-Tồn, lô hạn dùng FEFO & định giá tồn kho', direction: 'upstream' },
+      { moduleId: 'procurement_rfq', relation: 'Phân tích mua hàng RFQ/PO, nhà cung cấp & công nợ phải trả', direction: 'upstream' },
+      { moduleId: 'dms_franchise', relation: 'Hiệu suất đi tuyến DMS, check-in điểm bán & giao vận COD', direction: 'upstream' },
+      { moduleId: 'cash_treasury', relation: 'Báo cáo dòng tiền thu chi, sổ quỹ & công nợ AR/AP', direction: 'upstream' },
+      { moduleId: 'esign', relation: 'Theo dõi hợp đồng e-Sign, nhượng quyền & hợp đồng định kỳ', direction: 'upstream' },
+    ],
+    workspaceLinks: [
+      { tab: 'reports', label: 'Báo cáo Tổng hợp 360°', relation: 'Xuất bộ báo cáo 10 sheet Excel & PDF CIP' },
+    ],
+  },
 };
 
 export const ERP_RECENT_STORAGE_KEY = 'nexo_erp_recent_modules_v1';

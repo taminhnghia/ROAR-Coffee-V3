@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { useI18n } from '../../i18n/I18nContext';
 import { localizeOrderStatus, localizePaymentStatus, localizeVariantLabel } from '../../lib/i18nHelpers';
+import { publishErpRealtimeLocalEvent } from '../../nexo-erp/utils/erpRealtimeClient';
 
 export interface BulkOrderItem {
   id?: number;
@@ -150,6 +151,12 @@ export const AdminBulkOrderBar: React.FC<AdminBulkOrderBarProps> = ({
           `Updated ${data.updatedCount || selectedOrders.length} orders to "${localizeOrderStatus(targetStatus, 'en')}"!`
         )
       );
+      publishErpRealtimeLocalEvent({
+        type: 'order:web_to_erp',
+        source: 'web',
+        status: targetStatus,
+        summary: `Cập nhật hàng loạt ${data.updatedCount || selectedOrders.length} đơn sang ${targetStatus}`,
+      });
       setBulkNote('');
       onChangeSelectedIds(new Set());
       await onReload();

@@ -420,7 +420,7 @@ export const ErpGovernanceModulesPanel: React.FC<ErpGovernanceModulesPanelProps>
       const ws = XLSX.utils.json_to_sheet(rows);
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, ws, 'PheDuyet');
-      XLSX.writeFile(wb, `NEXO_PheDuyet_${new Date().toISOString().slice(0, 10)}.xlsx`);
+      XLSX.writeFile(wb, `ROAR_Coffee_PheDuyet_${new Date().toISOString().slice(0, 10)}.xlsx`);
     };
 
     return (

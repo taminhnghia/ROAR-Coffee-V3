@@ -29,6 +29,10 @@ let localFallbackUser: LocalErpUser | null = null;
 let localFallbackToken: string | null = null;
 let serverOfflineMode = false;
 
+export function isErpServerOfflineMode(): boolean {
+  return serverOfflineMode;
+}
+
 function jsonResponse(payload: unknown, status = 200): Response {
   return new Response(JSON.stringify(payload), {
     status,

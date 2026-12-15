@@ -865,7 +865,7 @@ export const ErpClassifiedReportsTab: React.FC<ErpClassifiedReportsTabProps> = (
     );
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'ChiTiet_BanHang_PhanLoai');
-    XLSX.writeFile(wb, `NEXO_ChiTiet_BanHang_${new Date().toISOString().slice(0, 10)}.xlsx`);
+    XLSX.writeFile(wb, `ROAR_Coffee_ChiTiet_BanHang_${new Date().toISOString().slice(0, 10)}.xlsx`);
   };
 
   const exportPurchaseDetailExcel = () => {
@@ -892,7 +892,7 @@ export const ErpClassifiedReportsTab: React.FC<ErpClassifiedReportsTabProps> = (
     );
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'ChiTiet_NhapHang_PhanLoai');
-    XLSX.writeFile(wb, `NEXO_ChiTiet_NhapHang_${new Date().toISOString().slice(0, 10)}.xlsx`);
+    XLSX.writeFile(wb, `ROAR_Coffee_ChiTiet_NhapHang_${new Date().toISOString().slice(0, 10)}.xlsx`);
   };
 
   const exportPnlExcel = () => {
@@ -916,7 +916,7 @@ export const ErpClassifiedReportsTab: React.FC<ErpClassifiedReportsTabProps> = (
     );
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'PhanBoChiPhi_LaiLo_DinhBien');
-    XLSX.writeFile(wb, `NEXO_PhanBoChiPhi_PnL_${new Date().toISOString().slice(0, 10)}.xlsx`);
+    XLSX.writeFile(wb, `ROAR_Coffee_PhanBoChiPhi_PnL_${new Date().toISOString().slice(0, 10)}.xlsx`);
   };
 
   // =========================================================================

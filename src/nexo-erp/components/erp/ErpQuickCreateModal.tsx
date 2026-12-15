@@ -61,6 +61,7 @@ export const ERP_QUICK_CREATE_LABEL: Record<ErpSubModuleId, string> = {
   marketing_content_social: 'Thêm Lịch Content',
   marketing_crm_leads: 'Thêm Lead Khách hàng',
   executive_pro: 'Quét Hóa Đơn AI',
+  reports_hub: 'Xuất Báo cáo 360°',
 };
 
 const ERP_QUICK_GUIDE: Record<ErpSubModuleId, string> = {
@@ -140,6 +141,8 @@ const ERP_QUICK_GUIDE: Record<ErpSubModuleId, string> = {
     'Nhập nhanh Lead từ quảng cáo, hội chợ hoặc giới thiệu để phân công nhân sự kinh doanh chăm sóc và chuyển đổi sang đơn hàng SO.',
   executive_pro:
     'Sử dụng AI Vision Quét Hóa Đơn & Ủy nhiệm chi, Dự báo Đứt hàng, Tuổi nợ AR/AP, Bảng lương BHXH/TNCN, Cây OKR và Màn hình Phụ POS.',
+  reports_hub:
+    'Trung tâm Báo cáo Tổng hợp 360° ROAR Coffee: phân tích Bán hàng đa chiều (Chi nhánh, Nhân viên, Tuyến DMS, Địa bàn, Kênh, SKU, Khách hàng), Kho & Xuất-Nhập-Tồn FEFO, Mua hàng PO/NCC, Đi tuyến & Giao vận, Hợp đồng, Thu Chi & Công nợ, Sản xuất, Nhân sự & Marketing. Xuất Excel 10 sheet hoặc In/PDF chuẩn CIP.',
 };
 
 export const ErpQuickCreateModal: React.FC<ErpQuickCreateModalProps> = ({

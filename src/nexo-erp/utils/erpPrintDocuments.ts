@@ -117,7 +117,7 @@ export function printESignDocument(doc: ErpESignDocument): void {
   const body = `
     <div class="doc-header">
       <div>
-        <div class="brand">NEXO ENTERPRISE</div>
+        <div class="brand">ROAR COFFEE®</div>
         <div class="brand-sub">Chứng từ Ký số & Xác thực Toàn vẹn Điện tử</div>
       </div>
       <div class="meta-right">
@@ -166,7 +166,7 @@ export function printESignDocument(doc: ErpESignDocument): void {
       : doc.status === 'declined'
         ? 'ĐÃ TỪ CHỐI'
         : 'CHỜ KÝ';
-  printHtmlDocument(`NEXO_KySo_${doc.code}`, body, 'A4', {
+  printHtmlDocument(`ROAR_Coffee_KySo_${doc.code}`, body, 'A4', {
     docType: 'esign',
     watermarkText: esignWatermark,
   });
@@ -205,7 +205,7 @@ export function printApprovalDocument(record: ErpApprovalRecord): void {
   const body = `
     <div class="doc-header">
       <div>
-        <div class="brand">NEXO ENTERPRISE</div>
+        <div class="brand">ROAR COFFEE®</div>
         <div class="brand-sub">Phiếu Đề xuất & Phê duyệt Nội bộ Nhiều cấp</div>
       </div>
       <div class="meta-right">
@@ -239,7 +239,7 @@ export function printApprovalDocument(record: ErpApprovalRecord): void {
       : record.status === 'rejected'
         ? 'ĐÃ TỪ CHỐI'
         : 'CHỜ DUYỆT';
-  printHtmlDocument(`NEXO_PheDuyet_${record.code}`, body, 'A4', {
+  printHtmlDocument(`ROAR_Coffee_PheDuyet_${record.code}`, body, 'A4', {
     docType: 'approval',
     watermarkText: approvalWatermark,
   });
@@ -322,7 +322,7 @@ export function printPurchaseOrderDocument(rfq: ErpRfqRecord): void {
         : rfq.status === 'received'
           ? 'ĐÃ NHẬP KHO'
           : undefined;
-  printHtmlDocument(`NEXO_PO_${rfq.code}`, body, 'A4', {
+  printHtmlDocument(`ROAR_Coffee_PO_${rfq.code}`, body, 'A4', {
     docType: 'purchase_order',
     watermarkText: poWatermark,
   });
@@ -347,7 +347,7 @@ export function printManufacturingOrderDocument(mo: ErpManufacturingOrder, bom?:
   const body = `
     <div class="doc-header">
       <div>
-        <div class="brand">NEXO ENTERPRISE</div>
+        <div class="brand">ROAR COFFEE®</div>
         <div class="brand-sub">Lệnh Sản xuất (MO) & Phiếu Xuất Định mức Vật tư</div>
       </div>
       <div class="meta-right">
@@ -374,7 +374,7 @@ export function printManufacturingOrderDocument(mo: ErpManufacturingOrder, bom?:
       <div><strong>KIỂM SOÁT CHẤT LƯỢNG (QC)</strong><div class="sig-box"></div></div>
     </div>
   `;
-  printHtmlDocument(`NEXO_LenhSX_${mo.code}`, body, 'A4', {
+  printHtmlDocument(`ROAR_Coffee_LenhSX_${mo.code}`, body, 'A4', {
     docType: 'manufacturing',
     watermarkText: mo.status === 'done' ? 'ĐÃ HOÀN THÀNH' : undefined,
   });
@@ -405,7 +405,7 @@ function buildWarehouseTransferBodyHtml(transfer: ErpWarehouseTransfer): string 
   return `
     <div class="doc-header">
       <div>
-        <div class="brand">NEXO ENTERPRISE WMS</div>
+        <div class="brand">ROAR COFFEE® WMS</div>
         <div class="brand-sub">Hệ thống Quản trị Kho vận & Kiểm soát Lô / Hạn sử dụng (FEFO)</div>
       </div>
       <div class="meta-right">
@@ -436,7 +436,7 @@ function buildWarehouseTransferBodyHtml(transfer: ErpWarehouseTransfer): string 
 
 export function printWarehouseTransferDocument(transfer: ErpWarehouseTransfer) {
   const body = buildWarehouseTransferBodyHtml(transfer);
-  printHtmlDocument(`NEXO_PhieuKho_${transfer.code}`, body, 'A5', {
+  printHtmlDocument(`ROAR_Coffee_PhieuKho_${transfer.code}`, body, 'A5', {
     docType: 'warehouse_transfer',
     watermarkText: transfer.status === 'done' ? 'ĐÃ HOÀN TẤT' : 'CHỜ THỦ KHO',
   });
@@ -454,7 +454,7 @@ export function printBatchWarehouseTransfers(transfers: ErpWarehouseTransfer[]):
         `<div class="nexo-batch-item${idx < transfers.length - 1 ? ' nexo-batch-break' : ''}">${buildWarehouseTransferBodyHtml(tr)}</div>`
     )
     .join('');
-  printHtmlDocument(`NEXO_InHangLoat_PhieuKho_${transfers.length}phieu`, combined, 'A5', {
+  printHtmlDocument(`ROAR_Coffee_InHangLoat_PhieuKho_${transfers.length}phieu`, combined, 'A5', {
     docType: 'warehouse_transfer',
     batchCount: transfers.length,
   });
@@ -481,7 +481,7 @@ function buildSalesOrderBodyHtml(so: ErpSalesOrder): string {
   return `
     <div class="doc-header">
       <div>
-        <div class="brand">NEXO ENTERPRISE</div>
+        <div class="brand">ROAR COFFEE®</div>
         <div class="brand-sub">Đơn Đặt Hàng Bán Sỉ FMCG & Hệ Thống Phân Phối</div>
       </div>
       <div class="meta-right">
@@ -509,7 +509,7 @@ function buildSalesOrderBodyHtml(so: ErpSalesOrder): string {
     </table>
     ${so.note ? `<div class="content-box">${esc(so.note)}</div>` : ''}
     <div class="sig-grid">
-      <div><strong>ĐẠI DIỆN BÊN BÁN (NEXO)</strong><div class="sig-box"></div></div>
+      <div><strong>ĐẠI DIỆN BÊN BÁN (ROAR COFFEE)</strong><div class="sig-box"></div></div>
       <div><strong>XÁC NHẬN KHÁCH HÀNG / ĐẠI LÝ</strong><div class="sig-box"></div></div>
     </div>
   `;
@@ -525,7 +525,7 @@ export function printSalesOrderDocument(so: ErpSalesOrder) {
         : so.paymentStatus === 'paid'
           ? 'ĐÃ THANH TOÁN'
           : undefined;
-  printHtmlDocument(`NEXO_DonHang_${so.code}`, body, 'A4', {
+  printHtmlDocument(`ROAR_Coffee_DonHang_${so.code}`, body, 'A4', {
     docType: 'sales_order',
     watermarkText: soWatermark,
     vietQrAmountVnd: so.paymentStatus === 'paid' ? 0 : so.totalVnd,
@@ -545,7 +545,7 @@ export function printBatchSalesOrders(orders: ErpSalesOrder[]): void {
         `<div class="nexo-batch-item${idx < orders.length - 1 ? ' nexo-batch-break' : ''}">${buildSalesOrderBodyHtml(so)}</div>`
     )
     .join('');
-  printHtmlDocument(`NEXO_InHangLoat_DonBan_${orders.length}don`, combined, 'A4', {
+  printHtmlDocument(`ROAR_Coffee_InHangLoat_DonBan_${orders.length}don`, combined, 'A4', {
     docType: 'sales_order',
     batchCount: orders.length,
   });
@@ -558,7 +558,7 @@ export function printCashVoucherDocument(tx: ErpCashTransaction): void {
   const body = `
     <div class="doc-header">
       <div>
-        <div class="brand">NEXO ENTERPRISE</div>
+        <div class="brand">ROAR COFFEE®</div>
         <div class="brand-sub">Hệ thống Quản trị Két Tiền mặt & Quỹ Thu Chi Chuỗi Bán lẻ / F&B</div>
       </div>
       <div class="meta-right">
@@ -591,7 +591,7 @@ export function printCashVoucherDocument(tx: ErpCashTransaction): void {
       <div><strong>${isReceipt ? 'NGƯỜI NỘP TIỀN' : 'NGƯỜI NHẬN TIỀN'}</strong><div class="sig-box"><div style="padding-top:30px;font-weight:600;">${esc(tx.counterpartyName)}</div></div></div>
     </div>
   `;
-  printHtmlDocument(`NEXO_${isReceipt ? 'PhieuThu' : 'PhieuChi'}_${tx.code}`, body, 'A5', {
+  printHtmlDocument(`ROAR_Coffee_${isReceipt ? 'PhieuThu' : 'PhieuChi'}_${tx.code}`, body, 'A5', {
     docType: 'cash',
     watermarkText: 'ĐÃ GHI SỔ QUỸ',
   });
@@ -612,7 +612,7 @@ export function printStoreRemittanceDocument(rem: ErpStoreRemittance): void {
   const body = `
     <div class="doc-header">
       <div>
-        <div class="brand">NEXO ENTERPRISE</div>
+        <div class="brand">ROAR COFFEE®</div>
         <div class="brand-sub">Biên bản Nộp tiền & Bàn giao Doanh thu Cửa hàng Chuỗi</div>
       </div>
       <div class="meta-right">
@@ -646,7 +646,7 @@ export function printStoreRemittanceDocument(rem: ErpStoreRemittance): void {
       <div><strong>THỦ QUỸ / KẾ TOÁN TỔNG CÔNG TY</strong><div class="sig-box">${rem.confirmedBy ? `<div style="padding-top:30px;font-weight:600;">${esc(rem.confirmedBy)}</div>` : ''}</div></div>
     </div>
   `;
-  printHtmlDocument(`NEXO_NopTien_${rem.code}`, body, 'A5', {
+  printHtmlDocument(`ROAR_Coffee_NopTien_${rem.code}`, body, 'A5', {
     docType: 'cash',
     watermarkText:
       rem.status === 'confirmed'
@@ -674,7 +674,7 @@ export function printRetailReceiptDocument(rcpt: ErpRetailReceipt): void {
   const html = `
     <div class="header">
       <div>
-        <div class="brand">NEXO ERP — HÓA ĐƠN BÁN LẺ POS</div>
+        <div class="brand">ROAR COFFEE® — HÓA ĐƠN BÁN LẺ POS</div>
         <div class="meta">Chi nhánh: <strong>${esc(rcpt.warehouseName)}</strong></div>
         <div class="meta">Khách hàng: ${esc(rcpt.customerName)} · Thu ngân: ${esc(rcpt.cashierName)}</div>
       </div>
@@ -760,7 +760,7 @@ export function printBranchPnlDocument(periodLabel: string, rows: BranchPnlPrint
   const html = `
     <div class="header">
       <div>
-        <div class="brand">NEXO ERP — BÁO CÁO ĐIỀU HÀNH CHUỖI</div>
+        <div class="brand">ROAR COFFEE® — BÁO CÁO ĐIỀU HÀNH CHUỖI</div>
         <div class="meta">Phân tích Lãi/Lỗ (P&L) & Dòng tiền Két theo từng Chi nhánh</div>
       </div>
       <div style="text-align:right">
@@ -806,7 +806,7 @@ export function printBranchPnlDocument(periodLabel: string, rows: BranchPnlPrint
 
 /** Deterministic SVG Code128-style bars for offline label printing (no external network dependency) */
 export function buildBarcodeSvg(code: string, width = 180, height = 38): string {
-  const safeCode = String(code || 'NEXO').slice(0, 32);
+  const safeCode = String(code || 'ROAR').slice(0, 32);
   const bars: string[] = [];
   let x = 4;
   const pushBar = (w: number, fill: boolean) => {
@@ -838,7 +838,7 @@ export function buildBarcodeSvg(code: string, width = 180, height = 38): string 
 
 /** Deterministic scannable-style QR matrix SVG for table cards & e-Invoices */
 export function buildQrMatrixSvg(payload: string, size = 96): string {
-  const str = String(payload || 'NEXO-ERP');
+  const str = String(payload || 'ROAR-COFFEE-ERP');
   const grid = 21;
   let hash = 2166136261;
   for (let i = 0; i < str.length; i++) {
@@ -908,13 +908,13 @@ export function printBarcodeLabelsDocument(items: PrintableBarcodeLabelItem[]): 
 
   const html = `
     <div style="margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #cbd5e1;padding-bottom:6px;">
-      <strong style="font-size:14px;">NEXO ERP — TỜ IN TEM MÃ VẠCH & TEM CẬN DATE</strong>
+      <strong style="font-size:14px;">ROAR COFFEE® — TỜ IN TEM MÃ VẠCH & TEM CẬN DATE</strong>
       <span style="font-size:11px;color:#475569;">Tổng ${expanded.length} tem · ${esc(new Date().toLocaleString('vi-VN'))}</span>
     </div>
     <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;">
       ${cards}
     </div>`;
-  printHtmlDocument(`NEXO_TemMaVach_${expanded.length}tem`, html, 'K110', {
+  printHtmlDocument(`ROAR_Coffee_TemMaVach_${expanded.length}tem`, html, 'K110', {
     docType: 'label',
   });
 }
@@ -945,7 +945,7 @@ export function printCupLabelsDocument(items: PrintableCupLabelItem[]): void {
         ${c.toppings ? `<div style="font-size:10.5px;color:#334155;margin-top:2px;">Topping: ${esc(c.toppings)}</div>` : ''}
         ${c.note ? `<div style="font-size:10px;font-style:italic;color:#475569;margin-top:2px;">Ghi chú: ${esc(c.note)}</div>` : ''}
         <div style="margin-top:6px;font-size:9.5px;color:#64748b;display:flex;justify-content:space-between;">
-          <span>NEXO F&B</span>
+          <span>ROAR COFFEE®</span>
           <span>${esc(c.printedAt)}</span>
         </div>
       </div>`
@@ -954,13 +954,13 @@ export function printCupLabelsDocument(items: PrintableCupLabelItem[]): void {
 
   const html = `
     <div style="margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #cbd5e1;padding-bottom:6px;">
-      <strong style="font-size:14px;">NEXO F&B — TEM DÁN LY ĐỒ UỐNG (50x30mm / A4)</strong>
+      <strong style="font-size:14px;">ROAR COFFEE® F&B — TEM DÁN LY ĐỒ UỐNG (50x30mm / A4)</strong>
       <span style="font-size:11px;color:#475569;">${items.length} tem</span>
     </div>
     <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;">
       ${stickers}
     </div>`;
-  printHtmlDocument(`NEXO_TemLy_${items.length}ly`, html, 'K50', {
+  printHtmlDocument(`ROAR_Coffee_TemLy_${items.length}ly`, html, 'K50', {
     docType: 'cup_label',
   });
 }
@@ -977,7 +977,7 @@ export function printTableQrDocument(
         <div style="font-size:18px;font-weight:800;margin:4px 0 2px;color:#0f172a;">${esc(t.name)}</div>
         <div style="font-size:11px;color:#64748b;margin-bottom:10px;">${esc(t.zone)} · ${esc(t.seats)} ghế</div>
         <div style="display:inline-block;padding:8px;border:1px solid #e2e8f0;border-radius:8px;background:#fff;">
-          ${buildQrMatrixSvg(`NEXO-QR-ORDER|${branchName}|${t.code}|${t.name}`, 120)}
+          ${buildQrMatrixSvg(`ROAR-QR-ORDER|${branchName}|${t.code}|${t.name}`, 120)}
         </div>
         <div style="margin-top:8px;font-size:11px;font-weight:700;color:#0f172a;">QUÉT QR ĐỂ XEM MENU & ĐẶT MÓN</div>
         <div style="font-size:10px;color:#64748b;margin-top:2px;">Món sẽ đẩy thẳng vào Bếp KDS · Mã bàn ${esc(t.code)}</div>
@@ -987,13 +987,13 @@ export function printTableQrDocument(
 
   const html = `
     <div style="margin-bottom:12px;border-bottom:1px solid #cbd5e1;padding-bottom:6px;display:flex;justify-content:space-between;">
-      <strong>NEXO F&B — THẺ MÃ QR ĐẶT MÓN TẠI BÀN</strong>
+      <strong>ROAR COFFEE® F&B — THẺ MÃ QR ĐẶT MÓN TẠI BÀN</strong>
       <span style="font-size:11px;color:#475569;">${esc(branchName)} · ${tables.length} bàn</span>
     </div>
     <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;">
       ${cards}
     </div>`;
-  printHtmlDocument(`NEXO_QR_DatMon_${branchName}`, html, 'A4', {
+  printHtmlDocument(`ROAR_Coffee_QR_DatMon_${branchName}`, html, 'A4', {
     docType: 'label',
   });
 }
@@ -1017,7 +1017,7 @@ export function printVatInvoiceDocument(inv: ErpVatInvoice): void {
     <div class="doc-header" style="align-items:flex-start;">
       <div>
         <div class="brand">HÓA ĐƠN GIÁ TRỊ GIA TĂNG (BẢN THỂ HIỆN ĐIỆN TỬ)</div>
-        <div class="brand-sub">Đơn vị bán hàng: <strong>CÔNG TY TNHH CHUỖI NEXO ENTERPRISE</strong> · MST: 0316889922</div>
+        <div class="brand-sub">Đơn vị bán hàng: <strong>CÔNG TY TNHH ROAR COFFEE VIỆT NAM</strong> · MST: 0318889990</div>
         <div class="brand-sub">Chi nhánh phát hành: ${esc(inv.branchName)}</div>
         <div class="brand-sub">Mã của CQT: <strong style="font-family:monospace;">${esc(inv.cqtCode)}</strong></div>
       </div>
@@ -1064,13 +1064,13 @@ export function printVatInvoiceDocument(inv: ErpVatInvoice): void {
         <div class="sig-box">
           <div style="margin-top:8px;padding:6px;border:1px solid #16a34a;border-radius:4px;color:#15803d;font-size:10px;text-align:left;">
             <strong>Signature Valid</strong><br/>
-            Ký bởi: CÔNG TY TNHH CHUỖI NEXO ENTERPRISE<br/>
+            Ký bởi: CÔNG TY TNHH ROAR COFFEE VIỆT NAM<br/>
             Người phát hành: ${esc(inv.issuedBy)} · Ngày ký: ${esc(inv.issueDate)}
           </div>
         </div>
       </div>
     </div>`;
-  printHtmlDocument(`NEXO_HoaDonVAT_${inv.serialNo}_${inv.invoiceNumber}`, html, 'A4', {
+  printHtmlDocument(`ROAR_Coffee_HoaDonVAT_${inv.serialNo}_${inv.invoiceNumber}`, html, 'A4', {
     docType: 'vat_invoice',
     watermarkText: inv.status === 'cancelled' ? 'ĐÃ HỦY' : undefined,
     vietQrAmountVnd: inv.status === 'cancelled' ? 0 : inv.totalVnd,
@@ -1100,7 +1100,7 @@ export function printSalesQuotationDocument(q: ErpSalesQuotation): void {
   const html = `
     <div class="doc-header">
       <div>
-        <div class="brand">NEXO ENTERPRISE ERP</div>
+        <div class="brand">ROAR COFFEE® ERP</div>
         <div class="brand-sub">Phòng Kinh doanh Phân phối FMCG & Chuỗi B2B</div>
       </div>
       <div class="meta-right">
@@ -1137,9 +1137,9 @@ export function printSalesQuotationDocument(q: ErpSalesQuotation): void {
     ${q.note ? `<div class="section-title">Điều khoản & Ghi chú</div><div class="content-box">${esc(q.note)}</div>` : ''}
     <div class="sig-grid">
       <div><strong>XÁC NHẬN KHÁCH HÀNG</strong><div class="sig-box"><div style="padding-top:32px;font-size:11px;color:#64748b;">(Ký, ghi rõ họ tên & đóng dấu)</div></div></div>
-      <div><strong>ĐẠI DIỆN KINH DOANH NEXO</strong><div class="sig-box"><div style="padding-top:32px;font-size:11px;color:#0f172a;font-weight:600;">${esc(q.salesRep)}</div></div></div>
+      <div><strong>ĐẠI DIỆN KINH DOANH ROAR COFFEE</strong><div class="sig-box"><div style="padding-top:32px;font-size:11px;color:#0f172a;font-weight:600;">${esc(q.salesRep)}</div></div></div>
     </div>`;
-  printHtmlDocument(`NEXO_BaoGia_${q.code}`, html, 'A4', {
+  printHtmlDocument(`ROAR_Coffee_BaoGia_${q.code}`, html, 'A4', {
     docType: 'quotation',
     watermarkText:
       q.status === 'draft'
@@ -1207,7 +1207,7 @@ export function printDebtVoucherDocument(debt: ErpDebtEntry): void {
       <div><strong>KẾ TOÁN CÔNG NỢ</strong><div class="sig-box"></div></div>
       <div><strong>XÁC NHẬN ĐỐI TÁC</strong><div class="sig-box"></div></div>
     </div>`;
-  printHtmlDocument(`NEXO_CongNo_${debt.code}`, html, 'A5', {
+  printHtmlDocument(`ROAR_Coffee_CongNo_${debt.code}`, html, 'A5', {
     docType: 'debt',
     watermarkText: debt.status === 'paid' || debt.remainingAmountVnd <= 0 ? 'ĐÃ TẤT TOÁN' : undefined,
     vietQrAmountVnd: isAr && debt.remainingAmountVnd > 0 ? debt.remainingAmountVnd : 0,
@@ -1268,7 +1268,7 @@ export function printJournalEntryDocument(je: ErpJournalEntry): void {
       <div><strong>NGƯỜI LẬP BIỂU</strong><div class="sig-box"><div style="padding-top:26px;font-weight:600;">${esc(je.createdBy)}</div></div></div>
       <div><strong>KẾ TOÁN TRƯỞNG</strong><div class="sig-box"></div></div>
     </div>`;
-  printHtmlDocument(`NEXO_ButToan_${je.code}`, html, 'A5', {
+  printHtmlDocument(`ROAR_Coffee_ButToan_${je.code}`, html, 'A5', {
     docType: 'journal',
     watermarkText: je.reference.startsWith('DAO-') ? 'BÚT TOÁN ĐẢO' : undefined,
   });
@@ -1324,7 +1324,7 @@ export function printAuditTrailDocument(logs: ErpAuditDiffEntry[], filterLabel?:
       <div><strong>NGƯỜI TRÍCH XUẤT</strong><div class="sig-box"></div></div>
       <div><strong>KIỂM TOÁN NỘI BỘ / CFO</strong><div class="sig-box"></div></div>
     </div>`;
-  printHtmlDocument(`NEXO_BaoCao_KiemToan_${new Date().toISOString().slice(0, 10)}`, html, 'A4');
+  printHtmlDocument(`ROAR_Coffee_BaoCao_KiemToan_${new Date().toISOString().slice(0, 10)}`, html, 'A4');
 }
 
 export function printBankReconciliationReport(lines: ErpBankReconLine[]): void {
@@ -1385,7 +1385,7 @@ export function printBankReconciliationReport(lines: ErpBankReconLine[]): void {
       <div><strong>KẾ TOÁN NGÂN HÀNG</strong><div class="sig-box"></div></div>
       <div><strong>KẾ TOÁN TRƯỞNG</strong><div class="sig-box"></div></div>
     </div>`;
-  printHtmlDocument(`NEXO_DoiSoat_NganHang_${new Date().toISOString().slice(0, 10)}`, html, 'A4');
+  printHtmlDocument(`ROAR_Coffee_DoiSoat_NganHang_${new Date().toISOString().slice(0, 10)}`, html, 'A4');
 }
 
 export function printCompanyRbacDemoSpec(
@@ -1452,7 +1452,7 @@ export function printCompanyRbacDemoSpec(
     <div class="doc-header">
       <div>
         <div class="brand">QUY CHẾ PHÂN QUYỀN & CẤU HÌNH 34 TÀI KHOẢN CÔNG TY</div>
-        <div class="brand-sub">Hệ thống NEXO ERP · Mật khẩu Demo mặc định: Nexo@2026</div>
+        <div class="brand-sub">Hệ thống ROAR COFFEE® ERP · Mật khẩu Demo mặc định: Nexo@2026</div>
       </div>
       <div class="meta-right">
         <div class="code-badge">RBAC-ORG-34</div>
@@ -1479,7 +1479,7 @@ export function printCompanyRbacDemoSpec(
       <div><strong>KẾ TOÁN TRƯỞNG / KIỂM SOÁT</strong><div class="sig-box"></div></div>
       <div><strong>QUẢN TRỊ HỆ THỐNG ERP</strong><div class="sig-box"></div></div>
     </div>`;
-  printHtmlDocument(`NEXO_QuyChe_PhanQuyen_34ViTri_${new Date().toISOString().slice(0, 10)}`, html, 'A4');
+  printHtmlDocument(`ROAR_Coffee_QuyChe_PhanQuyen_34ViTri_${new Date().toISOString().slice(0, 10)}`, html, 'A4');
 }
 
 export function printDeliveryTripManifest(trip: {
@@ -1558,7 +1558,7 @@ export function printDeliveryTripManifest(trip: {
       <div><strong>TÀI XẾ GIAO NHẬN</strong><div class="sig-box"></div></div>
       <div><strong>ADMIN / THỦ QUỸ NHẬN COD</strong><div class="sig-box"></div></div>
     </div>`;
-  printHtmlDocument(`NEXO_LoTrinh_GiaoHang_${trip.code}`, html, 'A4');
+  printHtmlDocument(`ROAR_Coffee_LoTrinh_GiaoHang_${trip.code}`, html, 'A4');
 }
 
 export function printBranchCashChainReport(
@@ -1633,7 +1633,7 @@ export function printBranchCashChainReport(
       <div><strong>KẾ TOÁN TRƯỞNG</strong><div class="sig-box"></div></div>
       <div><strong>GIÁM ĐỐC TÀI CHÍNH (CFO)</strong><div class="sig-box"></div></div>
     </div>`;
-  printHtmlDocument(`NEXO_BaoCao_KetTien_Chuoi_${new Date().toISOString().slice(0, 10)}`, html, 'A4');
+  printHtmlDocument(`ROAR_Coffee_BaoCao_KetTien_Chuoi_${new Date().toISOString().slice(0, 10)}`, html, 'A4');
 }
 
 export function printEmployeeHrProfileDossier(emp: {
@@ -1683,7 +1683,7 @@ export function printEmployeeHrProfileDossier(emp: {
   const html = `
     <div class="doc-header">
       <div>
-        <div class="brand">HỒ SƠ LÝ LỊCH NHÂN SỰ CHI TIẾT (NEXO HRM)</div>
+        <div class="brand">HỒ SƠ LÝ LỊCH NHÂN SỰ CHI TIẾT (ROAR COFFEE® HRM)</div>
         <div class="brand-sub">${esc(emp.departmentName)} · ${esc(emp.workLocation)}</div>
       </div>
       <div class="meta-right">
@@ -1712,5 +1712,5 @@ export function printEmployeeHrProfileDossier(emp: {
       <div><strong>NHÂN VIÊN KÝ XÁC NHẬN</strong><div class="sig-box"></div></div>
       <div><strong>GIÁM ĐỐC NHÂN SỰ (HRD)</strong><div class="sig-box"></div></div>
     </div>`;
-  printHtmlDocument(`NEXO_HoSo_NhanSu_${emp.employeeCode}`, html, 'A4');
+  printHtmlDocument(`ROAR_Coffee_HoSo_NhanSu_${emp.employeeCode}`, html, 'A4');
 }

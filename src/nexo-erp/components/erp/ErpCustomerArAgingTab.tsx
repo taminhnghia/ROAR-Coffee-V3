@@ -218,7 +218,7 @@ export const ErpCustomerArAgingTab: React.FC<ErpCustomerArAgingTabProps> = ({
     const ws = XLSX.utils.json_to_sheet(rows);
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'TuoiNo_KhachHang_131');
-    XLSX.writeFile(wb, `NEXO_TuoiNo_KhachHang_${new Date().toISOString().slice(0, 10)}.xlsx`);
+    XLSX.writeFile(wb, `ROAR_Coffee_TuoiNo_KhachHang_${new Date().toISOString().slice(0, 10)}.xlsx`);
   };
 
   return (

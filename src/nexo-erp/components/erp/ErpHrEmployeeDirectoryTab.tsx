@@ -272,7 +272,7 @@ export const ErpHrEmployeeDirectoryTab: React.FC<ErpHrEmployeeDirectoryTabProps>
     }));
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), 'HoSo_NhanSu_NEXO');
-    XLSX.writeFile(wb, `NEXO_HoSo_NhanSu_ChiTiet_${new Date().toISOString().slice(0, 10)}.xlsx`);
+    XLSX.writeFile(wb, `ROAR_Coffee_HoSo_NhanSu_ChiTiet_${new Date().toISOString().slice(0, 10)}.xlsx`);
   };
 
   const hasUnsaved = Object.keys(editDraft).length > 0;

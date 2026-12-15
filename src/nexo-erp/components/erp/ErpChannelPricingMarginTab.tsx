@@ -305,7 +305,7 @@ export const ErpChannelPricingMarginTab: React.FC<ErpChannelPricingMarginTabProp
       })
     );
     XLSX.utils.book_append_sheet(wb, wsSkus, 'BienLoiNhuan_SKU');
-    XLSX.writeFile(wb, `NEXO_BienLoiNhuan_${new Date().toISOString().slice(0, 10)}.xlsx`);
+    XLSX.writeFile(wb, `ROAR_Coffee_BienLoiNhuan_${new Date().toISOString().slice(0, 10)}.xlsx`);
   };
 
   if (viewMode === 'margin_analytics') {

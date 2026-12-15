@@ -205,7 +205,7 @@ export const ErpDigitalModulesPanel: React.FC<ErpDigitalModulesPanelProps> = ({
       const ws = XLSX.utils.aoa_to_sheet(aoa);
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, ws, 'BangTinh');
-      XLSX.writeFile(wb, `NEXO_BangTinh_${new Date().toISOString().slice(0, 10)}.xlsx`);
+      XLSX.writeFile(wb, `ROAR_Coffee_BangTinh_${new Date().toISOString().slice(0, 10)}.xlsx`);
     };
 
     return (

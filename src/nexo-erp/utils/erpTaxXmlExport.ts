@@ -70,13 +70,13 @@ export function downloadVatInvoiceXmlNd123(inv: ErpVatInvoice): void {
       <DVTTe>VND</DVTTe>
       <TGia>1</TGia>
       <HTTToan>TM/CK</HTTToan>
-      <MSTTCGP>${escXml(brand.taxCode || '0316889922')}</MSTTCGP>
+      <MSTTCGP>${escXml(brand.taxCode || '0318889990')}</MSTTCGP>
     </TTChung>
     <NDHDon>
       <NBan>
-        <Ten>${escXml(brand.companyName || 'NEXO ENTERPRISE JSC')}</Ten>
-        <MST>${escXml(brand.taxCode || '0316889922')}</MST>
-        <DChi>${escXml(brand.address || 'TP. Hồ Chí Minh, Việt Nam')}</DChi>
+        <Ten>${escXml(brand.companyName || 'CÔNG TY TNHH ROAR COFFEE VIỆT NAM')}</Ten>
+        <MST>${escXml(brand.taxCode || '0318889990')}</MST>
+        <DChi>${escXml(brand.address || 'Số 88 Nguyễn Huệ, Quận 1, TP. Hồ Chí Minh')}</DChi>
         <SDThoai>${escXml(brand.phone || '')}</SDThoai>
       </NBan>
       <NMua>
@@ -226,7 +226,7 @@ export function downloadPurchaseVatExcelTemplate(): void {
   ];
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(sampleRows), 'HoaDon_MuaVao_1331');
-  XLSX.writeFile(wb, 'NEXO_Mau_Nhap_HoaDon_MuaHang_VAT_1331.xlsx');
+  XLSX.writeFile(wb, 'ROAR_Coffee_Mau_Nhap_HoaDon_MuaHang_VAT_1331.xlsx');
 }
 
 /**
@@ -336,7 +336,7 @@ export function exportVatDeclaration01GtgtExcel(
   const summarySheetRows = [
     {
       'Mã chỉ tiêu': 'THÔNG TIN',
-      'Nội dung chỉ tiêu (Mẫu 01/GTGT - TT80/2021)': `Người nộp thuế: ${brand.companyName || 'NEXO ENTERPRISE'} · MST: ${brand.taxCode || '0316889922'} · Kỳ tính thuế: ${activePeriod}`,
+      'Nội dung chỉ tiêu (Mẫu 01/GTGT - TT80/2021)': `Người nộp thuế: ${brand.companyName || 'CÔNG TY TNHH ROAR COFFEE VIỆT NAM'} · MST: ${brand.taxCode || '0318889990'} · Kỳ tính thuế: ${activePeriod}`,
       'Giá trị HHDV (VNĐ)': '',
       'Thuế GTGT (VNĐ)': '',
     },
@@ -390,5 +390,5 @@ export function exportVatDeclaration01GtgtExcel(
     XLSX.utils.json_to_sheet(inputRows.length > 0 ? inputRows : [{ 'Ghi chú': 'Chưa có hóa đơn mua vào trong kỳ' }]),
     'BangKe_MuaVao_1331'
   );
-  XLSX.writeFile(wb, `NEXO_QuyetToan_01GTGT_${activePeriod}.xlsx`);
+  XLSX.writeFile(wb, `ROAR_Coffee_QuyetToan_01GTGT_${activePeriod}.xlsx`);
 }

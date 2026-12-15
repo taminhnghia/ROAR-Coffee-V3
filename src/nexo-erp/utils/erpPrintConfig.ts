@@ -250,12 +250,12 @@ export interface ErpPrintBrandConfig {
 const STORAGE_KEY = 'nexo_erp_print_brand_v1';
 
 export const DEFAULT_NEXO_PRINT_BRAND: ErpPrintBrandConfig = {
-  companyName: 'CÔNG TY TNHH NEXO ENTERPRISE',
-  companySubtitle: 'Hệ thống Quản trị Doanh nghiệp & Chuỗi Cung ứng',
-  taxCode: '0316889922',
-  address: 'Tầng 12, Tòa nhà NEXO Tower, Quận 1, TP. Hồ Chí Minh',
-  phone: '1900 6868 · sales@nexoerp.asia',
-  website: 'nexoerp.asia',
+  companyName: 'CÔNG TY TNHH ROAR COFFEE VIỆT NAM',
+  companySubtitle: 'Hệ thống Quản trị Doanh nghiệp & Chuỗi Cà phê ROAR COFFEE®',
+  taxCode: '0318889990',
+  address: 'Số 88 Nguyễn Huệ, Phường Bến Nghé, Quận 1, TP. Hồ Chí Minh',
+  phone: '1900 8866 · hello@roarcoffee.vn',
+  website: 'roarcoffee.vn',
   logoDataUrl: '',
   showLogo: true,
   showQr: true,
@@ -266,7 +266,7 @@ export const DEFAULT_NEXO_PRINT_BRAND: ErpPrintBrandConfig = {
   bankBin: '970422',
   bankName: 'MB Bank',
   bankAccountNo: '0988668899',
-  bankAccountName: 'CONG TY TNHH NEXO ENTERPRISE',
+  bankAccountName: 'CONG TY TNHH ROAR COFFEE VIET NAM',
   showVietQr: true,
   showWatermark: true,
   docPaperDefaults: { ...DEFAULT_DOC_PAPER_DEFAULTS },
@@ -274,14 +274,14 @@ export const DEFAULT_NEXO_PRINT_BRAND: ErpPrintBrandConfig = {
 
 export const DEFAULT_NEXO_LOGO_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 44 44" width="42" height="42">
   <defs>
-    <linearGradient id="nexoLogoGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#0f172a"/>
-      <stop offset="100%" stop-color="#1d4ed8"/>
+    <linearGradient id="roarLogoGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#00552B"/>
+      <stop offset="100%" stop-color="#00381C"/>
     </linearGradient>
   </defs>
-  <rect width="44" height="44" rx="10" fill="url(#nexoLogoGrad)"/>
-  <path d="M13 31V13h4.2l9.6 11.4V13H31v18h-4.2l-9.6-11.4V31H13z" fill="#ffffff"/>
-  <circle cx="31" cy="13" r="2.6" fill="#38bdf8"/>
+  <rect width="44" height="44" rx="10" fill="url(#roarLogoGrad)"/>
+  <circle cx="22" cy="22" r="14" fill="none" stroke="#C6A667" stroke-width="1.6"/>
+  <text x="22" y="27" text-anchor="middle" fill="#FFFFFF" font-family="Georgia,serif" font-size="16" font-weight="700" letter-spacing="1">R</text>
 </svg>`;
 
 export function isValidImageDataUrl(raw?: string): boolean {
@@ -295,9 +295,23 @@ export function loadPrintBrandConfig(): ErpPrintBrandConfig {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return DEFAULT_NEXO_PRINT_BRAND;
     const parsed = JSON.parse(raw) as Partial<ErpPrintBrandConfig>;
+    const isLegacyNexoDefault =
+      !parsed.companyName ||
+      parsed.companyName.toUpperCase().includes('NEXO ENTERPRISE');
     return {
       ...DEFAULT_NEXO_PRINT_BRAND,
       ...parsed,
+      ...(isLegacyNexoDefault
+        ? {
+            companyName: DEFAULT_NEXO_PRINT_BRAND.companyName,
+            companySubtitle: DEFAULT_NEXO_PRINT_BRAND.companySubtitle,
+            taxCode: DEFAULT_NEXO_PRINT_BRAND.taxCode,
+            address: DEFAULT_NEXO_PRINT_BRAND.address,
+            phone: DEFAULT_NEXO_PRINT_BRAND.phone,
+            website: DEFAULT_NEXO_PRINT_BRAND.website,
+            bankAccountName: DEFAULT_NEXO_PRINT_BRAND.bankAccountName,
+          }
+        : {}),
       logoDataUrl: isValidImageDataUrl(parsed.logoDataUrl) ? parsed.logoDataUrl! : '',
       docPaperDefaults: {
         ...DEFAULT_DOC_PAPER_DEFAULTS,
@@ -342,7 +356,7 @@ function escHtml(raw: unknown): string {
 }
 
 export function buildCompactQrSvg(payload: string, size = 56): string {
-  const str = String(payload || 'NEXO-ERP');
+  const str = String(payload || 'ROAR-COFFEE-ERP');
   const grid = 17;
   let hash = 2166136261;
   for (let i = 0; i < str.length; i++) {
@@ -868,14 +882,14 @@ export function buildPrintableHtmlDocument(
 }
 
 function sanitizePdfFileName(rawTitle: string, paperSize: ErpPaperSizeId, ext: 'pdf' | 'html'): string {
-  const base = String(rawTitle || 'NEXO_ChungTu')
+  const base = String(rawTitle || 'ROAR_Coffee_ChungTu')
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .replace(/đ/g, 'd')
     .replace(/Đ/g, 'D')
     .replace(/[^a-zA-Z0-9_-]+/g, '_')
     .replace(/^_+|_+$/g, '')
-    .slice(0, 72) || 'NEXO_ChungTu';
+    .slice(0, 72) || 'ROAR_Coffee_ChungTu';
   return `${base}_${paperSize}.${ext}`;
 }
 
