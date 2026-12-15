@@ -1,5 +1,6 @@
 import React, { Suspense, useEffect, useRef, useState } from 'react';
 import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { Analytics } from '@vercel/analytics/react';
 import { Breadcrumb } from './components/Breadcrumb';
 import { CartDrawer } from './components/CartDrawer';
 import { Footer } from './components/Footer';
@@ -1036,6 +1037,7 @@ export default function App() {
             <AppLayout />
           </StoreProvider>
         </I18nProvider>
+        <Analytics />
       </BrowserRouter>
     </AppErrorBoundary>
   );
