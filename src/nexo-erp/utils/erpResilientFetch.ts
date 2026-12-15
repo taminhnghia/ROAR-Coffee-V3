@@ -6,9 +6,11 @@ import {
 import type { ErpModulesConfig, ErpProductMaster, ErpSuiteState } from '../types/erpTypes';
 import type { PosChainProState } from '../types/posChainPro';
 
-const LOCAL_ERP_STATE_KEY = 'roar_erp_local_state_v1';
-const LOCAL_ERP_MODULES_KEY = 'roar_erp_local_modules_v1';
-const LOCAL_POS_STATE_KEY = 'roar_erp_local_pos_v1';
+const LOCAL_ERP_STATE_KEY = 'roar_erp_local_state_v2';
+const LOCAL_ERP_MODULES_KEY = 'roar_erp_local_modules_v2';
+const LOCAL_POS_STATE_KEY = 'roar_erp_local_pos_v2';
+const LOCAL_WMS_STATE_KEY = 'roar_erp_local_wms_v2';
+const LOCAL_NEXO_PREFIX = 'roar_erp_local_nexo_v2_';
 
 interface LocalErpUser {
   sub: string;
@@ -51,9 +53,15 @@ function writeLocalJson(key: string, value: unknown): void {
   }
 }
 
+function makeId(prefix: string): string {
+  return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+}
+
 function buildDefaultLocalErpState(): ErpSuiteState {
   const now = new Date().toISOString();
   return {
+    zeroInitialized: true,
+    stateVersion: 2,
     boms: [],
     manufacturingOrders: [],
     qcChecks: [],
@@ -203,62 +211,89 @@ function buildDefaultLocalErpState(): ErpSuiteState {
   } as unknown as ErpSuiteState;
 }
 
-async function hydrateLocalCatalogFromSnapshot(): Promise<ErpSuiteState> {
-  const existing = readLocalJson<ErpSuiteState | null>(LOCAL_ERP_STATE_KEY, null);
-  const state = existing || buildDefaultLocalErpState();
-  if (Array.isArray(state.productCatalog) && state.productCatalog.length > 0) {
-    return state;
-  }
+async function fetchJsonAsset<T>(path: string): Promise<T | null> {
   try {
-    const snapRes = await fetch('/roar-snapshot.json');
-    const ct = snapRes.headers.get('content-type') || '';
-    if (snapRes.ok && ct.includes('application/json')) {
-      const snap = (await snapRes.json()) as { tables?: { products?: Array<Record<string, unknown>> } };
-      const prods = snap?.tables?.products || [];
-      const now = new Date().toISOString();
-      state.productCatalog = prods.slice(0, 120).map((p, idx): ErpProductMaster => {
-        const price = Math.max(0, Number(p.price_vnd || 0));
-        return {
-          id: `prod_roar_${String(p.id || idx + 1)}`,
-          sku: String(p.sku || `ROAR-${idx + 1}`).toUpperCase(),
-          barcode: String(p.barcode || ''),
-          name: String(p.name_vi || p.name_en || `Sản phẩm ROAR #${idx + 1}`),
-          nameEn: String(p.name_en || ''),
-          brand: 'ROAR COFFEE®',
-          originRegion: String(p.origin_region || 'Đắk Lắk'),
-          productType: 'storable_lot',
-          category: 'fmcg_dry',
-          unit: 'Gói',
-          standardCostVnd: Math.round(price * 0.56),
-          baseListPriceVnd: price,
-          defaultVatPct: 8,
-          minStockQty: Math.max(5, Number(p.low_stock_threshold || 10)),
-          shelfLifeDays: 365,
-          trackLots: true,
-          defaultVendor: 'Xưởng Rang ROAR COFFEE',
-          active: p.status !== 'inactive',
-          createdAt: now,
-          updatedAt: now,
-        };
-      });
-      writeLocalJson(LOCAL_ERP_STATE_KEY, state);
-    }
+    const res = await fetch(path, { cache: 'no-cache' });
+    const ct = (res.headers.get('content-type') || '').toLowerCase();
+    if (!res.ok || !ct.includes('application/json')) return null;
+    return (await res.json()) as T;
   } catch {
-    // Snapshot optional
+    return null;
   }
+}
+
+async function hydrateLocalErpState(): Promise<ErpSuiteState> {
+  const existing = readLocalJson<ErpSuiteState | null>(LOCAL_ERP_STATE_KEY, null);
+  if (existing && Array.isArray(existing.productCatalog) && existing.productCatalog.length > 0) {
+    return existing;
+  }
+
+  const base = buildDefaultLocalErpState();
+  const seeded = await fetchJsonAsset<Partial<ErpSuiteState>>('/erp-seed/erp-suite-state.json');
+  const state: ErpSuiteState = seeded ? ({ ...base, ...seeded } as ErpSuiteState) : existing || base;
+
+  if (!Array.isArray(state.warehouses) || state.warehouses.length === 0) {
+    state.warehouses = base.warehouses;
+  }
+  if (!Array.isArray(state.cashVaults) || state.cashVaults.length === 0) {
+    state.cashVaults = base.cashVaults;
+  }
+  if (!Array.isArray(state.glAccounts) || state.glAccounts.length === 0) {
+    state.glAccounts = base.glAccounts;
+  }
+
+  if (!Array.isArray(state.productCatalog) || state.productCatalog.length === 0) {
+    const snap = await fetchJsonAsset<{ tables?: { products?: Array<Record<string, unknown>> } }>('/roar-snapshot.json');
+    const prods = snap?.tables?.products || [];
+    const now = new Date().toISOString();
+    state.productCatalog = prods.slice(0, 140).map((p, idx): ErpProductMaster => {
+      const price = Math.max(0, Number(p.price_vnd || 0));
+      return {
+        id: `prod_roar_${String(p.id || idx + 1)}`,
+        sku: String(p.sku || `ROAR-${idx + 1}`).toUpperCase(),
+        barcode: String(p.barcode || ''),
+        name: String(p.name_vi || p.name_en || `Sản phẩm ROAR #${idx + 1}`),
+        nameEn: String(p.name_en || ''),
+        brand: 'ROAR COFFEE®',
+        originRegion: String(p.origin_region || 'Đắk Lắk'),
+        productType: 'storable_lot',
+        category: 'fmcg_dry',
+        unit: 'Gói',
+        standardCostVnd: Math.round(price * 0.56),
+        baseListPriceVnd: price,
+        defaultVatPct: 8,
+        minStockQty: Math.max(5, Number(p.low_stock_threshold || 10)),
+        shelfLifeDays: 365,
+        trackLots: true,
+        defaultVendor: 'Xưởng Rang ROAR COFFEE',
+        active: p.status !== 'inactive',
+        createdAt: now,
+        updatedAt: now,
+      };
+    });
+  }
+
+  writeLocalJson(LOCAL_ERP_STATE_KEY, state);
   return state;
 }
 
-function getDefaultLocalPosState(): PosChainProState {
-  return {
-    branches: [],
-    activeBranch: 'CN Quận 1 Flagship',
-    menuItems: [],
-    tables: [],
-    orders: [],
-    shifts: [],
-    kdsQueue: [],
-  } as unknown as PosChainProState;
+async function hydrateLocalPosState(): Promise<PosChainProState> {
+  const existing = readLocalJson<PosChainProState | null>(LOCAL_POS_STATE_KEY, null);
+  if (existing) return existing;
+  const seeded = await fetchJsonAsset<PosChainProState>('/erp-seed/pos-chain-pro-state.json');
+  const posState: PosChainProState =
+    seeded ||
+    ({
+      branches: [],
+      activeBranch: 'CN Quận 1 Flagship',
+      menuItems: [],
+      tables: [],
+      orders: [],
+      shifts: [],
+      kdsQueue: [],
+    } as unknown as PosChainProState);
+  writeLocalJson(LOCAL_POS_STATE_KEY, posState);
+  return posState;
 }
 
 function issueLocalUser(roleId: string, override?: Partial<LocalErpUser>): LocalErpUser {
@@ -302,6 +337,7 @@ async function handleLocalErpApiFallback(input: string, init: RequestInit = {}):
     isSuperAdmin: Boolean(acc.isSuperAdmin),
   }));
 
+  // 1. Auth & Company Session
   if (pathname === '/api/erp/auth/session') {
     return jsonResponse({
       authenticated: Boolean(localFallbackUser),
@@ -330,10 +366,15 @@ async function handleLocalErpApiFallback(input: string, init: RequestInit = {}):
     if (!identifier || !password) {
       return jsonResponse({ error: 'Vui lòng nhập email/tài khoản và mật khẩu.' }, 400);
     }
-    const demoPassOk = password === 'Nexo@2026' || password === 'Roar@2026' || password === 'RoarAdmin!2026';
+    const validPass =
+      password === 'Nexo@2026' ||
+      password === 'Roar@2026' ||
+      password === 'RoarAdmin!2026' ||
+      password === 'RoarAdmin2026!' ||
+      password === 'Admin@Roar2026!';
     if (
       (identifier === 'admin@roarcoffee.vn' || identifier === 'admin' || identifier === 'roarcoffee.vn@gmail.com') &&
-      demoPassOk
+      validPass
     ) {
       const user = issueLocalUser('ceo', {
         sub: 'roar_local_admin',
@@ -346,13 +387,14 @@ async function handleLocalErpApiFallback(input: string, init: RequestInit = {}):
       return jsonResponse({ ok: true, token: localFallbackToken, user, localFallback: true });
     }
     const spec = findCompanyAccountByIdentifier(identifier);
-    if (spec && demoPassOk) {
+    if (spec && validPass) {
       const user = issueLocalUser(spec.roleId);
       return jsonResponse({ ok: true, token: localFallbackToken, user, localFallback: true });
     }
     return jsonResponse({ error: 'Thông tin đăng nhập ROAR ERP không chính xác.' }, 401);
   }
 
+  // 2. Modules config
   if (pathname === '/api/erp/modules-config') {
     if (method === 'PUT' || method === 'POST') {
       const nextCfg: ErpModulesConfig = {
@@ -373,8 +415,9 @@ async function handleLocalErpApiFallback(input: string, init: RequestInit = {}):
     return jsonResponse({ config: cfg });
   }
 
+  // 3. ROAR Storefront <-> ERP Bridge
   if (pathname === '/api/erp/roar-bridge/summary' || pathname === '/api/erp/roar-bridge/sync') {
-    const state = await hydrateLocalCatalogFromSnapshot();
+    const state = await hydrateLocalErpState();
     const catalogCount = Array.isArray(state.productCatalog) ? state.productCatalog.length : 0;
     const summary = {
       roarStorefront: {
@@ -409,34 +452,164 @@ async function handleLocalErpApiFallback(input: string, init: RequestInit = {}):
     return jsonResponse({ ok: true, ...summary });
   }
 
-  if (pathname === '/api/erp/state' || pathname === '/api/erp/state/hydrate') {
-    const state = await hydrateLocalCatalogFromSnapshot();
-    if (method === 'POST' && body.snapshot && typeof body.snapshot === 'object') {
+  // 4. Core ERP State & Hydration
+  const state = await hydrateLocalErpState();
+
+  if (pathname === '/api/erp/state' || pathname === '/api/erp/extended/state') {
+    return jsonResponse({ ok: true, state });
+  }
+
+  if (pathname === '/api/erp/state/hydrate' && method === 'POST') {
+    if (body.snapshot && typeof body.snapshot === 'object') {
       const merged = { ...state, ...(body.snapshot as Partial<ErpSuiteState>) };
       writeLocalJson(LOCAL_ERP_STATE_KEY, merged);
       return jsonResponse({ ok: true, state: merged });
     }
-    return jsonResponse({ state });
+    return jsonResponse({ ok: true, state });
   }
 
+  // 5. Setup & Catalog CRUD mutations (Products, Warehouses, Sales Orders, Variables)
+  if (
+    (pathname === '/api/erp/setup/import-roar-products' || pathname === '/api/erp/catalog/sync-roar-coffee') &&
+    method === 'POST'
+  ) {
+    return jsonResponse({
+      ok: true,
+      importedCount: state.productCatalog?.length || 0,
+      totalCatalog: state.productCatalog?.length || 0,
+      state,
+    });
+  }
+
+  if (pathname === '/api/erp/setup/products' || pathname === '/api/erp/catalog/products') {
+    if (method === 'POST') {
+      const now = new Date().toISOString();
+      const item: ErpProductMaster = {
+        id: makeId('prod'),
+        sku: String(body.sku || `SKU-${Date.now().toString().slice(-4)}`).toUpperCase(),
+        barcode: String(body.barcode || ''),
+        name: String(body.name || 'Sản phẩm mới'),
+        productType: (body.productType as ErpProductMaster['productType']) || 'storable_lot',
+        category: (body.category as ErpProductMaster['category']) || 'fmcg_dry',
+        unit: String(body.unit || 'Gói'),
+        standardCostVnd: Number(body.standardCostVnd || 0),
+        baseListPriceVnd: Number(body.baseListPriceVnd || 0),
+        defaultVatPct: (Number(body.defaultVatPct) as 0 | 5 | 8 | 10) || 8,
+        minStockQty: Number(body.minStockQty || 10),
+        shelfLifeDays: Number(body.shelfLifeDays || 365),
+        trackLots: body.trackLots !== false,
+        defaultVendor: String(body.defaultVendor || 'ROAR COFFEE'),
+        active: body.active !== false,
+        createdAt: now,
+        updatedAt: now,
+        ...body,
+      } as ErpProductMaster;
+      state.productCatalog = [item, ...(state.productCatalog || [])];
+      writeLocalJson(LOCAL_ERP_STATE_KEY, state);
+      return jsonResponse({ ok: true, product: item, state });
+    }
+  }
+
+  if (pathname.startsWith('/api/erp/setup/products/') || pathname.startsWith('/api/erp/catalog/products/')) {
+    const id = decodeURIComponent(pathname.split('/').pop() || '');
+    if (method === 'PUT' || method === 'PATCH') {
+      state.productCatalog = (state.productCatalog || []).map((p) =>
+        p.id === id ? ({ ...p, ...body, updatedAt: new Date().toISOString() } as ErpProductMaster) : p
+      );
+      writeLocalJson(LOCAL_ERP_STATE_KEY, state);
+      return jsonResponse({ ok: true, state });
+    }
+    if (method === 'DELETE') {
+      state.productCatalog = (state.productCatalog || []).filter((p) => p.id !== id);
+      writeLocalJson(LOCAL_ERP_STATE_KEY, state);
+      return jsonResponse({ ok: true, state });
+    }
+  }
+
+  if (pathname === '/api/erp/setup/warehouses' && method === 'POST') {
+    const wh = { id: makeId('wh'), active: true, ...body };
+    state.warehouses = [wh as never, ...(state.warehouses || [])];
+    writeLocalJson(LOCAL_ERP_STATE_KEY, state);
+    return jsonResponse({ ok: true, warehouse: wh, state });
+  }
+
+  if (pathname === '/api/erp/setup/variables' && (method === 'PUT' || method === 'POST')) {
+    const nextSetup = {
+      ...((state as unknown as Record<string, unknown>).masterSetup as Record<string, unknown> | undefined),
+      ...body,
+      updatedAt: new Date().toISOString(),
+    };
+    (state as unknown as Record<string, unknown>).masterSetup = nextSetup;
+    writeLocalJson(LOCAL_ERP_STATE_KEY, state);
+    return jsonResponse({ ok: true, state });
+  }
+
+  if (pathname === '/api/erp/sales-orders' && method === 'POST') {
+    const order = {
+      id: makeId('so'),
+      code: `SO-${Date.now().toString().slice(-6)}`,
+      createdAt: new Date().toISOString(),
+      status: 'confirmed',
+      ...body,
+    };
+    state.salesOrders = [order as never, ...(state.salesOrders || [])];
+    writeLocalJson(LOCAL_ERP_STATE_KEY, state);
+    return jsonResponse({ ok: true, order, state });
+  }
+
+  if (pathname === '/api/erp/enterprise/rbac/company-accounts') {
+    return jsonResponse({ ok: true, accounts: COMPANY_DEMO_ACCOUNTS });
+  }
+
+  // 6. POS Chain Pro
   if (pathname.startsWith('/api/pos-chain-pro/')) {
-    const posState = readLocalJson<PosChainProState>(LOCAL_POS_STATE_KEY, getDefaultLocalPosState());
+    const posState = await hydrateLocalPosState();
+    if (method !== 'GET' && body && typeof body === 'object') {
+      const merged = { ...posState, ...body } as PosChainProState;
+      writeLocalJson(LOCAL_POS_STATE_KEY, merged);
+      return jsonResponse({ ok: true, state: merged });
+    }
     return jsonResponse({ ok: true, state: posState });
   }
 
-  if (pathname.startsWith('/api/wms-3pl/') || pathname.startsWith('/api/nexo-')) {
-    return jsonResponse({ ok: true, state: {} });
+  // 7. WMS 3PL & NEXO Enterprise Suites
+  if (pathname.startsWith('/api/wms-3pl/')) {
+    const wmsState = readLocalJson<Record<string, unknown>>(LOCAL_WMS_STATE_KEY, {
+      warehouses: ['Kho Tổng ROAR COFFEE TP.HCM', 'Xưởng Rang Đắk Lắk'],
+      waves: [],
+      pickTasks: [],
+      billingInvoices: [],
+    });
+    return jsonResponse({ ok: true, state: wmsState });
   }
 
-  const state = await hydrateLocalCatalogFromSnapshot();
+  if (pathname.startsWith('/api/nexo-')) {
+    const suiteKey = pathname.split('/')[2] || 'tier1';
+    const storageKey = `${LOCAL_NEXO_PREFIX}${suiteKey}`;
+    let suiteState = readLocalJson<Record<string, unknown> | null>(storageKey, null);
+    if (!suiteState && suiteKey === 'nexo-tier1') {
+      suiteState = await fetchJsonAsset<Record<string, unknown>>('/erp-seed/nexo-tier1-state.json');
+    }
+    if (!suiteState) suiteState = {};
+    if (method !== 'GET' && body && typeof body === 'object') {
+      suiteState = { ...suiteState, ...body };
+      writeLocalJson(storageKey, suiteState);
+    }
+    return jsonResponse({ ok: true, state: suiteState });
+  }
+
   return jsonResponse({ ok: true, state });
 }
 
-function isLikelyHtmlOrGatewayError(res: Response): boolean {
-  if (res.status === 502 || res.status === 503 || res.status === 504) return true;
+function shouldFallbackToLocal(res: Response): boolean {
   const ct = (res.headers.get('content-type') || '').toLowerCase();
-  if (res.status === 404 && ct.includes('text/html')) return true;
-  if (res.ok && ct.includes('text/html')) return true;
+  const isJson = ct.includes('application/json');
+  // Gateway / cold-start errors
+  if (res.status === 502 || res.status === 503 || res.status === 504) return true;
+  // Vercel static deployment returns 404 (text/plain or text/html) or 405 for missing Express routes
+  if ((res.status === 404 || res.status === 405) && !isJson) return true;
+  // SPA catch-all rewrite returning index.html with 200 OK
+  if (res.ok && !isJson) return true;
   return false;
 }
 
@@ -456,32 +629,30 @@ export async function erpResilientFetch(input: string, init: RequestInit = {}): 
     return fetch(input, init);
   }
 
-  const maxAttempts = serverOfflineMode ? 1 : 3;
-  let lastResponse: Response | null = null;
+  // If already detected static host (e.g. Vercel without Express), respond immediately from local ERP runtime
+  if (serverOfflineMode) {
+    return handleLocalErpApiFallback(input, init);
+  }
+
+  const maxAttempts = 2;
 
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
     try {
       const res = await fetch(input, init);
-      if (!isLikelyHtmlOrGatewayError(res)) {
-        serverOfflineMode = false;
+      if (!shouldFallbackToLocal(res)) {
         return res;
       }
-      lastResponse = res;
-      // 404 HTML means static hosting without Express API -> fail over immediately
-      if (res.status === 404 || (res.ok && (res.headers.get('content-type') || '').includes('text/html'))) {
+      // Non-JSON 404 / 405 / 200-HTML means Express backend is not mounted (e.g., Vercel static deployment)
+      if (res.status === 404 || res.status === 405 || res.ok) {
         serverOfflineMode = true;
-        break;
+        return handleLocalErpApiFallback(input, init);
       }
     } catch {
-      // Transient network / restart error -> retry before local fallback
+      // Transient network / server restart error
     }
     if (attempt < maxAttempts - 1) {
-      await waitMs(attempt === 0 ? 350 : 800);
+      await waitMs(400);
     }
-  }
-
-  if (lastResponse && lastResponse.status >= 400 && lastResponse.status < 500 && lastResponse.status !== 404) {
-    return lastResponse;
   }
 
   serverOfflineMode = true;

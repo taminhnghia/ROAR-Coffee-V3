@@ -46,7 +46,7 @@
       "destination": "/api/og?path=/$1"
     },
     {
-      "source": "/((?!api/|assets/|uploads/|exports/|__/auth/|roar-snapshot\\.json|roar-market-snapshot\\.json|og-thumbnail\\.(?:svg|png)|robots\\.txt|sitemap\\.xml|pwa-.*\\.png|apple-touch-icon\\.png|sw\\.js|workbox-.*\\.js|registerSW\\.js|favicon|manifest).*)",
+      "source": "/((?!api/|assets/|uploads/|exports/|erp-seed/|__/auth/|roar-snapshot\\.json|roar-market-snapshot\\.json|og-thumbnail\\.(?:svg|png)|robots\\.txt|sitemap\\.xml|pwa-.*\\.png|apple-touch-icon\\.png|sw\\.js|workbox-.*\\.js|registerSW\\.js|favicon|manifest).*)",
       "destination": "/index.html"
     }
   ],

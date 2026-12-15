@@ -1,0 +1,19 @@
+{
+  "zeroInitialized": true,
+  "activeBranchId": "",
+  "branches": [],
+  "floorTables": [],
+  "fnbMenu": [],
+  "fnbModifiers": [],
+  "fnbRecipes": [],
+  "orders": [],
+  "kdsTickets": [],
+  "shifts": [],
+  "cashMovements": [],
+  "stockItems": [],
+  "customers": [],
+  "vouchers": [],
+  "auditLogs": [],
+  "hasCustomPin": false,
+  "updatedAt": "2026-12-15T12:34:28.217Z"
+}

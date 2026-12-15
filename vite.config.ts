@@ -95,6 +95,7 @@ export default defineConfig(() => {
           navigateFallbackDenylist: [
             /^\/api\//,
             /^\/exports\//,
+            /^\/erp-seed\//,
             /^\/roar-snapshot\.json$/,
             /^\/roar-market-snapshot\.json$/,
             /^\/robots\.txt$/,
