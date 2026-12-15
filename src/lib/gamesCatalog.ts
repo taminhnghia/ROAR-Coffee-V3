@@ -123,7 +123,17 @@ export type GameKey =
   | 'roarespressoshot'
   | 'roarmusicbeat'
   | 'roarflipsaga'
-  | 'roarsprintcup';
+  | 'roarsprintcup'
+  | 'roarfrogger'
+  | 'roarinvaders'
+  | 'roarsnakegrid'
+  | 'roarbreakmatch'
+  | 'roartapbrew'
+  | 'roarlattepour'
+  | 'roarfloodfill'
+  | 'roarmatchpair'
+  | 'roarwarcard'
+  | 'roardecoder';
 
 export type GameCategoryKey =
   | 'all'
@@ -173,6 +183,16 @@ export const GAME_CATEGORY_MAP: Record<GameKey, Exclude<GameCategoryKey, 'all'>>
   roarmusicbeat: 'arcade',
   roarflipsaga: 'puzzle',
   roarsprintcup: 'action',
+  roarfrogger: 'action',
+  roarinvaders: 'action',
+  roarsnakegrid: 'arcade',
+  roarbreakmatch: 'arcade',
+  roartapbrew: 'barista',
+  roarlattepour: 'barista',
+  roarfloodfill: 'puzzle',
+  roarmatchpair: 'puzzle',
+  roarwarcard: 'strategy',
+  roardecoder: 'brain',
   roarcyberbeat: 'action',
   roargalaxy: 'action',
   roardrift: 'action',
@@ -398,6 +418,16 @@ export const GAME_URL_SLUGS: Record<GameKey, string> = {
   roarmusicbeat: 'roar-dj-beat-rush',
   roarflipsaga: 'roar-bean-chain-pop',
   roarsprintcup: 'roar-barista-sprint',
+  roarfrogger: 'roar-bean-crosser',
+  roarinvaders: 'roar-bean-invaders',
+  roarsnakegrid: 'roar-latte-snake',
+  roarbreakmatch: 'roar-coffee-pong',
+  roartapbrew: 'roar-espresso-tamp',
+  roarlattepour: 'roar-tray-balance',
+  roarfloodfill: 'roar-aroma-flood',
+  roarmatchpair: 'roar-shelf-sort',
+  roarwarcard: 'roar-mascot-clash',
+  roardecoder: 'roar-aroma-scramble',
 };
 
 export function resolveGameKeyFromParam(raw?: string | null): GameKey | null {
@@ -1941,6 +1971,116 @@ export const DEFAULT_GAME_CONFIGS: GameConfigRecord[] = [
     title_en: 'ROAR Barista Sprint · 5-District Runner',
     subtitle_vi: 'Lạng lách 3 làn giao cà phê nóng từ Đà Lạt tới Cao Tốc Sài Gòn: ăn Khiên & Nitro x2 húc bay vật cản!',
     subtitle_en: '3-lane high-speed coffee courier runner through 5 districts with Shields & obstacle-smashing Nitro!',
+    daily_free_plays: 3,
+    extra_play_cost_points: 15,
+    min_score_to_win: 450,
+    active: 1,
+  },
+  {
+    game_key: 'roarfrogger',
+    title_vi: 'ROAR Hạt Qua Phố · Highland Crossing 5 Màn',
+    title_en: 'ROAR Highland Crossing · 5-Stage Frogger',
+    subtitle_vi: 'Nhảy vượt phố xe cộ & lướt khúc gỗ qua sông giao cà phê nóng vào các quán ROAR qua 5 màn tăng tốc!',
+    subtitle_en: 'Hop past highland traffic and ride river logs to deliver hot coffee cups across 5 escalating stages!',
+    daily_free_plays: 3,
+    extra_play_cost_points: 15,
+    min_score_to_win: 400,
+    active: 1,
+  },
+  {
+    game_key: 'roarinvaders',
+    title_vi: 'ROAR Đại Chiến Sâu Hạt · Roast Invaders 5 Đợt',
+    title_en: 'ROAR Roast Invaders · 5-Wave Arcade Shooter',
+    subtitle_vi: 'Điều khiển pháo Espresso dưới 3 khiên Phin bắn hạ 5 đợt côn trùng & nhặt tia 3 nòng bảo vệ kho rang!',
+    subtitle_en: 'Pilot the Espresso Cannon beneath 3 Phin shields blasting 5 waves of coffee borers & catching Triple-Beams!',
+    daily_free_plays: 3,
+    extra_play_cost_points: 15,
+    min_score_to_win: 450,
+    active: 1,
+  },
+  {
+    game_key: 'roarsnakegrid',
+    title_vi: 'ROAR Rắn Hạt Cổ Điển · Espresso Snake 5 Bản Đồ',
+    title_en: 'ROAR Classic Espresso Snake · 5 Basalt Maps',
+    subtitle_vi: 'Rắn săn hạt cổ điển qua 5 bản đồ đá Bazan: ăn quả chín đỏ, Sao Vàng +80đ & Đá Lạnh làm chậm tốc độ!',
+    subtitle_en: 'Classic grid Espresso Snake across 5 basalt-walled maps with ripe cherries, +80 Gold Stars & Slow-Mo Ice!',
+    daily_free_plays: 3,
+    extra_play_cost_points: 15,
+    min_score_to_win: 400,
+    active: 1,
+  },
+  {
+    game_key: 'roarbreakmatch',
+    title_vi: 'ROAR Bóng Bàn Cao Nguyên · Highland Ping-Pong',
+    title_en: 'ROAR Highland Ping-Pong · 5 Masters',
+    subtitle_vi: 'Đấu bóng bàn 1v1 chạm 5 điểm với 5 cao thủ ROAR: đánh rìa tạo xoáy & kích hoạt Bóng Lửa khi rally 5+ nhịp!',
+    subtitle_en: '1v1 table tennis first-to-5 duels vs 5 ROAR Masters with edge spin shots and 5-rally Fireball Smashes!',
+    daily_free_plays: 3,
+    extra_play_cost_points: 15,
+    min_score_to_win: 400,
+    active: 1,
+  },
+  {
+    game_key: 'roartapbrew',
+    title_vi: 'ROAR Nén Cà Phê 15kg · Barista Tamp Pro',
+    title_en: 'ROAR Barista Tamp Pro · 15kg Precision',
+    subtitle_vi: 'Mô phỏng tay nén Barista 60fps: nhấn giữ & thả đúng vùng lực chuẩn từng 0.1kg tạo lớp Tiger Crema x2 điểm!',
+    subtitle_en: '60fps tactile Barista portafilter tamping: hold & release inside the golden force zone across 5 shifts!',
+    daily_free_plays: 3,
+    extra_play_cost_points: 15,
+    min_score_to_win: 400,
+    active: 1,
+  },
+  {
+    game_key: 'roarlattepour',
+    title_vi: 'ROAR Xếp Tầng Bánh & Trà · Café Tray Catcher',
+    title_en: 'ROAR Café Tray Catcher · 5 Shifts',
+    subtitle_vi: 'Di chuyển khay Barista hứng Espresso, Croissant, Matcha & Cúp Vàng xếp thành tháp cao giữ thăng bằng qua 5 ca!',
+    subtitle_en: 'Steer your Barista tray catching Espresso, Croissants, Matcha & Gold Cups into a swaying tower across 5 shifts!',
+    daily_free_plays: 3,
+    extra_play_cost_points: 15,
+    min_score_to_win: 450,
+    active: 1,
+  },
+  {
+    game_key: 'roarfloodfill',
+    title_vi: 'ROAR Lan Tỏa Hương Vị · Aroma Flood 10×10',
+    title_en: 'ROAR Aroma Flood · 10×10 Color Strategy',
+    subtitle_vi: 'Chiến thuật phủ màu Flood-It với 6 nốt hương cà phê từ 7×7 tới 10×10 Master trong số lượt giới hạn!',
+    subtitle_en: 'Strategic Flood-It puzzle with 6 coffee notes scaling from 7×7 to 10×10 Master within tight move limits!',
+    daily_free_plays: 3,
+    extra_play_cost_points: 15,
+    min_score_to_win: 450,
+    active: 1,
+  },
+  {
+    game_key: 'roarmatchpair',
+    title_vi: 'ROAR Xếp Tủ Cà Phê · Café Shelf Sort',
+    title_en: 'ROAR Café Shelf Sort · Triple Goods Match',
+    subtitle_vi: 'Sắp xếp hạt Robusta, Phin, Matcha, Bánh & Cacao giữa các kệ gỗ — gom 3 món giống nhau trên 1 kệ ăn Combo!',
+    subtitle_en: 'Sort coffee bags, Phins, matcha & pastries across wooden shelves — align 3 identical goods per shelf to clear!',
+    daily_free_plays: 3,
+    extra_play_cost_points: 15,
+    min_score_to_win: 450,
+    active: 1,
+  },
+  {
+    game_key: 'roarwarcard',
+    title_vi: 'ROAR Đại Chiến Linh Vật · Mascot Card Clash',
+    title_en: 'ROAR Mascot Card Clash · 5-Round Duels',
+    subtitle_vi: 'Đấu bài chiến thuật 8 Linh Vật ROAR khắc hệ Lửa Rang > Hương Hoa > Crema (+3 sức mạnh) hạ 5 cao thủ!',
+    subtitle_en: 'Tactical 8-Mascot element card duels (Roast > Bloom > Crema +3 PWR) across 5 rival roaster battles!',
+    daily_free_plays: 3,
+    extra_play_cost_points: 15,
+    min_score_to_win: 450,
+    active: 1,
+  },
+  {
+    game_key: 'roardecoder',
+    title_vi: 'ROAR Giải Mã Nốt Hương · Coffee Anagram Blitz',
+    title_en: 'ROAR Coffee Anagram Blitz · 5 Tiers',
+    subtitle_vi: 'Chạm ghép chữ cái vàng giải mã 20 từ khóa cà phê đặc sản & Tây Nguyên kèm gợi ý Barista và quyền mở chữ!',
+    subtitle_en: 'Tap scrambled golden letter tiles with Barista clues to decode 20 specialty coffee terms across 5 tiers!',
     daily_free_plays: 3,
     extra_play_cost_points: 15,
     min_score_to_win: 450,

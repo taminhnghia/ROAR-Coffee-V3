@@ -219,6 +219,9 @@ export default defineConfig(() => {
             if (id.includes('/qrcode/')) {
               return 'vendor-qrcode';
             }
+            if (id.includes('/html2canvas/') || id.includes('/jspdf')) {
+              return 'vendor-pdf';
+            }
             return undefined;
           },
         },
@@ -246,6 +249,9 @@ export default defineConfig(() => {
         'three/examples/jsm/controls/OrbitControls.js',
         'three/examples/jsm/environments/RoomEnvironment.js',
         'xlsx',
+        'html2canvas',
+        'jspdf',
+        'jspdf-autotable',
         'firebase/app',
         'firebase/auth',
         'firebase/firestore',

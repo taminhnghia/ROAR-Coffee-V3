@@ -140,6 +140,16 @@ const SHORT_GAME_LABELS: Record<GameKey, string> = {
   roarmusicbeat: 'ROAR DJ Nhịp Điệu Rang · Beat Rush',
   roarflipsaga: 'ROAR Nổ Chuỗi Hạt Vàng · Chain Pop',
   roarsprintcup: 'ROAR Shipper Siêu Tốc · Barista Sprint',
+  roarfrogger: 'ROAR Hạt Qua Phố · Highland Crossing',
+  roarinvaders: 'ROAR Đại Chiến Sâu Hạt · Roast Invaders',
+  roarsnakegrid: 'ROAR Rắn Hạt Cổ Điển · Espresso Snake',
+  roarbreakmatch: 'ROAR Bóng Bàn Cao Nguyên · Ping-Pong',
+  roartapbrew: 'ROAR Nén Cà Phê 15kg · Barista Tamp Pro',
+  roarlattepour: 'ROAR Xếp Tầng Bánh & Trà · Tray Catcher',
+  roarfloodfill: 'ROAR Lan Tỏa Hương Vị · Aroma Flood',
+  roarmatchpair: 'ROAR Xếp Tủ Cà Phê · Shelf Sort',
+  roarwarcard: 'ROAR Đại Chiến Linh Vật · Mascot Clash',
+  roardecoder: 'ROAR Giải Mã Nốt Hương · Coffee Anagram',
 };
 
 const REWARD_BAR_COLORS = ['#00552B', '#C6A667', '#16A34A', '#0284C7', '#9333EA'];

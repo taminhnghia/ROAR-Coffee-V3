@@ -180,6 +180,16 @@ const RAW_GAME_THEMES: RawThemeDef[] = [
   ['roarmusicbeat', 'Sàn DJ Dragon Trance 150', 'Dragon Club Beat Rush', 'Hyper Future Bass', 148, 64, 'minor', 'sawtooth', 'four_floor', '#F472B6'],
   ['roarflipsaga', 'Chuỗi Nổ Hạt Hoàng Kim', 'Golden Cascade Spark', 'Kawaii Nu-Disco', 130, 67, 'major', 'triangle', 'latin', '#FACC15'],
   ['roarsprintcup', 'Siêu Tốc Shipper Sài Gòn', 'Saigon Express Turbo', 'Eurobeat Rush', 152, 59, 'minor', 'sawtooth', 'four_floor', '#34D399'],
+  ['roarfrogger', 'Nhịp Phố Cao Nguyên', 'Highland Street Hop', 'Arcade Chiptune Groove', 136, 64, 'major', 'square', 'march', '#34D399'],
+  ['roarinvaders', 'Pháo Đài Espresso Bazan', 'Roast Invaders Laser', 'Retro Space Synth', 144, 57, 'minor', 'sawtooth', 'breakbeat', '#F43F5E'],
+  ['roarsnakegrid', 'Đường Rắn Xanh Cầu Đất', 'Basalt Serpent Pulse', '8-Bit Funk Bounce', 132, 62, 'dorian', 'square', 'four_floor', '#10B981'],
+  ['roarbreakmatch', 'Đường Bóng Xoáy Phố Núi', 'Highland Table Rally', 'Electro Sport Pop', 140, 65, 'mixolydian', 'triangle', 'four_floor', '#FACC15'],
+  ['roartapbrew', 'Nhịp Nén 15kg Quầy Bar', '15kg Barista Tamp Lo-Fi', 'Warm Café Jazz', 112, 60, 'lydian', 'sine', 'chill', '#C6A667'],
+  ['roarlattepour', 'Điệu Nhảy Khay Bánh Pháp', 'Bakery Tray Swing', 'French Bossa Groove', 124, 67, 'major', 'triangle', 'latin', '#F59E0B'],
+  ['roarfloodfill', 'Sóng Hương Lan Tỏa', 'Aroma Flood Zen', 'Ambient Marimba Flow', 108, 64, 'pentatonic', 'sine', 'chill', '#22D3EE'],
+  ['roarmatchpair', 'Kệ Gỗ Rang Xay Sáng Sớm', 'Roastery Shelf Pop', 'Crisp Acoustic Pop', 126, 62, 'major', 'triangle', 'latin', '#D97706'],
+  ['roarwarcard', 'Khúc Tráng Ca 8 Linh Vật', '8 Mascots Arena Anthem', 'Heroic Battle Synth', 138, 58, 'harmonic', 'sawtooth', 'march', '#F97316'],
+  ['roardecoder', 'Mật Mã Hương Cà Phê', 'Coffee Anagram Lounge', 'Smart Lo-Fi Beats', 116, 60, 'dorian', 'triangle', 'halftime', '#38BDF8'],
 ];
 
 export const GAME_THEME_CATALOG: Record<GameKey, GameThemeSpec> = RAW_GAME_THEMES.reduce(

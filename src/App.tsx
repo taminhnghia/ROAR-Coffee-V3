@@ -41,6 +41,7 @@ const UnfinishedOrderReminder = lazyNamedWithRetry(
 
 const AccountPage = lazyNamedWithRetry(() => import('./pages/AccountPage'), 'AccountPage');
 const AdminCmsPage = lazyNamedWithRetry(() => import('./pages/AdminCmsPage'), 'AdminCmsPage');
+const RoarErpPage = lazyNamedWithRetry(() => import('./pages/RoarErpPage'), 'RoarErpPage');
 const ContactPage = lazyNamedWithRetry(() => import('./pages/B2BPages'), 'ContactPage');
 const LegalPage = lazyNamedWithRetry(() => import('./pages/B2BPages'), 'LegalPage');
 const OemExportPage = lazyNamedWithRetry(() => import('./pages/B2BPages'), 'OemExportPage');
@@ -945,6 +946,11 @@ function AppLayout() {
   const { pathname } = useLocation();
   const cleanRoute = stripLocalePrefix(pathname);
   const isAdminRoute = pathname.startsWith('/admin');
+  const isErpRoute =
+    pathname === '/erp' ||
+    pathname.startsWith('/erp/') ||
+    cleanRoute === '/erp' ||
+    cleanRoute.startsWith('/erp/');
   const isFullscreenGameRoute =
     cleanRoute === '/game' ||
     cleanRoute.startsWith('/game/') ||
@@ -958,6 +964,25 @@ function AppLayout() {
           <Routes>
             <Route path="/admin" element={<AdminCmsPage />} />
             <Route path="/admin/*" element={<AdminCmsPage />} />
+          </Routes>
+        </Suspense>
+        <OfflineIndicator />
+        <PWAUpdateBanner />
+      </AppErrorBoundary>
+    );
+  }
+
+  if (isErpRoute) {
+    return (
+      <AppErrorBoundary resetKey={pathname}>
+        <Suspense fallback={<RouteLoadingFallback />}>
+          <Routes>
+            <Route path="/erp" element={<RoarErpPage />} />
+            <Route path="/erp/*" element={<RoarErpPage />} />
+            <Route path="/vi/erp" element={<RoarErpPage />} />
+            <Route path="/vi/erp/*" element={<RoarErpPage />} />
+            <Route path="/en/erp" element={<RoarErpPage />} />
+            <Route path="/en/erp/*" element={<RoarErpPage />} />
           </Routes>
         </Suspense>
         <OfflineIndicator />

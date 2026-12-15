@@ -401,6 +401,16 @@ const EXTENDED_GAME_REWARD_PROFILES: GameFlavorMeta[] = [
   { key: 'roarmusicbeat', themeVi: 'DJ Nhịp Điệu Rang', themeEn: 'DJ Beat Rush', archetype: 7, giftPrimaryIdx: 11, giftSecondaryIdx: 2 },
   { key: 'roarflipsaga', themeVi: 'Nổ Chuỗi Hạt Vàng', themeEn: 'Golden Bean Chain', archetype: 0, giftPrimaryIdx: 15, giftSecondaryIdx: 6 },
   { key: 'roarsprintcup', themeVi: 'Shipper Siêu Tốc', themeEn: 'Barista Sprint', archetype: 2, giftPrimaryIdx: 17, giftSecondaryIdx: 8 },
+  { key: 'roarfrogger', themeVi: 'Hạt Qua Phố', themeEn: 'Highland Crossing', archetype: 1, giftPrimaryIdx: 0, giftSecondaryIdx: 11 },
+  { key: 'roarinvaders', themeVi: 'Đại Chiến Sâu Hạt', themeEn: 'Roast Invaders', archetype: 3, giftPrimaryIdx: 7, giftSecondaryIdx: 17 },
+  { key: 'roarsnakegrid', themeVi: 'Rắn Hạt Cổ Điển', themeEn: 'Espresso Snake', archetype: 4, giftPrimaryIdx: 9, giftSecondaryIdx: 15 },
+  { key: 'roarbreakmatch', themeVi: 'Bóng Bàn Cao Nguyên', themeEn: 'Highland Ping-Pong', archetype: 6, giftPrimaryIdx: 12, giftSecondaryIdx: 2 },
+  { key: 'roartapbrew', themeVi: 'Nén Cà Phê 15kg', themeEn: 'Barista Tamp Pro', archetype: 5, giftPrimaryIdx: 8, giftSecondaryIdx: 16 },
+  { key: 'roarlattepour', themeVi: 'Xếp Tầng Bánh & Trà', themeEn: 'Tray Balance', archetype: 0, giftPrimaryIdx: 3, giftSecondaryIdx: 14 },
+  { key: 'roarfloodfill', themeVi: 'Lan Tỏa Hương Vị', themeEn: 'Aroma Flood', archetype: 2, giftPrimaryIdx: 10, giftSecondaryIdx: 18 },
+  { key: 'roarmatchpair', themeVi: 'Xếp Tủ Cà Phê', themeEn: 'Café Shelf Sort', archetype: 7, giftPrimaryIdx: 13, giftSecondaryIdx: 6 },
+  { key: 'roarwarcard', themeVi: 'Đại Chiến Linh Vật', themeEn: 'Mascot Clash', archetype: 3, giftPrimaryIdx: 17, giftSecondaryIdx: 9 },
+  { key: 'roardecoder', themeVi: 'Giải Mã Nốt Hương', themeEn: 'Aroma Scramble', archetype: 5, giftPrimaryIdx: 2, giftSecondaryIdx: 15 },
 ];
 
 function makeGiftSlot(

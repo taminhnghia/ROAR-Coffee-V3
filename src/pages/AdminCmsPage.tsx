@@ -1844,8 +1844,16 @@ export const AdminCmsPage: React.FC = () => {
             </div>
 
             <Link
+              to="/erp"
+              className="inline-flex items-center gap-1.5 min-h-[36px] px-2.5 sm:px-3 py-1.5 rounded-lg bg-[#00552B] hover:bg-[#003D25] text-[11px] sm:text-xs font-semibold text-white transition-colors whitespace-nowrap shrink-0"
+            >
+              <span>{t('ROAR ERP Công ty', 'ROAR ERP')}</span>
+              <ExternalLink className="w-3.5 h-3.5" />
+            </Link>
+
+            <Link
               to="/"
-              className="inline-flex items-center gap-1 min-h-[36px] px-2.5 sm:px-3 py-1.5 rounded-lg border border-slate-200 dark:border-[#354E43] hover:border-[#00552B] dark:hover:border-[#D9BA78] text-[11px] sm:text-xs font-semibold text-[#00552B] dark:text-[#E5C98B] bg-white dark:bg-[#1E2E27] hover:bg-slate-50 dark:hover:bg-[#273B32] transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-1 min-h-[36px] px-2.5 sm:px-3 py-1.5 rounded-lg border border-slate-200 dark:border-[#354E43] hover:border-[#00552B] dark:hover:border-[#D9BA78] text-[11px] sm:text-xs font-semibold text-[#00552B] dark:text-[#E5C98B] bg-white dark:bg-[#1E2E27] hover:bg-slate-50 dark:hover:bg-[#273B32] transition-colors whitespace-nowrap shrink-0"
             >
               <span className="hidden sm:inline">{t('Xem cửa hàng', 'Visit Store')}</span>
               <span className="sm:hidden">{t('Web', 'Site')}</span>

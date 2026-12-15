@@ -216,6 +216,7 @@ const FOOTER_DIRECTORY: FooterTopGroup[] = [
         titleVi: 'Hệ thống CMS, Kho & Giao nhận',
         titleEn: 'CMS, Warehouse & Dispatch',
         links: [
+          { to: '/erp', labelVi: 'ROAR ERP Công Ty (NEXO Suite)', labelEn: 'ROAR Company ERP (NEXO Suite)', highlight: true, rawPath: true },
           { to: '/admin', labelVi: 'Bảng điều khiển Quản trị (CMS)', labelEn: 'Admin CMS Dashboard', highlight: true, rawPath: true },
           { to: '/admin?section=mini_pos', labelVi: 'Mini POS Quét Mã Tại Quầy', labelEn: 'Showroom Counter Mini POS', highlight: true, rawPath: true },
           { to: '/admin?section=ops_automation', labelVi: 'Đối Soát VietQR & Cảnh Báo Tự Động', labelEn: 'VietQR Auto-Reconcile & Alerts', rawPath: true },
@@ -783,6 +784,15 @@ export const Footer: React.FC = () => {
                   English
                 </button>
               </div>
+
+              <span className="opacity-30">|</span>
+              <Link
+                to="/erp"
+                className="inline-flex items-center gap-1 text-[11px] tracking-wide text-[#C6A667] hover:text-white transition-colors"
+              >
+                <Lock className="w-3 h-3" aria-hidden="true" />
+                {t('ROAR ERP Công ty', 'Company ERP')}
+              </Link>
 
               {isAdmin && (
                 <>

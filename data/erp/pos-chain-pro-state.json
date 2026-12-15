@@ -1,0 +1,1036 @@
+{
+  "branches": [
+    "CN Quận 1 (Flagship)",
+    "CN Thảo Điền Q2",
+    "CN Cầu Giấy HN"
+  ],
+  "activeBranch": "CN Quận 1 (Flagship)",
+  "floorTables": [
+    {
+      "id": "tbl_a1",
+      "code": "A01",
+      "name": "Bàn A01",
+      "zone": "Sảnh chính",
+      "seats": 4,
+      "x": 12,
+      "y": 18,
+      "status": "occupied",
+      "guestCount": 3,
+      "seatedAt": "2026-12-14T17:50:18.767Z",
+      "orders": [
+        {
+          "id": "ord_1",
+          "menuItemId": "fnb_04",
+          "name": "Khoai Tây Lắc Phô Mai Trứng Muối",
+          "station": "hot_kitchen",
+          "course": "appetizer",
+          "courseFired": true,
+          "firedAt": "2026-12-14T17:54:18.767Z",
+          "seatNo": 1,
+          "qty": 1,
+          "unitPriceVnd": 65000,
+          "modifiers": [],
+          "modifierExtraVnd": 0,
+          "status": "served",
+          "createdAt": "2026-12-14T17:52:18.767Z"
+        },
+        {
+          "id": "ord_2",
+          "menuItemId": "fnb_01",
+          "name": "Bò Lúc Lắc Khoai Tây Chiên",
+          "station": "hot_kitchen",
+          "course": "main",
+          "courseFired": false,
+          "seatNo": 1,
+          "qty": 2,
+          "unitPriceVnd": 165000,
+          "modifiers": [
+            "Cay vừa",
+            "Trứng chần (+12k)"
+          ],
+          "modifierExtraVnd": 12000,
+          "note": "Chín vừa medium",
+          "status": "pending",
+          "createdAt": "2026-12-14T18:02:18.767Z"
+        },
+        {
+          "id": "ord_3",
+          "menuItemId": "fnb_05",
+          "name": "Trà Sữa Ô Long Nướng Kem Cheese",
+          "station": "bar",
+          "course": "appetizer",
+          "courseFired": true,
+          "firedAt": "2026-12-14T17:54:18.767Z",
+          "seatNo": 2,
+          "qty": 2,
+          "unitPriceVnd": 59000,
+          "modifiers": [
+            "Size L (+8k)",
+            "70% Đá",
+            "50% Đường"
+          ],
+          "modifierExtraVnd": 8000,
+          "status": "ready",
+          "createdAt": "2026-12-14T17:53:18.767Z"
+        }
+      ]
+    },
+    {
+      "id": "tbl_a2",
+      "code": "A02",
+      "name": "Bàn A02",
+      "zone": "Sảnh chính",
+      "seats": 2,
+      "x": 38,
+      "y": 18,
+      "status": "billing",
+      "guestCount": 2,
+      "seatedAt": "2026-12-14T17:26:18.767Z",
+      "orders": [
+        {
+          "id": "ord_4",
+          "menuItemId": "fnb_02",
+          "name": "Mì Ý Sốt Kem Nấm Truffle",
+          "station": "hot_kitchen",
+          "course": "main",
+          "courseFired": true,
+          "firedAt": "2026-12-14T17:34:18.767Z",
+          "seatNo": 1,
+          "qty": 2,
+          "unitPriceVnd": 145000,
+          "modifiers": [
+            "Không cay"
+          ],
+          "modifierExtraVnd": 0,
+          "status": "served",
+          "createdAt": "2026-12-14T17:29:18.767Z"
+        },
+        {
+          "id": "ord_5",
+          "menuItemId": "fnb_08",
+          "name": "Tiramisu Mascarpone Ý",
+          "station": "dessert",
+          "course": "dessert",
+          "courseFired": true,
+          "firedAt": "2026-12-14T18:09:18.767Z",
+          "seatNo": 2,
+          "qty": 1,
+          "unitPriceVnd": 75000,
+          "modifiers": [],
+          "modifierExtraVnd": 0,
+          "status": "served",
+          "createdAt": "2026-12-14T18:06:18.767Z"
+        }
+      ]
+    },
+    {
+      "id": "tbl_a3",
+      "code": "A03",
+      "name": "Bàn A03",
+      "zone": "Sảnh chính",
+      "seats": 4,
+      "x": 64,
+      "y": 18,
+      "status": "available",
+      "guestCount": 0,
+      "orders": []
+    },
+    {
+      "id": "tbl_a4",
+      "code": "A04",
+      "name": "Bàn A04",
+      "zone": "Sảnh chính",
+      "seats": 6,
+      "x": 86,
+      "y": 18,
+      "status": "reserved",
+      "guestCount": 5,
+      "reservationName": "Anh Minh Khoa (Sinh nhật)",
+      "reservationTime": "19:30",
+      "orders": []
+    },
+    {
+      "id": "tbl_b1",
+      "code": "B01",
+      "name": "Sân vườn B01",
+      "zone": "Sân vườn",
+      "seats": 4,
+      "x": 16,
+      "y": 62,
+      "status": "occupied",
+      "guestCount": 4,
+      "seatedAt": "2026-12-14T18:05:18.767Z",
+      "orders": [
+        {
+          "id": "ord_6",
+          "menuItemId": "fnb_06",
+          "name": "Cà Phê Muối Kem Béo Signature",
+          "station": "bar",
+          "course": "appetizer",
+          "courseFired": true,
+          "firedAt": "2026-12-14T18:07:18.767Z",
+          "seatNo": 1,
+          "qty": 3,
+          "unitPriceVnd": 49000,
+          "modifiers": [
+            "70% Đá",
+            "50% Đường"
+          ],
+          "modifierExtraVnd": 0,
+          "status": "cooking",
+          "createdAt": "2026-12-14T18:06:18.767Z"
+        }
+      ]
+    },
+    {
+      "id": "tbl_b2",
+      "code": "B02",
+      "name": "Sân vườn B02",
+      "zone": "Sân vườn",
+      "seats": 4,
+      "x": 44,
+      "y": 62,
+      "status": "available",
+      "guestCount": 0,
+      "orders": []
+    },
+    {
+      "id": "tbl_v1",
+      "code": "VIP01",
+      "name": "Phòng VIP 01",
+      "zone": "Phòng VIP",
+      "seats": 8,
+      "x": 76,
+      "y": 62,
+      "status": "reserved",
+      "guestCount": 8,
+      "reservationName": "Công ty An Khang (Tiếp khách)",
+      "reservationTime": "20:00",
+      "orders": []
+    }
+  ],
+  "fnbMenu": [
+    {
+      "id": "fnb_01",
+      "sku": "FNB-BO-01",
+      "name": "Bò Lúc Lắc Khoai Tây Chiên",
+      "category": "Món chính",
+      "station": "hot_kitchen",
+      "defaultCourse": "main",
+      "priceVnd": 165000,
+      "cogsVnd": 58000,
+      "soldCount30d": 420,
+      "prepMinutes": 12,
+      "is86d": false,
+      "modifierGroups": [
+        {
+          "id": "spice",
+          "name": "Độ cay / Chín",
+          "multiSelect": false,
+          "options": [
+            {
+              "id": "sp_none",
+              "label": "Không cay",
+              "extraVnd": 0
+            },
+            {
+              "id": "sp_med",
+              "label": "Cay vừa",
+              "extraVnd": 0
+            },
+            {
+              "id": "sp_hot",
+              "label": "Cay đậm",
+              "extraVnd": 0
+            }
+          ]
+        },
+        {
+          "id": "addon",
+          "name": "Món thêm",
+          "multiSelect": true,
+          "options": [
+            {
+              "id": "ad_egg",
+              "label": "Trứng chần (+12k)",
+              "extraVnd": 12000
+            },
+            {
+              "id": "ad_beef",
+              "label": "Thêm thịt (+35k)",
+              "extraVnd": 35000
+            },
+            {
+              "id": "ad_cheese",
+              "label": "Phô mai chảy (+18k)",
+              "extraVnd": 18000
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "fnb_02",
+      "sku": "FNB-MI-02",
+      "name": "Mì Ý Sốt Kem Nấm Truffle",
+      "category": "Món chính",
+      "station": "hot_kitchen",
+      "defaultCourse": "main",
+      "priceVnd": 145000,
+      "cogsVnd": 44000,
+      "soldCount30d": 365,
+      "prepMinutes": 10,
+      "is86d": false,
+      "modifierGroups": [
+        {
+          "id": "spice",
+          "name": "Độ cay / Chín",
+          "multiSelect": false,
+          "options": [
+            {
+              "id": "sp_none",
+              "label": "Không cay",
+              "extraVnd": 0
+            },
+            {
+              "id": "sp_med",
+              "label": "Cay vừa",
+              "extraVnd": 0
+            },
+            {
+              "id": "sp_hot",
+              "label": "Cay đậm",
+              "extraVnd": 0
+            }
+          ]
+        },
+        {
+          "id": "addon",
+          "name": "Món thêm",
+          "multiSelect": true,
+          "options": [
+            {
+              "id": "ad_egg",
+              "label": "Trứng chần (+12k)",
+              "extraVnd": 12000
+            },
+            {
+              "id": "ad_beef",
+              "label": "Thêm thịt (+35k)",
+              "extraVnd": 35000
+            },
+            {
+              "id": "ad_cheese",
+              "label": "Phô mai chảy (+18k)",
+              "extraVnd": 18000
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "fnb_03",
+      "sku": "FNB-SAL-03",
+      "name": "Salad Cá Hồi Na Uy Sốt Chanh Leo",
+      "category": "Khai vị",
+      "station": "hot_kitchen",
+      "defaultCourse": "appetizer",
+      "priceVnd": 128000,
+      "cogsVnd": 56000,
+      "soldCount30d": 140,
+      "prepMinutes": 6,
+      "is86d": false,
+      "modifierGroups": [
+        {
+          "id": "spice",
+          "name": "Độ cay / Chín",
+          "multiSelect": false,
+          "options": [
+            {
+              "id": "sp_none",
+              "label": "Không cay",
+              "extraVnd": 0
+            },
+            {
+              "id": "sp_med",
+              "label": "Cay vừa",
+              "extraVnd": 0
+            },
+            {
+              "id": "sp_hot",
+              "label": "Cay đậm",
+              "extraVnd": 0
+            }
+          ]
+        },
+        {
+          "id": "addon",
+          "name": "Món thêm",
+          "multiSelect": true,
+          "options": [
+            {
+              "id": "ad_egg",
+              "label": "Trứng chần (+12k)",
+              "extraVnd": 12000
+            },
+            {
+              "id": "ad_beef",
+              "label": "Thêm thịt (+35k)",
+              "extraVnd": 35000
+            },
+            {
+              "id": "ad_cheese",
+              "label": "Phô mai chảy (+18k)",
+              "extraVnd": 18000
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "fnb_04",
+      "sku": "FNB-GOI-04",
+      "name": "Khoai Tây Lắc Phô Mai Trứng Muối",
+      "category": "Khai vị",
+      "station": "hot_kitchen",
+      "defaultCourse": "appetizer",
+      "priceVnd": 65000,
+      "cogsVnd": 17000,
+      "soldCount30d": 510,
+      "prepMinutes": 5,
+      "is86d": false,
+      "modifierGroups": []
+    },
+    {
+      "id": "fnb_05",
+      "sku": "BAR-TS-05",
+      "name": "Trà Sữa Ô Long Nướng Kem Cheese",
+      "category": "Đồ uống",
+      "station": "bar",
+      "defaultCourse": "appetizer",
+      "priceVnd": 59000,
+      "cogsVnd": 14500,
+      "soldCount30d": 890,
+      "prepMinutes": 3,
+      "is86d": false,
+      "modifierGroups": [
+        {
+          "id": "size",
+          "name": "Kích cỡ ly",
+          "multiSelect": false,
+          "options": [
+            {
+              "id": "sz_m",
+              "label": "Size M",
+              "extraVnd": 0
+            },
+            {
+              "id": "sz_l",
+              "label": "Size L (+8k)",
+              "extraVnd": 8000
+            }
+          ]
+        },
+        {
+          "id": "ice",
+          "name": "Mức đá",
+          "multiSelect": false,
+          "options": [
+            {
+              "id": "ice_100",
+              "label": "100% Đá",
+              "extraVnd": 0
+            },
+            {
+              "id": "ice_70",
+              "label": "70% Đá",
+              "extraVnd": 0
+            },
+            {
+              "id": "ice_30",
+              "label": "30% Đá",
+              "extraVnd": 0
+            },
+            {
+              "id": "ice_0",
+              "label": "Không đá",
+              "extraVnd": 0
+            }
+          ]
+        },
+        {
+          "id": "sugar",
+          "name": "Mức đường",
+          "multiSelect": false,
+          "options": [
+            {
+              "id": "sug_100",
+              "label": "100% Đường",
+              "extraVnd": 0
+            },
+            {
+              "id": "sug_70",
+              "label": "70% Đường",
+              "extraVnd": 0
+            },
+            {
+              "id": "sug_50",
+              "label": "50% Đường",
+              "extraVnd": 0
+            },
+            {
+              "id": "sug_0",
+              "label": "Không đường",
+              "extraVnd": 0
+            }
+          ]
+        },
+        {
+          "id": "topping",
+          "name": "Topping thêm",
+          "multiSelect": true,
+          "options": [
+            {
+              "id": "tp_pearl",
+              "label": "Trân châu đen (+10k)",
+              "extraVnd": 10000
+            },
+            {
+              "id": "tp_cheese",
+              "label": "Kem phô mai (+15k)",
+              "extraVnd": 15000
+            },
+            {
+              "id": "tp_pudding",
+              "label": "Pudding trứng (+12k)",
+              "extraVnd": 12000
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "fnb_06",
+      "sku": "BAR-CF-06",
+      "name": "Cà Phê Muối Kem Béo Signature",
+      "category": "Đồ uống",
+      "station": "bar",
+      "defaultCourse": "appetizer",
+      "priceVnd": 49000,
+      "cogsVnd": 11000,
+      "soldCount30d": 760,
+      "prepMinutes": 2,
+      "is86d": false,
+      "modifierGroups": [
+        {
+          "id": "size",
+          "name": "Kích cỡ ly",
+          "multiSelect": false,
+          "options": [
+            {
+              "id": "sz_m",
+              "label": "Size M",
+              "extraVnd": 0
+            },
+            {
+              "id": "sz_l",
+              "label": "Size L (+8k)",
+              "extraVnd": 8000
+            }
+          ]
+        },
+        {
+          "id": "ice",
+          "name": "Mức đá",
+          "multiSelect": false,
+          "options": [
+            {
+              "id": "ice_100",
+              "label": "100% Đá",
+              "extraVnd": 0
+            },
+            {
+              "id": "ice_70",
+              "label": "70% Đá",
+              "extraVnd": 0
+            },
+            {
+              "id": "ice_30",
+              "label": "30% Đá",
+              "extraVnd": 0
+            },
+            {
+              "id": "ice_0",
+              "label": "Không đá",
+              "extraVnd": 0
+            }
+          ]
+        },
+        {
+          "id": "sugar",
+          "name": "Mức đường",
+          "multiSelect": false,
+          "options": [
+            {
+              "id": "sug_100",
+              "label": "100% Đường",
+              "extraVnd": 0
+            },
+            {
+              "id": "sug_70",
+              "label": "70% Đường",
+              "extraVnd": 0
+            },
+            {
+              "id": "sug_50",
+              "label": "50% Đường",
+              "extraVnd": 0
+            },
+            {
+              "id": "sug_0",
+              "label": "Không đường",
+              "extraVnd": 0
+            }
+          ]
+        },
+        {
+          "id": "topping",
+          "name": "Topping thêm",
+          "multiSelect": true,
+          "options": [
+            {
+              "id": "tp_pearl",
+              "label": "Trân châu đen (+10k)",
+              "extraVnd": 10000
+            },
+            {
+              "id": "tp_cheese",
+              "label": "Kem phô mai (+15k)",
+              "extraVnd": 15000
+            },
+            {
+              "id": "tp_pudding",
+              "label": "Pudding trứng (+12k)",
+              "extraVnd": 12000
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "fnb_07",
+      "sku": "BAR-TD-07",
+      "name": "Trà Đào Cam Sả Tươi",
+      "category": "Đồ uống",
+      "station": "bar",
+      "defaultCourse": "appetizer",
+      "priceVnd": 55000,
+      "cogsVnd": 15000,
+      "soldCount30d": 615,
+      "prepMinutes": 3,
+      "is86d": false,
+      "modifierGroups": [
+        {
+          "id": "size",
+          "name": "Kích cỡ ly",
+          "multiSelect": false,
+          "options": [
+            {
+              "id": "sz_m",
+              "label": "Size M",
+              "extraVnd": 0
+            },
+            {
+              "id": "sz_l",
+              "label": "Size L (+8k)",
+              "extraVnd": 8000
+            }
+          ]
+        },
+        {
+          "id": "ice",
+          "name": "Mức đá",
+          "multiSelect": false,
+          "options": [
+            {
+              "id": "ice_100",
+              "label": "100% Đá",
+              "extraVnd": 0
+            },
+            {
+              "id": "ice_70",
+              "label": "70% Đá",
+              "extraVnd": 0
+            },
+            {
+              "id": "ice_30",
+              "label": "30% Đá",
+              "extraVnd": 0
+            },
+            {
+              "id": "ice_0",
+              "label": "Không đá",
+              "extraVnd": 0
+            }
+          ]
+        },
+        {
+          "id": "sugar",
+          "name": "Mức đường",
+          "multiSelect": false,
+          "options": [
+            {
+              "id": "sug_100",
+              "label": "100% Đường",
+              "extraVnd": 0
+            },
+            {
+              "id": "sug_70",
+              "label": "70% Đường",
+              "extraVnd": 0
+            },
+            {
+              "id": "sug_50",
+              "label": "50% Đường",
+              "extraVnd": 0
+            },
+            {
+              "id": "sug_0",
+              "label": "Không đường",
+              "extraVnd": 0
+            }
+          ]
+        },
+        {
+          "id": "topping",
+          "name": "Topping thêm",
+          "multiSelect": true,
+          "options": [
+            {
+              "id": "tp_pearl",
+              "label": "Trân châu đen (+10k)",
+              "extraVnd": 10000
+            },
+            {
+              "id": "tp_cheese",
+              "label": "Kem phô mai (+15k)",
+              "extraVnd": 15000
+            },
+            {
+              "id": "tp_pudding",
+              "label": "Pudding trứng (+12k)",
+              "extraVnd": 12000
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "fnb_08",
+      "sku": "DES-TIR-08",
+      "name": "Tiramisu Mascarpone Ý",
+      "category": "Tráng miệng",
+      "station": "dessert",
+      "defaultCourse": "dessert",
+      "priceVnd": 75000,
+      "cogsVnd": 22000,
+      "soldCount30d": 295,
+      "prepMinutes": 2,
+      "is86d": false,
+      "modifierGroups": []
+    },
+    {
+      "id": "fnb_09",
+      "sku": "DES-CRO-09",
+      "name": "Croissant Trứng Muối Nướng Nóng",
+      "category": "Tráng miệng",
+      "station": "dessert",
+      "defaultCourse": "dessert",
+      "priceVnd": 62000,
+      "cogsVnd": 28000,
+      "soldCount30d": 95,
+      "prepMinutes": 4,
+      "is86d": false,
+      "modifierGroups": []
+    },
+    {
+      "id": "fnb_10",
+      "sku": "CMB-DIN-10",
+      "name": "Combo Hẹn Hò 2 Người (2 Món Chính + 2 Nước)",
+      "category": "Combo",
+      "station": "hot_kitchen",
+      "defaultCourse": "main",
+      "priceVnd": 389000,
+      "cogsVnd": 126000,
+      "soldCount30d": 185,
+      "prepMinutes": 14,
+      "is86d": false,
+      "modifierGroups": [
+        {
+          "id": "spice",
+          "name": "Độ cay / Chín",
+          "multiSelect": false,
+          "options": [
+            {
+              "id": "sp_none",
+              "label": "Không cay",
+              "extraVnd": 0
+            },
+            {
+              "id": "sp_med",
+              "label": "Cay vừa",
+              "extraVnd": 0
+            },
+            {
+              "id": "sp_hot",
+              "label": "Cay đậm",
+              "extraVnd": 0
+            }
+          ]
+        },
+        {
+          "id": "addon",
+          "name": "Món thêm",
+          "multiSelect": true,
+          "options": [
+            {
+              "id": "ad_egg",
+              "label": "Trứng chần (+12k)",
+              "extraVnd": 12000
+            },
+            {
+              "id": "ad_beef",
+              "label": "Thêm thịt (+35k)",
+              "extraVnd": 35000
+            },
+            {
+              "id": "ad_cheese",
+              "label": "Phô mai chảy (+18k)",
+              "extraVnd": 18000
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "reservationsWaitlist": [
+    {
+      "id": "res_1",
+      "type": "reservation",
+      "guestName": "Anh Minh Khoa",
+      "phone": "0908 451 223",
+      "partySize": 5,
+      "scheduledTime": "19:30",
+      "tableId": "tbl_a4",
+      "tableName": "Bàn A04",
+      "status": "waiting",
+      "note": "Chuẩn bị nến sinh nhật",
+      "createdAt": "2026-12-14T16:49:18.767Z"
+    },
+    {
+      "id": "res_2",
+      "type": "waitlist",
+      "guestName": "Chị Thảo Vy",
+      "phone": "0932 889 102",
+      "partySize": 3,
+      "scheduledTime": "Đợi bàn ngay",
+      "status": "waiting",
+      "note": "Ưu tiên khu vực máy lạnh",
+      "createdAt": "2026-12-14T18:13:18.767Z"
+    }
+  ],
+  "kioskOrders": [],
+  "retailMatrixProducts": [
+    {
+      "id": "mat_01",
+      "sku": "KVA-POLO-01",
+      "name": "Áo Polo Pima Cotton Cao Cấp",
+      "category": "Thời trang",
+      "basePriceVnd": 420000,
+      "variants": [
+        {
+          "variantSku": "KVA-POLO-01-S-NAVY",
+          "size": "S",
+          "color": "Navy",
+          "branchStocks": {
+            "CN Quận 1 (Flagship)": 6,
+            "CN Thảo Điền Q2": 4,
+            "CN Cầu Giấy HN": 9
+          }
+        },
+        {
+          "variantSku": "KVA-POLO-01-M-NAVY",
+          "size": "M",
+          "color": "Navy",
+          "branchStocks": {
+            "CN Quận 1 (Flagship)": 0,
+            "CN Thảo Điền Q2": 7,
+            "CN Cầu Giấy HN": 12
+          }
+        },
+        {
+          "variantSku": "KVA-POLO-01-L-NAVY",
+          "size": "L",
+          "color": "Navy",
+          "branchStocks": {
+            "CN Quận 1 (Flagship)": 3,
+            "CN Thảo Điền Q2": 5,
+            "CN Cầu Giấy HN": 4
+          }
+        },
+        {
+          "variantSku": "KVA-POLO-01-M-WHITE",
+          "size": "M",
+          "color": "Trắng",
+          "branchStocks": {
+            "CN Quận 1 (Flagship)": 8,
+            "CN Thảo Điền Q2": 2,
+            "CN Cầu Giấy HN": 6
+          }
+        },
+        {
+          "variantSku": "KVA-POLO-01-L-WHITE",
+          "size": "L",
+          "color": "Trắng",
+          "branchStocks": {
+            "CN Quận 1 (Flagship)": 0,
+            "CN Thảo Điền Q2": 0,
+            "CN Cầu Giấy HN": 11
+          }
+        }
+      ]
+    },
+    {
+      "id": "mat_02",
+      "sku": "KVA-SNK-02",
+      "name": "Giày Sneaker Urban Runner Pro",
+      "category": "Giày dép",
+      "basePriceVnd": 1290000,
+      "variants": [
+        {
+          "variantSku": "KVA-SNK-02-40-BLK",
+          "size": "40",
+          "color": "Đen",
+          "branchStocks": {
+            "CN Quận 1 (Flagship)": 4,
+            "CN Thảo Điền Q2": 2,
+            "CN Cầu Giấy HN": 5
+          }
+        },
+        {
+          "variantSku": "KVA-SNK-02-41-BLK",
+          "size": "41",
+          "color": "Đen",
+          "branchStocks": {
+            "CN Quận 1 (Flagship)": 0,
+            "CN Thảo Điền Q2": 6,
+            "CN Cầu Giấy HN": 3
+          }
+        },
+        {
+          "variantSku": "KVA-SNK-02-42-GRY",
+          "size": "42",
+          "color": "Xám",
+          "branchStocks": {
+            "CN Quận 1 (Flagship)": 2,
+            "CN Thảo Điền Q2": 4,
+            "CN Cầu Giấy HN": 7
+          }
+        }
+      ]
+    }
+  ],
+  "endlessAisleOrders": [],
+  "lossPreventionLogs": [
+    {
+      "id": "lp_1",
+      "timestamp": "2026-12-14T16:04:18.767Z",
+      "cashierName": "Nguyễn Minh Anh",
+      "branchName": "CN Quận 1 (Flagship)",
+      "actionType": "void_item",
+      "amountVnd": 165000,
+      "reason": "Khách đổi từ Bò Lúc Lắc sang Mì Ý trước khi bếp lên chảo",
+      "approvedBy": "Quản lý ca (PIN)",
+      "riskLevel": "medium"
+    },
+    {
+      "id": "lp_2",
+      "timestamp": "2026-12-14T17:19:18.767Z",
+      "cashierName": "Trần Quốc Bảo",
+      "branchName": "CN Quận 1 (Flagship)",
+      "actionType": "high_discount",
+      "amountVnd": 320000,
+      "reason": "Chiết khấu 15% nhóm khách VIP đối tác ngân hàng",
+      "approvedBy": "Quản lý ca (PIN)",
+      "riskLevel": "high"
+    }
+  ],
+  "blindCashCounts": [
+    {
+      "id": "bcc_1",
+      "shiftCode": "CA-SANG-01",
+      "cashierName": "Nguyễn Minh Anh",
+      "branchName": "CN Quận 1 (Flagship)",
+      "closedAt": "2026-12-14T14:24:18.767Z",
+      "denominations": {
+        "10000": 4,
+        "20000": 5,
+        "50000": 8,
+        "100000": 9,
+        "200000": 7,
+        "500000": 6
+      },
+      "countedCashVnd": 5840000,
+      "expectedCashVnd": 5850000,
+      "varianceVnd": -10000,
+      "vietQrReconciledVnd": 8420000,
+      "cardReconciledVnd": 3150000,
+      "deliveryAppGrossVnd": 4600000,
+      "deliveryCommissionVnd": 1012000,
+      "status": "shortage",
+      "note": "Lệch nhẹ 10.000đ tiền lẻ thối khách"
+    }
+  ],
+  "hourlyDemandForecast": [
+    {
+      "hourLabel": "08:00 - 10:00",
+      "weekdayOrders": 38,
+      "weekendOrders": 62,
+      "recommendedStaff": 3,
+      "prepBatchNote": "Ủ 4L nền Cà phê Muối & 30 bánh Croissant"
+    },
+    {
+      "hourLabel": "11:00 - 13:30",
+      "weekdayOrders": 94,
+      "weekendOrders": 112,
+      "recommendedStaff": 6,
+      "prepBatchNote": "Sơ chế 45 phần Bò Lúc Lắc & 35 phần Mì Ý"
+    },
+    {
+      "hourLabel": "14:00 - 17:00",
+      "weekdayOrders": 52,
+      "weekendOrders": 88,
+      "recommendedStaff": 4,
+      "prepBatchNote": "Nấu mẻ Trân châu đợt 2 & 6L Trà Ô Long"
+    },
+    {
+      "hourLabel": "18:00 - 21:00",
+      "weekdayOrders": 118,
+      "weekendOrders": 164,
+      "recommendedStaff": 8,
+      "prepBatchNote": "Cao điểm tối: Mở full 2 trạm bếp + 2 thu ngân"
+    }
+  ],
+  "hardwareProfile": {
+    "paperWidth": "80mm",
+    "autoCut": true,
+    "autoOpenDrawer": true,
+    "printLogo": true,
+    "kitchenRoutingEnabled": true,
+    "baudRate": 9600,
+    "printerLabel": "ESC/POS Thermal K80 (WebSerial / WebUSB)"
+  },
+  "managerPinHash": "2e5120d4b193feb81a41312e3591495f41ef1628c264639fe247e2224eca99ac",
+  "hasCustomPin": false,
+  "updatedAt": "2026-12-14T18:24:18.768Z"
+}

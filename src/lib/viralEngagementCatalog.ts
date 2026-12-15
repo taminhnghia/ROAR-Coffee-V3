@@ -56,6 +56,16 @@ export const WEEKLY_FEATURED_GAMES: Array<{
   titleEn: string;
   bonusMultiplier: number;
 }> = [
+  { gameKey: 'roarfrogger', titleVi: 'ROAR Hạt Qua Phố · Highland Crossing', titleEn: 'ROAR Highland Crossing', bonusMultiplier: 3.0 },
+  { gameKey: 'roarinvaders', titleVi: 'ROAR Đại Chiến Sâu Hạt · Roast Invaders', titleEn: 'ROAR Roast Invaders', bonusMultiplier: 3.0 },
+  { gameKey: 'roarsnakegrid', titleVi: 'ROAR Rắn Hạt Cổ Điển · Espresso Snake', titleEn: 'ROAR Classic Espresso Snake', bonusMultiplier: 3.0 },
+  { gameKey: 'roarbreakmatch', titleVi: 'ROAR Bóng Bàn Cao Nguyên · Ping-Pong', titleEn: 'ROAR Highland Ping-Pong', bonusMultiplier: 3.0 },
+  { gameKey: 'roartapbrew', titleVi: 'ROAR Nén Cà Phê 15kg · Barista Tamp Pro', titleEn: 'ROAR Barista Tamp Pro', bonusMultiplier: 3.0 },
+  { gameKey: 'roarlattepour', titleVi: 'ROAR Xếp Tầng Bánh & Trà · Tray Catcher', titleEn: 'ROAR Café Tray Catcher', bonusMultiplier: 3.0 },
+  { gameKey: 'roarfloodfill', titleVi: 'ROAR Lan Tỏa Hương Vị · Aroma Flood 10×10', titleEn: 'ROAR Aroma Flood 10×10', bonusMultiplier: 3.0 },
+  { gameKey: 'roarmatchpair', titleVi: 'ROAR Xếp Tủ Cà Phê · Café Shelf Sort', titleEn: 'ROAR Café Shelf Sort', bonusMultiplier: 3.0 },
+  { gameKey: 'roarwarcard', titleVi: 'ROAR Đại Chiến Linh Vật · Mascot Clash', titleEn: 'ROAR Mascot Card Clash', bonusMultiplier: 3.0 },
+  { gameKey: 'roardecoder', titleVi: 'ROAR Giải Mã Nốt Hương · Coffee Anagram', titleEn: 'ROAR Coffee Anagram Blitz', bonusMultiplier: 3.0 },
   { gameKey: 'roarbrewdef', titleVi: 'ROAR Thủ Thành Cao Nguyên · 5 Vòng', titleEn: 'ROAR Highland Brew Defense', bonusMultiplier: 3.0 },
   { gameKey: 'roarcafejump', titleVi: 'ROAR Hạt Nhảy Tầng Mây · 5 Tầng', titleEn: 'ROAR Highland Sky Jump', bonusMultiplier: 3.0 },
   { gameKey: 'roarespressoshot', titleVi: 'ROAR Pháo Đạn Espresso · Ricochet', titleEn: 'ROAR Espresso Ricochet', bonusMultiplier: 3.0 },

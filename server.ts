@@ -66,6 +66,7 @@ import { registerEngagementRoutes } from './serverEngagementRoutes.ts';
 import { registerRoarGiftRoutes } from './src/server/roarGiftRoutes.ts';
 import { registerSocialFlowRoutes } from './src/server/socialflowRoutes.ts';
 import { attachRealtimeWebSocketServer, registerRealtimeSagaRoutes } from './server/realtimeSaga.ts';
+import { registerRoarErpSuite } from './server/nexo-erp/registerRoarErpSuite.ts';
 import { hashBackupCode, verifyTotpCode } from './server/totp.ts';
 import {
   initOtpTable,
@@ -15352,6 +15353,7 @@ async function startServer() {
     console.error('[HTTP server error]', err);
   });
   attachRealtimeWebSocketServer(httpServer);
+  registerRoarErpSuite(app, httpServer);
   const distDir = path.resolve(process.cwd(), 'dist');
   const useProdStatic = IS_PROD && fs.existsSync(distDir);
   const disableHmr = process.env.DISABLE_HMR === 'true';

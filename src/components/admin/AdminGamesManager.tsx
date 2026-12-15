@@ -159,6 +159,16 @@ const GAME_LABELS: Record<GameKey, string> = {
   roarmusicbeat: 'ROAR DJ Nhịp Điệu Rang · Beat Rush 5 Sàn (NEW)',
   roarflipsaga: 'ROAR Nổ Chuỗi Hạt Vàng · Bean Chain Pop 5 Màn (NEW)',
   roarsprintcup: 'ROAR Shipper Siêu Tốc · Barista Sprint 5 Chặng (NEW)',
+  roarfrogger: 'ROAR Hạt Qua Phố · Highland Crossing 5 Màn (NEW)',
+  roarinvaders: 'ROAR Đại Chiến Sâu Hạt · Roast Invaders 5 Đợt (NEW)',
+  roarsnakegrid: 'ROAR Rắn Hạt Cổ Điển · Espresso Snake 5 Bản Đồ (NEW)',
+  roarbreakmatch: 'ROAR Bóng Bàn Cao Nguyên · Highland Ping-Pong (NEW)',
+  roartapbrew: 'ROAR Nén Cà Phê 15kg · Barista Tamp Pro (NEW)',
+  roarlattepour: 'ROAR Xếp Tầng Bánh & Trà · Café Tray Catcher (NEW)',
+  roarfloodfill: 'ROAR Lan Tỏa Hương Vị · Aroma Flood 10×10 (NEW)',
+  roarmatchpair: 'ROAR Xếp Tủ Cà Phê · Café Shelf Sort (NEW)',
+  roarwarcard: 'ROAR Đại Chiến Linh Vật · Mascot Card Clash (NEW)',
+  roardecoder: 'ROAR Giải Mã Nốt Hương · Coffee Anagram Blitz (NEW)',
 };
 
 const REWARD_TYPE_LABELS: Record<GameRewardType, string> = {

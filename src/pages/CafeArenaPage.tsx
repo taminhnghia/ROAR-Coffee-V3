@@ -48,6 +48,16 @@ interface ArenaScore {
 }
 
 const ARENA_GAMES = [
+  { key: 'roarfrogger', labelVi: 'ROAR Hạt Qua Phố — Highland Crossing 5 Màn', labelEn: 'ROAR Highland Crossing', badge: 'NEW' },
+  { key: 'roarinvaders', labelVi: 'ROAR Đại Chiến Sâu Hạt — Roast Invaders 5 Đợt', labelEn: 'ROAR Roast Invaders', badge: 'NEW' },
+  { key: 'roarsnakegrid', labelVi: 'ROAR Rắn Hạt Cổ Điển — Espresso Snake 5 Bản Đồ', labelEn: 'ROAR Classic Espresso Snake', badge: 'NEW' },
+  { key: 'roarbreakmatch', labelVi: 'ROAR Bóng Bàn Cao Nguyên — Highland Ping-Pong', labelEn: 'ROAR Highland Ping-Pong', badge: 'NEW' },
+  { key: 'roartapbrew', labelVi: 'ROAR Nén Cà Phê 15kg — Barista Tamp Pro', labelEn: 'ROAR Barista Tamp Pro', badge: 'NEW' },
+  { key: 'roarlattepour', labelVi: 'ROAR Xếp Tầng Bánh & Trà — Café Tray Catcher', labelEn: 'ROAR Café Tray Catcher', badge: 'NEW' },
+  { key: 'roarfloodfill', labelVi: 'ROAR Lan Tỏa Hương Vị — Aroma Flood 10×10', labelEn: 'ROAR Aroma Flood 10×10', badge: 'NEW' },
+  { key: 'roarmatchpair', labelVi: 'ROAR Xếp Tủ Cà Phê — Café Shelf Sort', labelEn: 'ROAR Café Shelf Sort', badge: 'NEW' },
+  { key: 'roarwarcard', labelVi: 'ROAR Đại Chiến Linh Vật — Mascot Card Clash', labelEn: 'ROAR Mascot Card Clash', badge: 'NEW' },
+  { key: 'roardecoder', labelVi: 'ROAR Giải Mã Nốt Hương — Coffee Anagram Blitz', labelEn: 'ROAR Coffee Anagram Blitz', badge: 'NEW' },
   { key: 'roarbrewdef', labelVi: 'ROAR Thủ Thành Cao Nguyên — Brew Defense 5 Vòng', labelEn: 'ROAR Highland Brew Defense', badge: 'NEW' },
   { key: 'roarcafejump', labelVi: 'ROAR Hạt Nhảy Tầng Mây — Sky Bean Jump 5 Tầng', labelEn: 'ROAR Highland Sky Jump', badge: 'NEW' },
   { key: 'roarespressoshot', labelVi: 'ROAR Pháo Đạn Espresso — Ricochet 5 Màn', labelEn: 'ROAR Espresso Ricochet', badge: 'NEW' },
