@@ -1,0 +1,27 @@
+User-agent: *
+Allow: /
+Disallow: /admin
+Disallow: /admin/
+Disallow: /api/
+Disallow: /cart
+Disallow: /checkout
+Disallow: /account
+Disallow: /tai-khoan
+Disallow: /ops
+Disallow: /tra-cuu-don-hang
+Disallow: /order-track
+Disallow: /proposal/
+Disallow: /invite/
+Disallow: /ref/
+Disallow: /qr/
+Disallow: /join/
+
+User-agent: Googlebot
+Allow: /
+Disallow: /admin
+Disallow: /api/
+
+User-agent: Googlebot-Image
+Allow: /
+
+Sitemap: https://roarcoffee.vn/sitemap.xml

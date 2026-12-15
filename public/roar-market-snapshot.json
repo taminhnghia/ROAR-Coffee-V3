@@ -1,0 +1,796 @@
+{
+  "generatedAt": "2026-11-29T11:01:38.501Z",
+  "timezone": "Asia/Ho_Chi_Minh",
+  "scenario": null,
+  "exchangeRate": {
+    "pair": "USD/VND",
+    "buy": 25620,
+    "transfer": 25650,
+    "sell": 26030,
+    "activeRate": 26030,
+    "rateMode": "sell",
+    "sourceName": "Ngân hàng TMCP Ngoại thương Việt Nam (Vietcombank)",
+    "sourceUrl": "https://portal.vietcombank.com.vn/Usercontrols/TVPortal.TyGia/pXML.aspx?b=10",
+    "status": "daily",
+    "dataTimestamp": "11/29/2026 5:49:37 PM",
+    "syncedAt": "2026-11-29T11:01:38.510Z"
+  },
+  "futures": {
+    "robustaLondon": {
+      "sectionKey": "futures_robusta_london",
+      "titleVi": "Robusta London (ICE Europe)",
+      "titleEn": "London Robusta (ICE Europe)",
+      "sourceName": "ICE Futures Europe (London)",
+      "sourceUrl": "",
+      "status": "closed",
+      "dataTimestamp": "2026-11-28T02:48:52.000Z",
+      "syncedAt": "2026-11-29T11:01:38.501Z",
+      "unitVi": "USD/tấn",
+      "unitEn": "USD/MT",
+      "syncCadenceVi": "Đồng bộ tự động mỗi 5 phút",
+      "syncCadenceEn": "Auto-syncs every 5 minutes",
+      "noteVi": "Số liệu hợp đồng theo từng kỳ hạn đáo hạn, đơn vị gốc USD/tấn.",
+      "noteEn": "Per-maturity futures contracts in native USD/MT exchange units.",
+      "rows": [
+        {
+          "contractCode": "RCF27",
+          "maturityLabel": "01/2027",
+          "priceFieldType": "last",
+          "price": 2946,
+          "previousPrice": 2857,
+          "changeAbs": 89,
+          "changePct": 3.12,
+          "open": 2897,
+          "high": 2976,
+          "low": 2870,
+          "volume": 13691,
+          "openInterest": 62645,
+          "unit": "USD/tấn",
+          "currency": "USD",
+          "dataTimestamp": "2026-11-28T02:48:52.000Z"
+        },
+        {
+          "contractCode": "RCH27",
+          "maturityLabel": "03/2027",
+          "priceFieldType": "last",
+          "price": 2923,
+          "previousPrice": 2832,
+          "changeAbs": 91,
+          "changePct": 3.21,
+          "open": 2866,
+          "high": 2948,
+          "low": 2845,
+          "volume": 12108,
+          "openInterest": 46721,
+          "unit": "USD/tấn",
+          "currency": "USD",
+          "dataTimestamp": "2026-11-28T02:48:52.000Z"
+        },
+        {
+          "contractCode": "RCK27",
+          "maturityLabel": "05/2027",
+          "priceFieldType": "last",
+          "price": 2909,
+          "previousPrice": 2816,
+          "changeAbs": 93,
+          "changePct": 3.3,
+          "open": 2834,
+          "high": 2930,
+          "low": 2831,
+          "volume": 3458,
+          "openInterest": 20437,
+          "unit": "USD/tấn",
+          "currency": "USD",
+          "dataTimestamp": "2026-11-28T02:48:52.000Z"
+        },
+        {
+          "contractCode": "RCN27",
+          "maturityLabel": "07/2027",
+          "priceFieldType": "last",
+          "price": 2897,
+          "previousPrice": 2807,
+          "changeAbs": 90,
+          "changePct": 3.21,
+          "open": 2807,
+          "high": 2917,
+          "low": 2807,
+          "volume": 970,
+          "openInterest": 7190,
+          "unit": "USD/tấn",
+          "currency": "USD",
+          "dataTimestamp": "2026-11-28T02:48:52.000Z"
+        },
+        {
+          "contractCode": "RCU27",
+          "maturityLabel": "09/2027",
+          "priceFieldType": "last",
+          "price": 2885,
+          "previousPrice": 2801,
+          "changeAbs": 84,
+          "changePct": 3,
+          "open": 2824,
+          "high": 2909,
+          "low": 2824,
+          "volume": 586,
+          "openInterest": 5241,
+          "unit": "USD/tấn",
+          "currency": "USD",
+          "dataTimestamp": "2026-11-28T02:48:52.000Z"
+        }
+      ],
+      "delayMinutes": null,
+      "lastError": null
+    },
+    "arabicaNewYork": {
+      "sectionKey": "futures_arabica_ny",
+      "titleVi": "Arabica New York (ICE US Coffee C)",
+      "titleEn": "New York Arabica (ICE US Coffee C)",
+      "sourceName": "ICE Futures US (New York)",
+      "sourceUrl": "",
+      "status": "closed",
+      "dataTimestamp": "2026-11-28T02:48:52.000Z",
+      "syncedAt": "2026-11-29T11:01:38.501Z",
+      "unitVi": "US cent/lb",
+      "unitEn": "US cent/lb",
+      "syncCadenceVi": "Đồng bộ tự động mỗi 5 phút",
+      "syncCadenceEn": "Auto-syncs every 5 minutes",
+      "noteVi": "Số liệu hợp đồng Coffee C theo từng kỳ hạn đáo hạn, đơn vị gốc US cent/lb.",
+      "noteEn": "Per-maturity Coffee C futures contracts in native US cent/lb units.",
+      "rows": [
+        {
+          "contractCode": "KCZ26",
+          "maturityLabel": "12/2026",
+          "priceFieldType": "last",
+          "price": 280.85,
+          "previousPrice": 275.65,
+          "changeAbs": 5.2,
+          "changePct": 1.89,
+          "open": 280.85,
+          "high": 280.85,
+          "low": 280.85,
+          "volume": 1,
+          "openInterest": 1167,
+          "unit": "US cent/lb",
+          "currency": "USX",
+          "dataTimestamp": "2026-11-28T02:48:52.000Z"
+        },
+        {
+          "contractCode": "KCH27",
+          "maturityLabel": "03/2027",
+          "priceFieldType": "last",
+          "price": 275.55,
+          "previousPrice": 270,
+          "changeAbs": 5.55,
+          "changePct": 2.06,
+          "open": 274.2,
+          "high": 281.45,
+          "low": 273.55,
+          "volume": 17633,
+          "openInterest": 77737,
+          "unit": "US cent/lb",
+          "currency": "USX",
+          "dataTimestamp": "2026-11-28T02:48:52.000Z"
+        },
+        {
+          "contractCode": "KCK27",
+          "maturityLabel": "05/2027",
+          "priceFieldType": "last",
+          "price": 268.85,
+          "previousPrice": 263.1,
+          "changeAbs": 5.75,
+          "changePct": 2.19,
+          "open": 267.1,
+          "high": 274.3,
+          "low": 266.8,
+          "volume": 9027,
+          "openInterest": 31478,
+          "unit": "US cent/lb",
+          "currency": "USX",
+          "dataTimestamp": "2026-11-28T02:48:52.000Z"
+        },
+        {
+          "contractCode": "KCN27",
+          "maturityLabel": "07/2027",
+          "priceFieldType": "last",
+          "price": 263.7,
+          "previousPrice": 257.7,
+          "changeAbs": 6,
+          "changePct": 2.33,
+          "open": 261.8,
+          "high": 268.5,
+          "low": 261.3,
+          "volume": 3065,
+          "openInterest": 13604,
+          "unit": "US cent/lb",
+          "currency": "USX",
+          "dataTimestamp": "2026-11-28T02:48:52.000Z"
+        },
+        {
+          "contractCode": "KCU27",
+          "maturityLabel": "09/2027",
+          "priceFieldType": "last",
+          "price": 259.15,
+          "previousPrice": 253.2,
+          "changeAbs": 5.95,
+          "changePct": 2.35,
+          "open": 259.75,
+          "high": 263.5,
+          "low": 256.85,
+          "volume": 1351,
+          "openInterest": 7333,
+          "unit": "US cent/lb",
+          "currency": "USX",
+          "dataTimestamp": "2026-11-28T02:48:52.000Z"
+        }
+      ],
+      "delayMinutes": null,
+      "lastError": null
+    },
+    "arabicaB3Brazil": {
+      "sectionKey": "futures_arabica_b3",
+      "titleVi": "Arabica B3 Brazil (Hợp đồng ICF 4/5)",
+      "titleEn": "Brazil B3 Arabica (ICF 4/5 Futures)",
+      "sourceName": "B3 (Brasil Bolsa Balcão)",
+      "sourceUrl": "",
+      "status": "closed",
+      "dataTimestamp": "2026-11-28T02:48:52.000Z",
+      "syncedAt": "2026-11-29T11:01:38.501Z",
+      "unitVi": "USD/bao 60 kg",
+      "unitEn": "USD/60 kg bag",
+      "syncCadenceVi": "Đồng bộ tự động mỗi 5 phút",
+      "syncCadenceEn": "Auto-syncs every 5 minutes",
+      "noteVi": "Đơn vị hợp đồng B3 Arabica 4/5 (ICF): USD/bao 60 kg. Bảng giá nội địa Brazil hiển thị riêng tại tab “Cà phê Brazil”.",
+      "noteEn": "B3 4/5 Arabica (ICF) contract unit: USD/60 kg bag. Brazil domestic prices are displayed separately under “Brazil Coffee”.",
+      "rows": [
+        {
+          "contractCode": "ICFZ25",
+          "maturityLabel": "12/2025",
+          "priceFieldType": "last",
+          "price": 469,
+          "previousPrice": 469.75,
+          "changeAbs": -0.75,
+          "changePct": -0.15,
+          "open": 469,
+          "high": 469,
+          "low": 469,
+          "volume": 34,
+          "openInterest": 876,
+          "unit": "USD/bao 60 kg",
+          "currency": "USD",
+          "dataTimestamp": "2026-11-13T10:37:50.000Z"
+        },
+        {
+          "contractCode": "ICFH26",
+          "maturityLabel": "03/2026",
+          "priceFieldType": "last",
+          "price": 472,
+          "previousPrice": 471,
+          "changeAbs": 0.5,
+          "changePct": 0.11,
+          "open": 468.85,
+          "high": 471.5,
+          "low": 468.85,
+          "volume": 13,
+          "openInterest": 3802,
+          "unit": "USD/bao 60 kg",
+          "currency": "USD",
+          "dataTimestamp": "2026-11-13T10:37:50.000Z"
+        },
+        {
+          "contractCode": "ICFK26",
+          "maturityLabel": "05/2026",
+          "priceFieldType": "last",
+          "price": 457,
+          "previousPrice": 456.85,
+          "changeAbs": 0,
+          "changePct": 0,
+          "open": 456.85,
+          "high": 458.55,
+          "low": 456.85,
+          "volume": 1,
+          "openInterest": 4,
+          "unit": "USD/bao 60 kg",
+          "currency": "USD",
+          "dataTimestamp": "2026-11-13T10:37:50.000Z"
+        },
+        {
+          "contractCode": "ICFU26",
+          "maturityLabel": "09/2026",
+          "priceFieldType": "last",
+          "price": 409,
+          "previousPrice": 408.9,
+          "changeAbs": -0.4,
+          "changePct": -0.09,
+          "open": 411.6,
+          "high": 411.6,
+          "low": 405.7,
+          "volume": 29,
+          "openInterest": 2353,
+          "unit": "USD/bao 60 kg",
+          "currency": "USD",
+          "dataTimestamp": "2026-11-13T10:37:50.000Z"
+        }
+      ],
+      "delayMinutes": null,
+      "lastError": null
+    }
+  },
+  "vietnam": {
+    "coffeeRegions": {
+      "sectionKey": "vietnam_coffee_domestic",
+      "titleVi": "Giá cà phê nội địa Việt Nam theo vùng",
+      "titleEn": "Vietnam Domestic Coffee Prices by Region",
+      "sourceName": "Tổng hợp thị trường Tây Nguyên · ROAR Coffee",
+      "sourceUrl": "",
+      "status": "daily",
+      "dataTimestamp": "2026-11-28T02:48:52.000Z",
+      "syncedAt": "2026-11-29T11:01:38.501Z",
+      "unitVi": "VND/kg",
+      "unitEn": "VND/kg",
+      "syncCadenceVi": "Đồng bộ tự động mỗi 15 phút",
+      "syncCadenceEn": "Auto-syncs every 15 minutes",
+      "noteVi": "Giá thu mua cà phê nhân xô tham khảo tại các tỉnh trọng điểm Tây Nguyên.",
+      "noteEn": "Reference farmgate green coffee procurement prices across Central Highlands provinces.",
+      "rows": [
+        {
+          "regionKey": "dak_lak",
+          "regionVi": "Đắk Lắk",
+          "regionEn": "Dak Lak",
+          "priceVndPerKg": 72700,
+          "previousPriceVndPerKg": 70400,
+          "changeVnd": 2300,
+          "changePct": 3.27,
+          "publishedAt": "2026-11-28T02:48:52.000Z",
+          "unit": "VND/kg"
+        },
+        {
+          "regionKey": "lam_dong",
+          "regionVi": "Lâm Đồng",
+          "regionEn": "Lam Dong",
+          "priceVndPerKg": 72000,
+          "previousPriceVndPerKg": 69800,
+          "changeVnd": 2200,
+          "changePct": 3.15,
+          "publishedAt": "2026-11-28T02:48:52.000Z",
+          "unit": "VND/kg"
+        },
+        {
+          "regionKey": "gia_lai",
+          "regionVi": "Gia Lai",
+          "regionEn": "Gia Lai",
+          "priceVndPerKg": 72700,
+          "previousPriceVndPerKg": 70400,
+          "changeVnd": 2300,
+          "changePct": 3.27,
+          "publishedAt": "2026-11-28T02:48:52.000Z",
+          "unit": "VND/kg"
+        },
+        {
+          "regionKey": "dak_nong",
+          "regionVi": "Đắk Nông",
+          "regionEn": "Dak Nong",
+          "priceVndPerKg": 73000,
+          "previousPriceVndPerKg": 70500,
+          "changeVnd": 2500,
+          "changePct": 3.55,
+          "publishedAt": "2026-11-28T02:48:52.000Z",
+          "unit": "VND/kg"
+        }
+      ],
+      "history": [],
+      "lastError": null
+    },
+    "average": {
+      "priceVndPerKg": 72800,
+      "changeVnd": 2400,
+      "changePct": 3.41,
+      "publishedAt": "2026-11-28T02:48:52.000Z",
+      "sourceName": "Tổng hợp thị trường Tây Nguyên · ROAR Coffee",
+      "sourceUrl": ""
+    },
+    "domesticPepper": {
+      "sectionKey": "vietnam_pepper_domestic",
+      "titleVi": "Giá hồ tiêu nội địa (nhóm Hồ tiêu)",
+      "titleEn": "Vietnam Domestic Pepper (Pepper Group)",
+      "sourceName": "Tổng hợp thị trường Tây Nguyên · ROAR Coffee",
+      "sourceUrl": "",
+      "status": "daily",
+      "dataTimestamp": "2026-11-28T02:48:52.000Z",
+      "syncedAt": "2026-11-29T11:01:38.501Z",
+      "unitVi": "VND/kg",
+      "unitEn": "VND/kg",
+      "syncCadenceVi": "Đồng bộ tự động mỗi 15 phút",
+      "syncCadenceEn": "Auto-syncs every 15 minutes",
+      "rows": [
+        {
+          "regionVi": "Tây Nguyên & Đông Nam Bộ (Bình quân)",
+          "regionEn": "Central Highlands & Southeast (Avg.)",
+          "priceVndPerKg": 124000,
+          "changeVnd": 2000,
+          "publishedAt": "2026-11-28T02:48:52.000Z",
+          "unit": "VND/kg"
+        }
+      ]
+    }
+  },
+  "brazil": {
+    "robusta": {
+      "sectionKey": "brazil_domestic_robusta",
+      "titleVi": "Giá nội địa Brazil — Robusta (Conilon)",
+      "titleEn": "Brazil Domestic Prices — Robusta (Conilon)",
+      "sourceName": "CEPEA/Esalq · Thị trường nội địa Brazil",
+      "sourceUrl": "",
+      "status": "daily",
+      "dataTimestamp": "2026-11-27",
+      "dataDateOnly": true,
+      "syncedAt": "2026-11-29T11:01:38.501Z",
+      "unitVi": "BRL/bao 60 kg · USD/bao 60 kg · VND/kg",
+      "unitEn": "BRL/60 kg bag · USD/60 kg bag · VND/kg",
+      "syncCadenceVi": "Cập nhật theo ngày (30 phút kiểm tra một lần)",
+      "syncCadenceEn": "Daily publication (checked every 30 minutes)",
+      "rows": [
+        {
+          "date": "2026-11-27",
+          "commodity": "robusta",
+          "priceBrlPer60kg": 875,
+          "priceUsdPer60kg": 158,
+          "priceVndPerKg": 68144,
+          "change1mPct": -10.05,
+          "isConvertedVnd": false
+        },
+        {
+          "date": "2026-11-26",
+          "commodity": "robusta",
+          "priceBrlPer60kg": 870,
+          "priceUsdPer60kg": 151,
+          "priceVndPerKg": 65128,
+          "change1mPct": -10.53,
+          "isConvertedVnd": false
+        },
+        {
+          "date": "2026-11-25",
+          "commodity": "robusta",
+          "priceBrlPer60kg": 874,
+          "priceUsdPer60kg": 150,
+          "priceVndPerKg": 64712,
+          "change1mPct": -10.17,
+          "isConvertedVnd": false
+        },
+        {
+          "date": "2026-11-24",
+          "commodity": "robusta",
+          "priceBrlPer60kg": 905,
+          "priceUsdPer60kg": 154,
+          "priceVndPerKg": 66005,
+          "change1mPct": -6.89,
+          "isConvertedVnd": false
+        },
+        {
+          "date": "2026-11-23",
+          "commodity": "robusta",
+          "priceBrlPer60kg": 936,
+          "priceUsdPer60kg": 158,
+          "priceVndPerKg": 67810,
+          "change1mPct": -3.79,
+          "isConvertedVnd": false
+        }
+      ],
+      "history": [
+        {
+          "seriesId": "br_dom_robusta",
+          "labelVi": "Robusta nội địa Brazil (USD/bao 60 kg)",
+          "labelEn": "Brazil Domestic Robusta (USD/60 kg bag)",
+          "unit": "USD/bao 60 kg",
+          "color": "#00552B",
+          "points": [
+            {
+              "date": "2026-11-23",
+              "value": 158
+            },
+            {
+              "date": "2026-11-24",
+              "value": 154
+            },
+            {
+              "date": "2026-11-25",
+              "value": 150
+            },
+            {
+              "date": "2026-11-26",
+              "value": 151
+            },
+            {
+              "date": "2026-11-27",
+              "value": 158
+            }
+          ]
+        }
+      ],
+      "lastError": null,
+      "conversionMethodVi": "VND/kg tham khảo theo nguồn công bố hoặc quy đổi từ USD/bao 60 kg × tỷ giá Vietcombank (26.030 ₫/USD) ÷ 60.",
+      "conversionMethodEn": "VND/kg published or converted from USD/60 kg bag × Vietcombank rate (26,030 VND/USD) ÷ 60."
+    },
+    "arabica": {
+      "sectionKey": "brazil_domestic_arabica",
+      "titleVi": "Giá nội địa Brazil — Arabica",
+      "titleEn": "Brazil Domestic Prices — Arabica",
+      "sourceName": "CEPEA/Esalq · Thị trường nội địa Brazil",
+      "sourceUrl": "",
+      "status": "daily",
+      "dataTimestamp": "2026-11-27",
+      "dataDateOnly": true,
+      "syncedAt": "2026-11-29T11:01:38.501Z",
+      "unitVi": "BRL/bao 60 kg · USD/bao 60 kg · VND/kg",
+      "unitEn": "BRL/60 kg bag · USD/60 kg bag · VND/kg",
+      "syncCadenceVi": "Cập nhật theo ngày (30 phút kiểm tra một lần)",
+      "syncCadenceEn": "Daily publication (checked every 30 minutes)",
+      "rows": [
+        {
+          "date": "2026-11-27",
+          "commodity": "arabica",
+          "priceBrlPer60kg": 1669,
+          "priceUsdPer60kg": 302,
+          "priceVndPerKg": 130022,
+          "change1mPct": 4.42,
+          "isConvertedVnd": false
+        },
+        {
+          "date": "2026-11-26",
+          "commodity": "arabica",
+          "priceBrlPer60kg": 1666,
+          "priceUsdPer60kg": 290,
+          "priceVndPerKg": 124694,
+          "change1mPct": 4.22,
+          "isConvertedVnd": false
+        },
+        {
+          "date": "2026-11-25",
+          "commodity": "arabica",
+          "priceBrlPer60kg": 1679,
+          "priceUsdPer60kg": 289,
+          "priceVndPerKg": 124378,
+          "change1mPct": 5.04,
+          "isConvertedVnd": false
+        },
+        {
+          "date": "2026-11-24",
+          "commodity": "arabica",
+          "priceBrlPer60kg": 1679,
+          "priceUsdPer60kg": 285,
+          "priceVndPerKg": 122401,
+          "change1mPct": 5.05,
+          "isConvertedVnd": false
+        },
+        {
+          "date": "2026-11-23",
+          "commodity": "arabica",
+          "priceBrlPer60kg": 1693,
+          "priceUsdPer60kg": 285,
+          "priceVndPerKg": 122689,
+          "change1mPct": 5.91,
+          "isConvertedVnd": false
+        }
+      ],
+      "history": [
+        {
+          "seriesId": "br_dom_arabica",
+          "labelVi": "Arabica nội địa Brazil (USD/bao 60 kg)",
+          "labelEn": "Brazil Domestic Arabica (USD/60 kg bag)",
+          "unit": "USD/bao 60 kg",
+          "color": "#C6A667",
+          "points": [
+            {
+              "date": "2026-11-23",
+              "value": 285
+            },
+            {
+              "date": "2026-11-24",
+              "value": 285
+            },
+            {
+              "date": "2026-11-25",
+              "value": 289
+            },
+            {
+              "date": "2026-11-26",
+              "value": 290
+            },
+            {
+              "date": "2026-11-27",
+              "value": 302
+            }
+          ]
+        }
+      ],
+      "lastError": null,
+      "conversionMethodVi": "VND/kg tham khảo theo nguồn công bố hoặc quy đổi từ USD/bao 60 kg × tỷ giá Vietcombank (26.030 ₫/USD) ÷ 60.",
+      "conversionMethodEn": "VND/kg published or converted from USD/60 kg bag × Vietcombank rate (26,030 VND/USD) ÷ 60."
+    }
+  },
+  "pepper": {
+    "international": {
+      "sectionKey": "world_pepper_international",
+      "titleVi": "Giá tham chiếu hồ tiêu quốc tế (USD/tấn)",
+      "titleEn": "Reference World Pepper Prices (USD/MT)",
+      "sourceName": "Hiệp hội Hồ tiêu Quốc tế (IPC) · Tham chiếu thị trường",
+      "sourceUrl": "",
+      "status": "daily",
+      "dataTimestamp": "2026-11-29",
+      "syncedAt": "2026-11-29T11:01:38.501Z",
+      "unitVi": "USD/tấn",
+      "unitEn": "USD/MT",
+      "syncCadenceVi": "Cập nhật theo ngày (30 phút kiểm tra một lần)",
+      "syncCadenceEn": "Daily publication (checked every 30 minutes)",
+      "rows": [
+        {
+          "countryKey": "id_indonesia_black_pepper",
+          "countryVi": "Indonesia",
+          "countryEn": "Indonesia",
+          "grade": "Black Pepper",
+          "priceUsdPerTon": 6748,
+          "priceVndPerKg": 175650,
+          "isConvertedVnd": true,
+          "changeAbs": null,
+          "changePct": null,
+          "publishedAt": "2026-11-29",
+          "unit": "USD/tấn"
+        },
+        {
+          "countryKey": "id_indonesia_white_pepper",
+          "countryVi": "Indonesia",
+          "countryEn": "Indonesia",
+          "grade": "White Pepper",
+          "priceUsdPerTon": 9184,
+          "priceVndPerKg": 239060,
+          "isConvertedVnd": true,
+          "changeAbs": null,
+          "changePct": null,
+          "publishedAt": "2026-11-29",
+          "unit": "USD/tấn"
+        },
+        {
+          "countryKey": "br_brazil_black_pepper_asta_570",
+          "countryVi": "Brazil",
+          "countryEn": "Brazil",
+          "grade": "Black - Pepper ASTA 570",
+          "priceUsdPerTon": 5400,
+          "priceVndPerKg": 140562,
+          "isConvertedVnd": true,
+          "changeAbs": null,
+          "changePct": null,
+          "publishedAt": "2026-11-29",
+          "unit": "USD/tấn"
+        },
+        {
+          "countryKey": "my_malaysia_black_pepper_asta",
+          "countryVi": "Malaysia",
+          "countryEn": "Malaysia",
+          "grade": "Black Pepper ASTA",
+          "priceUsdPerTon": 9100,
+          "priceVndPerKg": 236873,
+          "isConvertedVnd": true,
+          "changeAbs": null,
+          "changePct": null,
+          "publishedAt": "2026-11-29",
+          "unit": "USD/tấn"
+        },
+        {
+          "countryKey": "my_malaysia_white_pepper_asta",
+          "countryVi": "Malaysia",
+          "countryEn": "Malaysia",
+          "grade": "White Pepper ASTA",
+          "priceUsdPerTon": 12000,
+          "priceVndPerKg": 312360,
+          "isConvertedVnd": true,
+          "changeAbs": null,
+          "changePct": null,
+          "publishedAt": "2026-11-29",
+          "unit": "USD/tấn"
+        },
+        {
+          "countryKey": "vn_viet_nam_black_pepper_500_g_l",
+          "countryVi": "Việt Nam",
+          "countryEn": "Vietnam",
+          "grade": "Black Pepper 500 g/l",
+          "priceUsdPerTon": 5700,
+          "priceVndPerKg": 148371,
+          "isConvertedVnd": true,
+          "changeAbs": null,
+          "changePct": null,
+          "publishedAt": "2026-11-29",
+          "unit": "USD/tấn"
+        },
+        {
+          "countryKey": "vn_viet_nam_black_pepper_550_g_l",
+          "countryVi": "Việt Nam",
+          "countryEn": "Vietnam",
+          "grade": "Black Pepper 550 g/l",
+          "priceUsdPerTon": 5900,
+          "priceVndPerKg": 153577,
+          "isConvertedVnd": true,
+          "changeAbs": null,
+          "changePct": null,
+          "publishedAt": "2026-11-29",
+          "unit": "USD/tấn"
+        },
+        {
+          "countryKey": "vn_viet_nam_white_pepper_asta",
+          "countryVi": "Việt Nam",
+          "countryEn": "Vietnam",
+          "grade": "White Pepper ASTA",
+          "priceUsdPerTon": 8300,
+          "priceVndPerKg": 216049,
+          "isConvertedVnd": true,
+          "changeAbs": null,
+          "changePct": null,
+          "publishedAt": "2026-11-29",
+          "unit": "USD/tấn"
+        }
+      ],
+      "history": [],
+      "lastError": null,
+      "conversionMethodVi": "VND/kg quy đổi từ USD/tấn × tỷ giá Vietcombank (26.030 ₫/USD) ÷ 1.000.",
+      "conversionMethodEn": "VND/kg converted from USD/MT × Vietcombank rate (26,030 VND/USD) ÷ 1,000."
+    },
+    "indiaDomestic": {
+      "sectionKey": "world_pepper_india_domestic",
+      "titleVi": "Giá tham chiếu hồ tiêu nội địa Ấn Độ (đơn vị gốc)",
+      "titleEn": "India Domestic Reference Pepper (Original Unit)",
+      "sourceName": "Thị trường nội địa Ấn Độ (Kochi)",
+      "sourceUrl": "",
+      "status": "daily",
+      "dataTimestamp": "2026-11-29",
+      "syncedAt": "2026-11-29T11:01:38.501Z",
+      "unitVi": "INR/tạ (100 kg)",
+      "unitEn": "INR/quintal (100 kg)",
+      "syncCadenceVi": "Cập nhật theo ngày",
+      "syncCadenceEn": "Daily publication",
+      "rows": [
+        {
+          "market": "Kochi (Ấn Độ)",
+          "grade": "GARBLED",
+          "priceOriginal": 71300,
+          "unitOriginal": "INR/tạ (100 kg)",
+          "changeAbs": null,
+          "changePct": null,
+          "publishedAt": "2026-11-29"
+        },
+        {
+          "market": "Kochi (Ấn Độ)",
+          "grade": "Gram/lít",
+          "priceOriginal": 68300,
+          "unitOriginal": "INR/tạ (100 kg)",
+          "changeAbs": null,
+          "changePct": null,
+          "publishedAt": "2026-11-29"
+        },
+        {
+          "market": "Kochi (Ấn Độ)",
+          "grade": "UNGARBLED",
+          "priceOriginal": 69300,
+          "unitOriginal": "INR/tạ (100 kg)",
+          "changeAbs": null,
+          "changePct": null,
+          "publishedAt": "2026-11-29"
+        }
+      ]
+    }
+  },
+  "exportReference": {
+    "section": {
+      "sectionKey": "export_reference_quotes",
+      "titleVi": "Báo giá tham khảo xuất khẩu ROAR Coffee",
+      "titleEn": "ROAR Coffee Verified Export Quotations",
+      "sourceName": "Bộ phận Xuất khẩu ROAR Coffee",
+      "sourceUrl": "",
+      "status": "unconnected",
+      "dataTimestamp": null,
+      "syncedAt": "2026-11-29T11:01:39.132Z",
+      "unitVi": "Theo từng báo giá",
+      "unitEn": "Per quotation",
+      "syncCadenceVi": "Cập nhật trực tiếp từ bộ phận xuất khẩu ROAR Coffee",
+      "syncCadenceEn": "Updated directly by the ROAR Coffee Export Desk",
+      "rows": []
+    }
+  }
+}

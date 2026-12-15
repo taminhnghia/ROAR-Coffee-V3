@@ -1,0 +1,97 @@
+{
+  "framework": "vite",
+  "buildCommand": "npm run build",
+  "outputDirectory": "dist",
+  "functions": {
+    "api/**/*.ts": {
+      "maxDuration": 30
+    }
+  },
+  "rewrites": [
+    {
+      "source": "/__/auth/(.*)",
+      "destination": "https://gen-lang-client-0350972550.firebaseapp.com/__/auth/$1"
+    },
+    {
+      "source": "/product/:slug",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*(facebookexternalhit|Facebot|Zalo|zalo|Twitterbot|LinkedInBot|TelegramBot|Slackbot|WhatsApp|Discordbot|Pinterest|Embedly|SkypeUriPreview).*"
+        }
+      ],
+      "destination": "/api/og?path=/product/:slug"
+    },
+    {
+      "source": "/journal/:slug",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*(facebookexternalhit|Facebot|Zalo|zalo|Twitterbot|LinkedInBot|TelegramBot|Slackbot|WhatsApp|Discordbot|Pinterest|Embedly|SkypeUriPreview).*"
+        }
+      ],
+      "destination": "/api/og?path=/journal/:slug"
+    },
+    {
+      "source": "/(shop|b2b|coffee-lab|gift|gia-thi-truong|lich-nhac-giong-noi|play|he-thong-cua-hang|tinh-calo-ly-ca-phe|soi-nhan-ca-phe-sach|ca-phe-du-lich|can-pha-che-bluetooth|kiem-dinh-nhan-xanh|eudr-xuat-khau|cham-diem-mat-bang-quan|tinh-gia-san-tmdt|thiet-ke-tem-nhan-ca-phe|phan-tich-me-rang-ror|chon-may-pha-ca-phe|mua-ngay|landing)",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*(facebookexternalhit|Facebot|Zalo|zalo|Twitterbot|LinkedInBot|TelegramBot|Slackbot|WhatsApp|Discordbot|Pinterest|Embedly|SkypeUriPreview).*"
+        }
+      ],
+      "destination": "/api/og?path=/$1"
+    },
+    {
+      "source": "/((?!api/|assets/|uploads/|exports/|__/auth/|roar-snapshot\\.json|roar-market-snapshot\\.json|og-thumbnail\\.(?:svg|png)|robots\\.txt|sitemap\\.xml|pwa-.*\\.png|apple-touch-icon\\.png|sw\\.js|workbox-.*\\.js|registerSW\\.js|favicon|manifest).*)",
+      "destination": "/index.html"
+    }
+  ],
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        { "key": "Cross-Origin-Opener-Policy", "value": "same-origin-allow-popups" }
+      ]
+    },
+    {
+      "source": "/roar-snapshot.json",
+      "headers": [
+        { "key": "Cache-Control", "value": "no-cache, no-store, must-revalidate" }
+      ]
+    },
+    {
+      "source": "/roar-market-snapshot.json",
+      "headers": [
+        { "key": "Cache-Control", "value": "no-cache, no-store, must-revalidate" }
+      ]
+    },
+    {
+      "source": "/index.html",
+      "headers": [
+        { "key": "Cache-Control", "value": "no-cache, no-store, must-revalidate" }
+      ]
+    },
+    {
+      "source": "/sw.js",
+      "headers": [
+        { "key": "Cache-Control", "value": "no-cache, no-store, must-revalidate" }
+      ]
+    },
+    {
+      "source": "/registerSW.js",
+      "headers": [
+        { "key": "Cache-Control", "value": "no-cache, no-store, must-revalidate" }
+      ]
+    },
+    {
+      "source": "/manifest.webmanifest",
+      "headers": [
+        { "key": "Cache-Control", "value": "no-cache, no-store, must-revalidate" }
+      ]
+    }
+  ]
+}

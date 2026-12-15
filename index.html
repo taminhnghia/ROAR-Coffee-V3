@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>ROAR COFFEE® — Cà Phê Rang Mộc Tây Nguyên & Xuất Khẩu B2B</title>
+    <meta
+      name="description"
+      content="ROAR COFFEE® — Cà phê rang mộc Tây Nguyên nguyên chất: Rang Xay, Hạt Rang S18, Phin Giấy, Nhân Xanh 27 SKU (Natural, Honey, CBU) & Hòa Tan cao cấp."
+    />
+    <meta
+      name="robots"
+      content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1"
+    />
+    <meta name="googlebot" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
+    <meta name="author" content="ROAR COFFEE® Vietnam" />
+    <link rel="icon" href="/favicon.ico" sizes="any" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
+    <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png" />
+    <link rel="shortcut icon" href="/favicon.ico" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <meta name="theme-color" content="#00552B" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="ROAR COFFEE" />
+    <script>
+      (function () {
+        try {
+          if (window.location.search && window.location.search.indexOf('_refresh=') !== -1) {
+            var params = new URLSearchParams(window.location.search);
+            params.delete('_refresh');
+            var nextQs = params.toString();
+            var cleanUrl = window.location.pathname + (nextQs ? '?' + nextQs : '') + (window.location.hash || '');
+            window.history.replaceState(null, '', cleanUrl);
+          }
+        } catch (e) {}
+
+        try {
+          var mode = localStorage.getItem('roar_theme_mode');
+          var sysDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+          var isDark = mode === 'dark' || ((!mode || mode === 'system') && sysDark);
+          document.documentElement.classList.toggle('dark', isDark);
+          document.documentElement.style.colorScheme = isDark ? 'dark' : 'light';
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute('content', isDark ? '#0E1512' : '#00552B');
+        } catch (e) {}
+
+        function syncRoarAppSafeArea() {
+          try {
+            var mm = window.matchMedia ? window.matchMedia.bind(window) : null;
+            var isApp =
+              (mm &&
+                (mm('(display-mode: standalone)').matches ||
+                  mm('(display-mode: fullscreen)').matches ||
+                  mm('(display-mode: minimal-ui)').matches ||
+                  mm('(display-mode: window-controls-overlay)').matches)) ||
+              window.navigator.standalone === true ||
+              (document.referrer && document.referrer.indexOf('android-app://') === 0);
+
+            document.documentElement.classList.toggle('roar-app-mode', !!isApp);
+
+            var isTouch =
+              'ontouchstart' in window ||
+              (navigator.maxTouchPoints && navigator.maxTouchPoints > 0) ||
+              (mm && mm('(pointer: coarse)').matches);
+
+            var measuredTop = 0;
+            if (document.body || document.documentElement) {
+              var probe = document.createElement('div');
+              probe.style.cssText =
+                'position:fixed;top:0;left:0;width:0;height:env(safe-area-inset-top,0px);visibility:hidden;pointer-events:none;';
+              (document.body || document.documentElement).appendChild(probe);
+              measuredTop = probe.getBoundingClientRect().height || 0;
+              if (probe.parentNode) probe.parentNode.removeChild(probe);
+            }
+
+            var fallbackPx = isApp && isTouch && measuredTop < 8 ? '28px' : '0px';
+            document.documentElement.style.setProperty('--roar-safe-top-fallback', fallbackPx);
+          } catch (e) {}
+        }
+
+        syncRoarAppSafeArea();
+        window.addEventListener('DOMContentLoaded', syncRoarAppSafeArea, { passive: true });
+        window.addEventListener('resize', syncRoarAppSafeArea, { passive: true });
+        window.addEventListener('orientationchange', syncRoarAppSafeArea, { passive: true });
+      })();
+    </script>
+    <link rel="canonical" href="https://roarcoffee.vn/" />
+    <link rel="alternate" hreflang="vi" href="https://roarcoffee.vn/" />
+    <link rel="alternate" hreflang="en" href="https://roarcoffee.vn/en" />
+    <link rel="alternate" hreflang="x-default" href="https://roarcoffee.vn/" />
+    <meta property="og:title" content="ROAR COFFEE® — Cà Phê Rang Mộc Tây Nguyên & Xuất Khẩu B2B" />
+    <meta
+      property="og:description"
+      content="Khơi bản lĩnh. Đậm chất riêng. Cà phê rang mộc cao nguyên Việt Nam: Rang Xay, Hạt Rang S18, Phin Giấy, Nhân Xanh 27 SKU và Hòa Tan cao cấp."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://roarcoffee.vn/" />
+    <meta property="og:locale" content="vi_VN" />
+    <meta property="og:locale:alternate" content="en_US" />
+    <meta property="og:site_name" content="ROAR COFFEE®" />
+    <meta property="og:image" content="https://roarcoffee.vn/og-thumbnail.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="ROAR COFFEE® — Cà phê rang mộc Tây Nguyên Việt Nam" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="ROAR COFFEE® — Cà Phê Rang Mộc Tây Nguyên & Xuất Khẩu B2B" />
+    <meta
+      name="twitter:description"
+      content="Distinctive Vietnamese highland coffee: Roasted collections, S18 Whole Beans, Drip Bags, 27-SKU Green Coffee matrix & B2B export."
+    />
+    <meta name="twitter:image" content="https://roarcoffee.vn/og-thumbnail.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,600;0,700;1,500;1,600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "Organization",
+            "@id": "https://roarcoffee.vn/#organization",
+            "name": "ROAR COFFEE®",
+            "alternateName": ["ROAR COFFEE", "ROAR COFFEE Vietnam"],
+            "slogan": "Khơi Bản Lĩnh. Đậm Chất Riêng. | Igniting Courage. Defining Character.",
+            "url": "https://roarcoffee.vn/",
+            "logo": {
+              "@type": "ImageObject",
+              "url": "https://roarcoffee.vn/pwa-512x512.png",
+              "width": 512,
+              "height": 512
+            },
+            "image": "https://roarcoffee.vn/og-thumbnail.png",
+            "description": "Thương hiệu cà phê Việt Nam cao cấp kết nối vùng nguyên liệu Đắk Lắk & Cầu Đất: Cà phê rang xay, hạt rang S18, phin giấy, 27 SKU nhân xanh và xuất khẩu B2B.",
+            "telephone": "+84-904-313-192",
+            "email": "hello@roarcoffee.vn",
+            "contactPoint": [
+              {
+                "@type": "ContactPoint",
+                "telephone": "+84-904-313-192",
+                "contactType": "customer service",
+                "areaServed": ["VN", "US", "EU", "JP", "KR", "SG"],
+                "availableLanguage": ["Vietnamese", "English"]
+              },
+              {
+                "@type": "ContactPoint",
+                "telephone": "+84-904-313-192",
+                "contactType": "sales",
+                "areaServed": "Worldwide",
+                "availableLanguage": ["Vietnamese", "English"]
+              }
+            ],
+            "sameAs": [
+              "https://www.facebook.com/RoArCoffee.vn",
+              "https://www.youtube.com/@RoArCoffeeShorts",
+              "https://zalo.me/0904313192"
+            ]
+          },
+          {
+            "@type": "WebSite",
+            "@id": "https://roarcoffee.vn/#website",
+            "url": "https://roarcoffee.vn/",
+            "name": "ROAR COFFEE®",
+            "publisher": { "@id": "https://roarcoffee.vn/#organization" },
+            "inLanguage": ["vi-VN", "en-US"],
+            "potentialAction": {
+              "@type": "SearchAction",
+              "target": {
+                "@type": "EntryPoint",
+                "urlTemplate": "https://roarcoffee.vn/shop?q={search_term_string}"
+              },
+              "query-input": "required name=search_term_string"
+            }
+          },
+          {
+            "@type": "Store",
+            "@id": "https://roarcoffee.vn/#store",
+            "name": "ROAR COFFEE® Flagship Roastery & Store",
+            "url": "https://roarcoffee.vn/he-thong-cua-hang",
+            "image": "https://roarcoffee.vn/og-thumbnail.png",
+            "telephone": "+84-904-313-192",
+            "priceRange": "$$",
+            "address": {
+              "@type": "PostalAddress",
+              "addressLocality": "TP. Hồ Chí Minh",
+              "addressRegion": "Hồ Chí Minh",
+              "addressCountry": "VN"
+            },
+            "openingHoursSpecification": [
+              {
+                "@type": "OpeningHoursSpecification",
+                "dayOfWeek": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"],
+                "opens": "07:00",
+                "closes": "21:30"
+              }
+            ],
+            "parentOrganization": { "@id": "https://roarcoffee.vn/#organization" }
+          }
+        ]
+      }
+    </script>
+  </head>
+  <body class="bg-[#F8F5EF] text-[#202020] antialiased selection:bg-[#00552B] selection:text-white">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

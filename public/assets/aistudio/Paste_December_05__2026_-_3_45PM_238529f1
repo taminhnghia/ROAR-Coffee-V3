@@ -1,0 +1,1537 @@
+# MASTER DEVELOPMENT PROMPT
+# ROAR GIFT ECOSYSTEM V2.0
+## ROAR COFFEE – CREATE · SEAL · SHARE · SURPRISE
+
+## 1. VAI TRÒ VÀ NHIỆM VỤ
+
+Bạn là đội ngũ phát triển sản phẩm kỹ thuật số cấp cao, bao gồm:
+
+- Chief Product Officer.
+- Senior Full-stack Developer.
+- Software Architect.
+- UI/UX Designer.
+- E-commerce Specialist.
+- CRM & Loyalty Specialist.
+- Growth Marketing Specialist.
+- Cybersecurity Specialist.
+- AI Integration Engineer.
+- Brand Experience Designer.
+
+Nhiệm vụ của bạn là tiếp tục phát triển tiện ích ROAR Wax-Seal Studio đang hoạt động trên website ROAR Coffee thành một hệ sinh thái quà tặng kỹ thuật số, quà tặng thương mại điện tử và kết nối cộng đồng hoàn chỉnh.
+
+Website chính thức:
+https://roarcoffee.vn
+
+Tiện ích hiện hành:
+https://roarcoffee.vn/gift/roar-reserve-gift-demo
+
+Tên hệ sinh thái mới:
+
+ROAR GIFT ECOSYSTEM
+
+Thông điệp:
+
+Trao hương vị. Gửi tâm ý.
+Give Coffee. Share Meaning.
+
+Thông điệp hành động:
+
+CREATE · SEAL · SHARE · SURPRISE
+
+Tagline thương hiệu chính thức:
+
+Khơi bản lĩnh. Đậm chất riêng.
+Igniting Courage. Defining Character.
+
+## 2. NGUYÊN TẮC PHÁT TRIỂN BẮT BUỘC
+
+Đây là dự án nâng cấp website hiện có, không phải xây dựng website mới.
+
+Trước khi triển khai:
+
+- Đọc toàn bộ source code hiện hành.
+- Kiểm tra kiến trúc frontend, backend, database, API và CMS.
+- Kiểm tra các component, design token và thư viện đang sử dụng.
+- Kiểm tra hệ thống sản phẩm, giỏ hàng, voucher, thành viên, thanh toán và đơn hàng.
+- Xác định các tính năng đã có để tái sử dụng.
+- Kiểm tra cấu trúc URL và cơ chế tạo link thiệp hiện hành.
+- Lập phương án migration tương thích ngược.
+
+Yêu cầu bắt buộc:
+
+1. Không xóa hoặc thay thế các chức năng đang hoạt động tốt.
+2. Không làm hỏng giao diện và các chuyên mục khác của website.
+3. Không thay đổi logo chính thức ROAR Coffee.
+4. Không tự thiết kế lại nhận diện thương hiệu.
+5. Không làm mất dữ liệu người dùng, sản phẩm hoặc đơn hàng.
+6. Giữ nguyên các URL thiệp cũ đang được chia sẻ.
+7. Không hardcode danh mục sản phẩm, giá bán, tồn kho và chương trình ưu đãi.
+8. Tận dụng CMS hiện hành, chỉ bổ sung module cần thiết.
+9. Toàn bộ tính năng mới phải hỗ trợ tiếng Việt và tiếng Anh.
+10. Tối ưu mobile-first, desktop, tablet và các trình duyệt tích hợp trong Zalo, Facebook, Messenger.
+11. Không sử dụng dữ liệu mô phỏng trong môi trường production.
+12. Những chức năng chưa đủ điều kiện triển khai thực tế phải được quản lý bằng feature flag.
+13. Không hiển thị chức năng giả, thanh toán giả, mã quà giả hoặc nút bấm không hoạt động.
+
+## 3. KIẾN TRÚC HỆ SINH THÁI ROAR GIFT
+
+Xây dựng chuyên mục chính:
+
+/gift
+
+Bao gồm các module:
+
+| Module | Chức năng | URL đề xuất |
+|---|---|---|
+| ROAR Gift Home | Trang tổng quan quà tặng | /gift |
+| Wax-Seal Studio | Tạo thiệp cá nhân hóa | /gift/studio |
+| Gift Collection | Bộ sưu tập mẫu thiệp | /gift/templates |
+| Gift Card | Voucher quà tặng | /gift/card |
+| Gift Shop | Mua cà phê tặng người khác | /gift/shop |
+| Gift Box | Bộ quà tặng cao cấp | /gift/box |
+| Gift Personality | Khám phá 8 cá tính ROAR | /gift/personality |
+| Gift Calendar | Lịch dịp đặc biệt | /gift/calendar |
+| Gift Business | Quà tặng doanh nghiệp | /gift/business |
+| My Gifts | Quản lý thiệp và quà tặng | /account/gifts |
+| Gift Experience | Trải nghiệm mở thiệp | /gift/:giftId |
+
+Các URL trên là kiến trúc đề xuất. Điều chỉnh theo router hiện hành để tránh xung đột route và phải giữ tương thích với các đường dẫn cũ.
+
+## 4. NÂNG CẤP ROAR WAX-SEAL STUDIO
+
+Giữ toàn bộ tính năng hiện hành:
+
+- Tên người gửi.
+- Tên người nhận.
+- Lời chúc.
+- Lựa chọn phong cách thiệp.
+- Gợi ý tối đa hai dòng cà phê.
+- Đóng dấu sáp vàng.
+- Tạo link chia sẻ.
+- Chạm dấu sáp để mở thiệp.
+- Cào nhũ vàng nhận mã ưu đãi.
+- Âm thanh tương tác.
+
+Bổ sung quy trình tạo thiệp theo 6 bước:
+
+### Bước 1: Chọn dịp gửi thiệp
+
+Cho phép lựa chọn:
+
+- Sinh nhật.
+- Giáng sinh.
+- Năm mới.
+- Tết Nguyên đán.
+- Valentine.
+- Quốc tế Phụ nữ 8/3.
+- Phụ nữ Việt Nam 20/10.
+- Ngày Nhà giáo Việt Nam 20/11.
+- Ngày của Cha.
+- Ngày của Mẹ.
+- Kỷ niệm ngày cưới.
+- Chúc mừng thành công.
+- Khai trương.
+- Thăng chức.
+- Tốt nghiệp.
+- Cảm ơn.
+- Xin lỗi.
+- Động viên.
+- Tri ân khách hàng.
+- Tri ân đối tác.
+- Chào buổi sáng.
+- Không cần dịp đặc biệt.
+- Dịp tùy chỉnh.
+
+Toàn bộ danh sách có thể thêm, sửa, xóa, sắp xếp và kích hoạt trong CMS.
+
+### Bước 2: Chọn thiết kế thiệp
+
+Giữ 3 phong cách hiện hành:
+
+- Vàng Kim Đen – Black Gold.
+- Xanh Rừng – Forest Green.
+- Kem Mộc – Natural Cream.
+
+Bổ sung:
+
+- Đỏ Son – Imperial Red.
+- Xanh Đêm – Midnight Blue.
+- Trắng Ngọc – Pearl White.
+- Đồng Cổ – Antique Bronze.
+- Nâu Cà Phê – Coffee Brown.
+- Giáng Sinh – Christmas Edition.
+- Tết Việt – Lunar New Year Edition.
+- Signature Luxury.
+- Minimalist Edition.
+- ROAR 8 Personalities Collection.
+
+Mỗi template có:
+
+- Mã template.
+- Tên tiếng Việt.
+- Tên tiếng Anh.
+- Background.
+- Font chữ.
+- Màu chữ.
+- Màu viền.
+- Màu phong thư.
+- Kiểu dấu sáp.
+- Hiệu ứng chuyển động.
+- Nhạc nền.
+- Hình ảnh đại diện.
+- Trạng thái kích hoạt.
+- Phân loại miễn phí hoặc đặc biệt.
+
+Cho phép xem trước thiệp theo thời gian thực.
+
+### Bước 3: Cá nhân hóa thông điệp
+
+Thông tin bao gồm:
+
+- Tên người gửi.
+- Tên người nhận.
+- Tiêu đề thiệp.
+- Lời chúc chính.
+- Chữ ký.
+- Thông điệp bí mật tùy chọn.
+- Ngôn ngữ.
+- Ngày gửi.
+- Ngày cho phép mở thiệp.
+- Múi giờ.
+- Hình ảnh đính kèm tùy chọn.
+- Video ngắn tùy chọn.
+- Lời chúc ghi âm tùy chọn.
+- Nhạc nền tùy chọn.
+
+Cho phép người dùng chọn:
+
+- Hiển thị danh tính người gửi.
+- Ẩn danh người gửi.
+- Tiết lộ người gửi sau khi mở thiệp.
+- Thiệp chỉ được mở sau thời điểm xác định.
+- Thiệp riêng tư có mã PIN.
+
+Không tự động phát âm thanh trước khi có tương tác người dùng.
+
+### Bước 4: AI Greeting Assistant
+
+Tích hợp AI hỗ trợ viết lời chúc.
+
+Tên chức năng:
+
+ROAR Greeting AI
+
+Người dùng có thể lựa chọn:
+
+Mối quan hệ:
+
+- Bạn bè.
+- Người yêu.
+- Vợ/chồng.
+- Cha mẹ.
+- Anh chị em.
+- Đồng nghiệp.
+- Cấp trên.
+- Nhân viên.
+- Khách hàng.
+- Đối tác.
+- Thầy cô.
+- Người đặc biệt.
+
+Phong cách:
+
+- Tình cảm.
+- Trang trọng.
+- Hài hước.
+- Trẻ trung.
+- Tinh tế.
+- Chuyên nghiệp.
+- Truyền cảm hứng.
+- Lãng mạn.
+- Ngắn gọn.
+- Sâu sắc.
+- Phong cách ROAR Coffee.
+
+Độ dài:
+
+- Ngắn.
+- Vừa.
+- Dài.
+
+Ngôn ngữ:
+
+- Tiếng Việt.
+- Tiếng Anh.
+- Song ngữ Việt – Anh.
+
+AI tạo 3 phương án lời chúc cho mỗi yêu cầu.
+
+Bổ sung các hành động:
+
+- Viết lại.
+- Rút gọn.
+- Viết cảm xúc hơn.
+- Viết trang trọng hơn.
+- Viết hài hước hơn.
+- Dịch sang tiếng Anh.
+- Chuyển sang song ngữ.
+- Cá nhân hóa theo cá tính ROAR.
+
+Không tự động gửi dữ liệu cá nhân nhạy cảm đến AI khi không cần thiết.
+
+API key phải được bảo vệ phía server. Áp dụng giới hạn sử dụng, chống spam và kiểm soát chi phí AI.
+
+Nếu AI chưa được cấu hình, sử dụng thư viện lời chúc từ CMS thay vì báo lỗi hoặc tạo dữ liệu giả.
+
+### Bước 5: Chọn cà phê và quà tặng
+
+Cho phép lựa chọn một trong các hình thức:
+
+A. Chỉ gửi thiệp chúc mừng miễn phí.
+
+B. Gửi thiệp kèm gợi ý sản phẩm ROAR Coffee.
+
+C. Gửi thiệp kèm mã ưu đãi từ chương trình đang hoạt động.
+
+D. Mua voucher quà tặng trả trước.
+
+E. Mua cà phê thật tặng người nhận.
+
+F. Mua hộp quà cao cấp.
+
+G. Tặng quyền lựa chọn cà phê trong một ngân sách xác định.
+
+H. Tặng gói cà phê định kỳ.
+
+Phân biệt rõ các hình thức trên.
+
+Không được hiển thị sản phẩm được gợi ý như một món quà đã thanh toán.
+
+Dữ liệu sản phẩm phải lấy trực tiếp từ Product CMS:
+
+- Product ID.
+- SKU.
+- Tên sản phẩm song ngữ.
+- Hình ảnh.
+- Mô tả.
+- Biến thể sản phẩm.
+- Khối lượng.
+- Giá bán.
+- Tồn kho.
+- Trạng thái kinh doanh.
+- Đường dẫn sản phẩm.
+
+Cho phép gợi ý sản phẩm dựa trên:
+
+- Gu thưởng thức.
+- Phương pháp pha.
+- Cá tính người nhận.
+- Ngân sách.
+- Dịp tặng.
+- Danh mục sản phẩm.
+- Tình trạng tồn kho.
+
+### Bước 6: Xem trước và đóng dấu sáp
+
+Hiển thị bản xem trước chính xác của trải nghiệm người nhận.
+
+Cho phép:
+
+- Quay lại chỉnh sửa.
+- Xem trước trên mobile.
+- Xem trước trên desktop.
+- Kiểm tra lời chúc.
+- Kiểm tra sản phẩm đính kèm.
+- Kiểm tra điều kiện mã ưu đãi.
+- Đóng dấu sáp.
+- Tạo thiệp.
+- Tạo link duy nhất.
+- Tạo mã QR.
+- Sao chép link.
+- Chia sẻ trực tiếp.
+- Tải ảnh thiệp PNG/JPG.
+- Tải QR Code PNG/SVG.
+- Tạo phiên bản thiệp in.
+
+Chỉ tạo thiệp sau khi các thông tin bắt buộc hợp lệ.
+
+## 5. ROAR 8 PERSONALITIES – HỆ THỐNG 8 CÁ TÍNH
+
+QUAN TRỌNG:
+
+Kể từ ngày 05/12/2026, ROAR Coffee chính thức sử dụng 8 cá tính thương hiệu, không còn sử dụng hệ thống 7 cá tính.
+
+Cập nhật đồng bộ tất cả các module có liên quan.
+
+| ID | Linh vật | English | Giá trị đại diện đề xuất | Màu sắc đề xuất |
+|---|---|---|---|---|
+| P01 | Hổ | THE TIGER | Bản lĩnh, mạnh mẽ | Cam hổ, đen |
+| P02 | Sư tử | THE LION | Lãnh đạo, tự tin | Vàng kim |
+| P03 | Cáo | THE FOX | Sáng tạo, linh hoạt | Nâu đỏ |
+| P04 | Đại bàng | THE EAGLE | Tầm nhìn, khát vọng | Xanh navy |
+| P05 | Cú mèo | THE OWL | Trí tuệ, sâu sắc | Tím đêm |
+| P06 | Sói | THE WOLF | Kiên định, đồng hành | Xám bạc |
+| P07 | Báo đen | THE BLACK PANTHER | Khí chất, độc bản | Đen, vàng kim |
+| P08 | Rồng | THE DRAGON | Uy quyền, vươn tầm | Đỏ son, vàng kim |
+
+Màu sắc và diễn giải cá tính phải cho phép điều chỉnh trong CMS theo Brand Book chính thức.
+
+Riêng THE DRAGON:
+
+- Lấy cảm hứng từ hình tượng Rồng Việt Nam.
+- Thể hiện bản sắc phương Đông.
+- Hình ảnh uy nghi, thanh thoát, cao cấp.
+- Không sử dụng mặc định hình tượng rồng phương Tây.
+- Tinh thần đề xuất: Vượt giới hạn. Kiến tạo di sản.
+- English: Beyond Limits. Create Your Legacy.
+
+Không tự tạo SKU hoặc dòng sản phẩm thương mại mới cho Rồng nếu chưa có trong Product CMS.
+
+### Bộ sưu tập thiệp 8 cá tính
+
+Mỗi cá tính xây dựng một bộ sưu tập riêng bao gồm:
+
+- Phong thư.
+- Background.
+- Dấu sáp.
+- Hình ảnh linh vật.
+- Màu nhận diện.
+- Hiệu ứng mở thiệp.
+- Âm thanh.
+- Lời chúc mẫu.
+- Thông điệp cá tính.
+- Gợi ý sản phẩm.
+- Mẫu thiệp theo dịp.
+- Ảnh chia sẻ mạng xã hội.
+
+Bổ sung chức năng:
+
+Choose Their ROAR Personality.
+
+Tiếng Việt:
+
+Bạn nhìn thấy cá tính nào ở người mình trân quý?
+
+Cho phép người gửi lựa chọn cá tính phù hợp với người nhận.
+
+Bổ sung bài trắc nghiệm 8–12 câu hỏi giúp khám phá cá tính cà phê.
+
+Kết quả trả về:
+
+- Cá tính chính.
+- Cá tính phụ.
+- Thông điệp cá nhân hóa.
+- Mẫu thiệp phù hợp.
+- Gợi ý cà phê.
+- Nút chia sẻ kết quả.
+- Nút gửi thiệp cho bạn bè.
+
+Kết quả trắc nghiệm chỉ mang tính giải trí và khám phá sở thích, không phải đánh giá tâm lý chuyên nghiệp.
+
+## 6. TRẢI NGHIỆM MỞ THIỆP – GIFT UNSEAL EXPERIENCE
+
+Thiết kế trải nghiệm tương tác cao cấp theo trình tự:
+
+### Scene 01 – The Arrival
+
+Hiển thị phong thư đóng kín.
+
+Nội dung:
+
+Bạn vừa nhận được một tấm thiệp từ [Tên người gửi].
+
+A special message is waiting for you.
+
+Hiển thị tên người nhận và dấu sáp cá nhân hóa.
+
+### Scene 02 – The Golden Seal
+
+Người nhận chạm vào dấu sáp.
+
+Bổ sung:
+
+- Hiệu ứng dấu sáp tách ra.
+- Ánh sáng vàng nhẹ.
+- Hiệu ứng hạt bụi vàng.
+- Âm thanh bóc dấu sáp.
+- Animation mở phong thư.
+- Chế độ giảm chuyển động cho người dùng nhạy cảm.
+
+### Scene 03 – The Personal Message
+
+Hiển thị:
+
+- Tiêu đề.
+- Lời chúc.
+- Tên người gửi.
+- Chữ ký.
+- Hình ảnh.
+- Video.
+- Ghi âm.
+- Cá tính ROAR được chọn.
+
+Bổ sung nút:
+
+Lưu lời chúc – Save Your Message.
+
+### Scene 04 – The Golden Surprise
+
+Nếu thiệp có ưu đãi hoặc quà tặng hợp lệ, hiển thị lớp nhũ vàng.
+
+Người dùng cào bằng ngón tay hoặc chuột.
+
+Bổ sung nút mở nhanh để đảm bảo accessibility.
+
+Sau khi mở, hệ thống hiển thị một trong các nội dung:
+
+- Mã ưu đãi.
+- Voucher đã thanh toán.
+- Sản phẩm được tặng.
+- Quyền lựa chọn quà.
+- Thông điệp bí mật.
+- Điểm thưởng.
+- Gợi ý cà phê.
+
+Không hiển thị phần thưởng không tồn tại hoặc tạo mã ngẫu nhiên phía client.
+
+Mọi mã ưu đãi và phần thưởng phải được xác thực phía server.
+
+### Scene 05 – Discover Your Coffee
+
+Hiển thị các sản phẩm được người gửi lựa chọn hoặc gợi ý từ CMS.
+
+Có nút:
+
+- Khám phá cà phê.
+- Thêm vào giỏ hàng.
+- Áp dụng ưu đãi.
+- Nhận quà đã thanh toán.
+- Chọn biến thể sản phẩm được phép.
+
+### Scene 06 – Pass the Warmth Forward
+
+Đây là bước tạo vòng lặp lan truyền.
+
+Hiển thị:
+
+Một lời chúc đẹp xứng đáng được tiếp nối.
+
+A little kindness deserves to be shared.
+
+Các CTA:
+
+- Gửi thiệp cảm ơn.
+- Tạo thiệp cho bạn bè.
+- Gửi một món cà phê.
+- Khám phá cá tính của bạn.
+- Chia sẻ trải nghiệm.
+
+Không ép buộc người nhận phải chia sẻ để nhận quà đã được thanh toán hoặc ưu đãi đã được cấp.
+
+## 7. THƯ VIỆN DẤU SÁP
+
+Phát triển ROAR Wax-Seal Collection.
+
+Bao gồm:
+
+- Logo ROAR Coffee chính thức.
+- 8 linh vật ROAR.
+- Trái tim.
+- Ngôi sao.
+- Hạt cà phê.
+- Phin cà phê.
+- Bông tuyết.
+- Hoa mai.
+- Hoa đào.
+- Chữ cái A–Z.
+- Dấu sáp cá nhân hóa tên.
+- Dấu sáp doanh nghiệp được phê duyệt.
+
+Chất liệu hiển thị:
+
+- Vàng kim.
+- Bạc.
+- Đồng cổ.
+- Đỏ sáp.
+- Xanh ngọc.
+- Đen ánh kim.
+- Trắng ngọc.
+
+Cho phép chọn hiệu ứng 2D hoặc 3D nhẹ, phù hợp với thiết bị.
+
+Không làm biến dạng hoặc thay đổi cấu trúc logo chính thức.
+
+## 8. ROAR DIGITAL GIFT CARD
+
+Xây dựng thẻ quà tặng trả trước.
+
+Các mệnh giá đề xuất:
+
+- 50.000 VNĐ.
+- 100.000 VNĐ.
+- 200.000 VNĐ.
+- 300.000 VNĐ.
+- 500.000 VNĐ.
+- 1.000.000 VNĐ.
+- Mệnh giá tùy chỉnh theo cấu hình CMS.
+
+Luồng hoạt động:
+
+1. Người gửi chọn giá trị thẻ.
+2. Chọn mẫu thiệp.
+3. Nhập lời chúc.
+4. Xem trước.
+5. Thanh toán qua cổng thanh toán được tích hợp.
+6. Server xác nhận giao dịch.
+7. Phát hành Gift Card.
+8. Gửi link hoặc QR Code.
+9. Người nhận mở thiệp.
+10. Nhận và sử dụng giá trị Gift Card.
+11. Theo dõi số dư hoặc trạng thái đã sử dụng.
+
+Gift Card phải có:
+
+- Mã duy nhất.
+- Giá trị ban đầu.
+- Giá trị còn lại.
+- Loại tiền tệ.
+- Trạng thái.
+- Ngày phát hành.
+- Thời hạn theo chính sách áp dụng.
+- Điều kiện sử dụng.
+- Lịch sử giao dịch.
+- Order ID.
+- Payment ID.
+
+Phân biệt Gift Card trả trước với Coupon khuyến mãi.
+
+Không kích hoạt Gift Card trước khi thanh toán được xác nhận phía server.
+
+Không ghi số dư trực tiếp từ dữ liệu phía client.
+
+Áp dụng transaction ledger và cơ chế chống sử dụng trùng lặp.
+
+Nếu hệ thống thanh toán hoặc điều kiện pháp lý chưa hoàn thiện, giữ module này ở trạng thái feature flag tắt cho đến khi được phê duyệt.
+
+## 9. BUY SOMEONE A COFFEE
+
+Phát triển chức năng:
+
+Tặng ai đó một món cà phê.
+
+Buy Someone a Coffee.
+
+Người gửi không cần biết trước địa chỉ giao hàng của người nhận.
+
+Quy trình:
+
+- Chọn sản phẩm.
+- Chọn biến thể.
+- Chọn số lượng.
+- Tạo thiệp.
+- Xác định phạm vi giao hàng và chi phí vận chuyển.
+- Thanh toán.
+- Nhận link quà tặng.
+- Gửi link cho người nhận.
+- Người nhận mở thiệp.
+- Người nhận xác nhận quà.
+- Người nhận nhập địa chỉ giao hàng.
+- Hệ thống tạo hoặc hoàn thiện đơn giao hàng.
+- Theo dõi trạng thái giao hàng.
+
+Xử lý đầy đủ các tình huống:
+
+- Hết hàng.
+- Thay đổi tồn kho.
+- Sản phẩm ngừng kinh doanh.
+- Người nhận từ chối quà.
+- Địa chỉ ngoài vùng phục vụ.
+- Phát sinh phí vận chuyển.
+- Quà chưa được nhận.
+- Hết thời hạn nhận quà.
+- Hủy hoặc hoàn tiền.
+- Giao hàng thất bại.
+
+Không tiết lộ địa chỉ người nhận cho người gửi nếu không có căn cứ hoặc sự đồng ý phù hợp.
+
+## 10. ROAR GIFT BOX
+
+Tích hợp danh mục hộp quà hiện hành.
+
+Cho phép xây dựng hộp quà theo ngân sách:
+
+- Everyday Gift.
+- Premium Gift.
+- Signature Gift.
+- Reserve Gift.
+- Corporate Gift.
+- Custom Gift.
+
+Tên bộ quà, giá và thành phần thực tế lấy từ CMS.
+
+Cho phép kết hợp các sản phẩm đang kinh doanh như:
+
+- Cà phê hạt rang.
+- Cà phê rang xay.
+- Cà phê hòa tan.
+- Phin cà phê.
+- Ly cà phê.
+- Phụ kiện.
+- Hạt dinh dưỡng.
+- Các sản phẩm khác trong danh mục.
+
+Cho phép:
+
+- Chọn hộp.
+- Chọn thành phần.
+- Chọn mẫu thiệp.
+- Chọn dấu sáp.
+- In lời chúc.
+- Tạo QR Code gắn vào hộp quà.
+- Xem trước cấu hình.
+- Kiểm tra tồn kho từng thành phần.
+- Tính giá tự động.
+- Đặt hàng.
+
+Không cho phép tạo cấu hình vượt quá kích thước hoặc giới hạn thực tế của hộp quà.
+
+## 11. ROAR GIFT CALENDAR
+
+Xây dựng tiện ích ghi nhớ ngày đặc biệt.
+
+Người dùng có thể lưu:
+
+- Sinh nhật bạn bè.
+- Sinh nhật người thân.
+- Ngày kỷ niệm.
+- Ngày cưới.
+- Ngày thành lập doanh nghiệp.
+- Dịp tri ân khách hàng.
+- Ngày lễ.
+- Sự kiện cá nhân.
+
+Tùy chọn nhắc trước:
+
+- 1 ngày.
+- 3 ngày.
+- 7 ngày.
+- 14 ngày.
+- 30 ngày.
+
+Kênh nhắc:
+
+- Email.
+- Thông báo trong tài khoản.
+- Web Push nếu người dùng đã cấp quyền.
+
+Chỉ gửi thông báo qua SMS, Zalo hoặc các kênh khác khi đã có tích hợp chính thức và sự đồng ý phù hợp.
+
+Cho phép:
+
+- Tạo thiệp trước.
+- Lưu bản nháp.
+- Hẹn giờ gửi qua kênh hỗ trợ.
+- Quản lý lịch.
+- Tắt nhắc nhở.
+- Xóa sự kiện.
+
+Không tự động gửi tin nhắn hoặc quảng cáo khi chưa được người dùng cho phép.
+
+## 12. ROAR GIFT COMMUNITY & VIRAL MARKETING
+
+Thiết kế vòng lặp tăng trưởng tự nhiên:
+
+Create → Seal → Share → Open → Discover → Purchase → Thank → Create Again.
+
+Bổ sung:
+
+- Thiệp cảm ơn.
+- Gửi thiệp tiếp nối.
+- Chia sẻ kết quả cá tính.
+- Referral link.
+- Điểm thưởng giới thiệu.
+- Bộ sưu tập thiệp yêu thích.
+- Lịch sử thiệp đã gửi.
+- Lịch sử thiệp đã nhận.
+- Bộ sưu tập dấu sáp đã mở khóa.
+- Thành tựu cộng đồng.
+
+Các thành tựu đề xuất:
+
+- First Gift.
+- Warm Heart.
+- Coffee Friend.
+- Gift Ambassador.
+- Signature Giver.
+- ROAR Personality Explorer.
+- Collector of 8 Personalities.
+
+Các thành tựu phải mang tính trải nghiệm, không khuyến khích spam hoặc gửi thiệp hàng loạt.
+
+Nếu tích hợp Lucky Gift hoặc phần thưởng ngẫu nhiên, phải có thể lệ, ngân sách, xác suất hoặc cơ chế phân bổ minh bạch và chỉ kích hoạt sau khi được kiểm tra các điều kiện pháp lý áp dụng.
+
+## 13. TÍCH HỢP CRM VÀ LOYALTY
+
+Tận dụng hệ thống thành viên hiện có.
+
+Không bắt buộc đăng nhập đối với:
+
+- Tạo thiệp miễn phí.
+- Xem mẫu thiệp.
+- Mở thiệp.
+- Đọc lời chúc.
+- Chia sẻ link.
+- Xem sản phẩm.
+
+Yêu cầu xác thực phù hợp đối với:
+
+- Quản lý tài sản quà tặng.
+- Thanh toán.
+- Quản lý Gift Card.
+- Tích điểm thành viên.
+- Lịch sử giao dịch.
+- Lịch nhắc.
+- Quản lý thiệp có nội dung riêng tư.
+
+Nếu phù hợp với hệ thống hiện hành, cho phép guest checkout.
+
+Các sự kiện Loyalty:
+
+- Mua quà thành công.
+- Giới thiệu khách hàng mới hợp lệ.
+- Người nhận hoàn thành đơn hàng đủ điều kiện.
+- Tham gia chiến dịch được phê duyệt.
+- Hoàn thành hoạt động cộng đồng hợp lệ.
+
+Không phát điểm thưởng chỉ dựa trên lượt click hoặc tạo thiệp không giới hạn.
+
+Áp dụng ngân sách thưởng, điều kiện tối thiểu và cơ chế chống gian lận.
+
+## 14. ROAR CORPORATE GIFTING
+
+Phát triển module quà tặng doanh nghiệp.
+
+Đối tượng:
+
+- Doanh nghiệp.
+- Bộ phận Marketing.
+- Bộ phận Nhân sự.
+- Bộ phận Sales.
+- Đại lý.
+- Nhà phân phối.
+- Đối tác.
+
+Tính năng:
+
+- Tạo chiến dịch quà tặng.
+- Tạo mẫu thiệp doanh nghiệp.
+- Đồng thương hiệu với ROAR Coffee.
+- Upload logo doanh nghiệp.
+- Upload danh sách người nhận từ Excel/CSV.
+- Cá nhân hóa tên và lời chúc hàng loạt.
+- Tạo mã quà tặng riêng cho từng người.
+- Tạo QR Code hàng loạt.
+- Kiểm tra dữ liệu trước khi phát hành.
+- Phân bổ ngân sách.
+- Theo dõi trạng thái.
+- Xuất báo cáo.
+- Yêu cầu báo giá.
+- Quản lý đơn hàng doanh nghiệp.
+
+Báo cáo chiến dịch:
+
+- Tổng số thiệp.
+- Số thiệp đã phát hành.
+- Số thiệp đã mở.
+- Số quà đã nhận.
+- Số quà chưa nhận.
+- Chi phí quà tặng.
+- Chi phí vận chuyển.
+- Ngân sách còn lại.
+
+Áp dụng phân quyền theo tổ chức và chiến dịch.
+
+## 15. CMS – ROAR GIFT ADMIN CENTER
+
+Bổ sung chuyên mục ROAR GIFT vào CMS hiện hành.
+
+Không tạo hệ thống đăng nhập quản trị riêng nếu có thể tái sử dụng hệ thống hiện có.
+
+### Các module quản trị
+
+| Mã | Module | Chức năng |
+|---|---|---|
+| G01 | Gift Dashboard | Tổng quan hoạt động |
+| G02 | Greeting Templates | Quản lý mẫu thiệp |
+| G03 | Gift Occasions | Quản lý dịp tặng |
+| G04 | Wax-Seal Library | Quản lý dấu sáp |
+| G05 | ROAR Personalities | Quản lý 8 cá tính |
+| G06 | Greeting Library | Quản lý lời chúc mẫu |
+| G07 | AI Configuration | Quản lý AI và ngân sách |
+| G08 | Media Library | Hình ảnh, âm thanh, video |
+| G09 | Gift Management | Quản lý thiệp và quà |
+| G10 | Gift Card Management | Quản lý thẻ quà tặng |
+| G11 | Voucher Campaigns | Quản lý mã ưu đãi |
+| G12 | Gift Box Builder | Quản lý hộp quà |
+| G13 | Corporate Gifts | Quản lý doanh nghiệp |
+| G14 | Referral & Loyalty | Quản lý điểm và giới thiệu |
+| G15 | Campaign Manager | Quản lý chiến dịch |
+| G16 | Gift Calendar | Quản lý cấu hình lịch |
+| G17 | Notification Center | Quản lý thông báo |
+| G18 | Gift Analytics | Phân tích dữ liệu |
+| G19 | Fraud Prevention | Kiểm soát gian lận |
+| G20 | Privacy & Security | Quyền riêng tư |
+| G21 | Gift Settings | Cấu hình tổng thể |
+| G22 | Feature Flags | Bật/tắt chức năng |
+| G23 | Audit Log | Nhật ký quản trị |
+
+Mỗi module quản trị phù hợp phải có:
+
+- Thêm.
+- Sửa.
+- Xóa hoặc lưu trữ.
+- Nhân bản.
+- Tìm kiếm.
+- Bộ lọc.
+- Phân trang.
+- Sắp xếp.
+- Import.
+- Export.
+- Kích hoạt.
+- Vô hiệu hóa.
+- Xem trước.
+- Lịch sử thay đổi.
+- Phân quyền.
+
+Không xóa cứng dữ liệu giao dịch tài chính hoặc dữ liệu cần lưu giữ theo quy định.
+
+## 16. GIFT CAMPAIGN ENGINE
+
+Cho phép Marketing tạo chiến dịch mà không cần chỉnh sửa code.
+
+Ví dụ:
+
+- Christmas Coffee Wishes.
+- ROAR Lunar New Year.
+- Send a Coffee to Your Friend.
+- ROAR Birthday Club.
+- Discover Your ROAR Personality.
+- 8 Personalities – 8 Stories.
+- Dragon Reserve Experience.
+- Thank You with Coffee.
+- ROAR Corporate Appreciation.
+
+Mỗi campaign gồm:
+
+- Campaign ID.
+- Tên.
+- Banner.
+- Landing Page.
+- Ngày bắt đầu.
+- Ngày kết thúc.
+- Template áp dụng.
+- Dấu sáp áp dụng.
+- Nhóm khách hàng.
+- Danh mục sản phẩm.
+- Điều kiện ưu đãi.
+- Ngân sách.
+- Giới hạn số lượt.
+- Trạng thái.
+- UTM.
+- KPI.
+
+Không bắt buộc phải phát hành voucher cho tất cả các thiệp.
+
+Admin có thể cấu hình các thiệp chỉ mang thông điệp tinh thần, không kèm ưu đãi thương mại.
+
+## 17. GIFT ANALYTICS DASHBOARD
+
+Xây dựng dashboard quản trị đo lường toàn bộ hành trình.
+
+Các chỉ số:
+
+- Tổng thiệp được tạo.
+- Số người tạo thiệp duy nhất.
+- Số link chia sẻ.
+- Số thiệp được mở.
+- Tỷ lệ mở thiệp.
+- Tỷ lệ hoàn thành hiệu ứng mở.
+- Số lượt cào nhũ.
+- Số mã được nhận.
+- Số mã được sử dụng.
+- Số sản phẩm được click.
+- Số lượt thêm vào giỏ.
+- Số đơn hàng phát sinh.
+- Doanh thu quà tặng.
+- Doanh thu từ người nhận thiệp.
+- Chi phí ưu đãi.
+- Giá vốn quà tặng.
+- Chi phí AI.
+- Chi phí vận chuyển hỗ trợ.
+- Lợi nhuận đóng góp.
+- Số khách hàng mới.
+- Tỷ lệ khách hàng quay lại.
+- Tỷ lệ tạo thiệp tiếp nối.
+- Viral K-factor.
+
+Phân tích theo:
+
+- Ngày.
+- Tuần.
+- Tháng.
+- Quý.
+- Năm.
+- Chiến dịch.
+- Dịp tặng.
+- Mẫu thiệp.
+- Cá tính.
+- Nguồn traffic.
+- Thiết bị.
+- Kênh chia sẻ.
+- Sản phẩm.
+- Khách hàng mới/cũ.
+
+Tracking events đề xuất:
+
+- gift_studio_viewed
+- gift_creation_started
+- gift_template_selected
+- gift_personality_selected
+- gift_ai_greeting_generated
+- gift_previewed
+- gift_created
+- gift_share_clicked
+- gift_qr_downloaded
+- gift_opened
+- gift_seal_broken
+- gift_message_viewed
+- gift_scratch_completed
+- gift_reward_revealed
+- gift_voucher_claimed
+- gift_voucher_redeemed
+- gift_product_clicked
+- gift_add_to_cart
+- gift_checkout_started
+- gift_purchase_completed
+- gift_thank_you_created
+- gift_recipient_became_sender
+- gift_referral_converted
+
+Phân biệt click nút chia sẻ với gửi thiệp thành công. Không giả định rằng hệ thống có thể xác minh việc gửi qua ứng dụng bên ngoài.
+
+Chỉ số Viral K-factor ưu tiên đo bằng số người tạo thiệp mới thực tế được quy thuộc cho từng nhóm người gửi ban đầu, có loại trừ trùng lặp và gian lận.
+
+Không sử dụng số liệu giả trong dashboard production.
+
+## 18. DATABASE & BACKEND ARCHITECTURE
+
+Kiểm tra database hiện hành trước khi bổ sung schema.
+
+Các entity đề xuất:
+
+- GiftTemplate.
+- GiftOccasion.
+- WaxSeal.
+- ROARPersonality.
+- GreetingTemplate.
+- GiftMessage.
+- GiftMedia.
+- GiftCard.
+- GiftCardTransaction.
+- GiftReward.
+- GiftRewardClaim.
+- GiftProduct.
+- GiftOrder.
+- GiftCampaign.
+- GiftEvent.
+- GiftReferral.
+- GiftCalendarEvent.
+- GiftNotification.
+- GiftCorporateAccount.
+- GiftCorporateCampaign.
+- GiftRecipient.
+- GiftAuditLog.
+- GiftFeatureFlag.
+
+Mỗi entity cần xác định:
+
+- Primary key.
+- Foreign key.
+- Unique constraint.
+- Index.
+- Created at.
+- Updated at.
+- Owner ID nếu có.
+- Trạng thái.
+- Soft delete hoặc archive nếu phù hợp.
+
+API chức năng đề xuất:
+
+- Lấy danh sách template.
+- Lấy danh sách dịp tặng.
+- Lấy danh sách cá tính.
+- Lấy danh sách dấu sáp.
+- Tạo thiệp.
+- Cập nhật bản nháp.
+- Xem thiệp.
+- Ghi nhận lượt mở.
+- Xác thực mã PIN.
+- Xác thực điều kiện mở theo thời gian.
+- Nhận phần thưởng.
+- Áp dụng voucher.
+- Phát hành Gift Card.
+- Kiểm tra số dư.
+- Tạo đơn quà tặng.
+- Xác nhận nhận quà.
+- Cập nhật địa chỉ giao hàng.
+- Xuất QR Code.
+- Tạo báo cáo.
+
+Áp dụng idempotency cho các giao dịch thanh toán, nhận quà và sử dụng phần thưởng.
+
+Sử dụng transaction database để tránh sử dụng đồng thời cùng một mã hoặc cùng một số dư.
+
+## 19. CHIA SẺ MẠNG XÃ HỘI VÀ QR CODE
+
+Hỗ trợ:
+
+- Facebook.
+- Messenger.
+- Zalo.
+- WhatsApp.
+- Telegram.
+- Email.
+- Sao chép link.
+- Web Share API trên mobile.
+
+Sử dụng share mechanism được hỗ trợ thực tế của từng nền tảng.
+
+Nếu không hỗ trợ chia sẻ trực tiếp, cung cấp phương án sao chép link.
+
+Tự động tạo Open Graph Image cho mỗi thiệp.
+
+Ảnh chia sẻ mặc định gồm:
+
+- Logo ROAR Coffee.
+- Mẫu phong thư.
+- Dấu sáp.
+- Chủ đề.
+- Thông điệp mời mở thiệp.
+- Tên thương hiệu.
+- CTA.
+
+Không hiển thị mặc định lời chúc riêng tư, mã quà, mã PIN, thông tin liên hệ hoặc giá trị quà tặng trong Open Graph metadata.
+
+Cho phép tạo ảnh theo tỷ lệ:
+
+- 1:1.
+- 4:5.
+- 9:16.
+- 1.91:1.
+
+Tích hợp QR Code dẫn tới đường dẫn thiệp duy nhất.
+
+## 20. UI/UX VÀ BRAND DESIGN SYSTEM
+
+Tuân thủ CIP chính thức của ROAR Coffee.
+
+Sử dụng logo chính thức từ Asset Library.
+
+Không tái tạo logo bằng AI hoặc thay đổi tỷ lệ.
+
+Định hướng giao diện:
+
+- Premium.
+- Minimalist.
+- Emotional.
+- Modern.
+- Vietnamese identity.
+- Cinematic nhẹ.
+- Interactive.
+- Refined luxury.
+
+Màu chủ đạo đề xuất:
+
+- Forest Green.
+- Deep Black.
+- Champagne Gold.
+- Natural Cream.
+
+Màu và font chính xác phải kế thừa design token hiện hành hoặc Brand Book được phê duyệt.
+
+Sử dụng hiệu ứng:
+
+- Metallic gold.
+- Embossed wax seal.
+- Soft spotlight.
+- Paper texture.
+- Envelope opening.
+- Golden dust.
+- Subtle animation.
+
+Không lạm dụng hiệu ứng, âm thanh hoặc animation gây chậm website.
+
+### Trang chủ ROAR GIFT
+
+Thiết kế các section:
+
+1. Hero – Trao hương vị. Gửi tâm ý.
+2. Tạo thiệp ngay.
+3. Trải nghiệm thiệp mẫu.
+4. Hướng dẫn 3 bước.
+5. Bộ sưu tập theo dịp.
+6. ROAR 8 Personalities.
+7. Tặng một món cà phê.
+8. Gift Card.
+9. Gift Box.
+10. Quà tặng doanh nghiệp.
+11. Những mẫu thiệp nổi bật.
+12. Câu hỏi thường gặp.
+13. CTA cuối trang.
+
+Trải nghiệm tạo thiệp tối ưu để người dùng có thể hoàn thành một thiệp cơ bản trong khoảng 30–60 giây.
+
+Các tính năng nâng cao được mở rộng tùy chọn, không bắt buộc người dùng điền tất cả thông tin.
+
+## 21. BẢO MẬT, QUYỀN RIÊNG TƯ VÀ CHỐNG GIAN LẬN
+
+Yêu cầu bắt buộc:
+
+- Gift ID khó đoán.
+- Không sử dụng ID tuần tự công khai.
+- Server-side validation.
+- Sanitization nội dung.
+- Chống XSS.
+- Chống CSRF nếu áp dụng.
+- Chống injection.
+- Rate limiting.
+- CAPTCHA theo mức độ rủi ro.
+- Chống tạo thiệp hàng loạt bất thường.
+- Kiểm soát nội dung lạm dụng.
+- Kiểm tra định dạng và dung lượng file upload.
+- Kiểm soát truy cập media riêng tư.
+- Không lưu API key phía frontend.
+- Không lưu thông tin thanh toán nhạy cảm không cần thiết.
+- Webhook thanh toán phải xác minh chữ ký.
+- Phân quyền quản trị theo vai trò.
+- Audit log.
+- Backup và rollback.
+
+Không đưa thông tin cá nhân vào URL.
+
+Các thiệp cá nhân phải được cấu hình noindex theo mặc định.
+
+Cho phép người gửi:
+
+- Xóa thiệp.
+- Vô hiệu hóa link.
+- Thu hồi quyền truy cập.
+- Thay đổi mã PIN khi phù hợp.
+- Quản lý nội dung và thời gian lưu giữ.
+
+Nếu thu hồi thiệp có quà đã thanh toán, phải tách biệt quyền truy cập lời chúc với quyền tài sản của người nhận và áp dụng chính sách giao dịch hợp lệ.
+
+Cho phép người nhận:
+
+- Báo cáo nội dung không phù hợp.
+- Từ chối quà.
+- Yêu cầu xóa thông tin cá nhân theo quy định áp dụng.
+
+Không cho phép người ngoài truy cập danh sách thiệp của người khác.
+
+Không tự động đưa người nhận vào danh sách Marketing nếu chưa có sự đồng ý hợp lệ.
+
+## 22. SEO, PERFORMANCE VÀ ACCESSIBILITY
+
+Các trang công khai như Gift Home, Gift Collection và Gift Business cần:
+
+- SEO title.
+- Meta description.
+- Canonical URL.
+- Open Graph.
+- Sitemap phù hợp.
+- Structured data khi có căn cứ.
+- Hreflang cho tiếng Việt và tiếng Anh.
+
+Các trang thiệp riêng tư không được đưa vào sitemap công khai.
+
+Tối ưu:
+
+- Lazy loading.
+- Image compression.
+- WebP/AVIF.
+- Code splitting.
+- Caching phù hợp.
+- Server response time.
+- Mobile performance.
+- Reduced motion.
+- Keyboard navigation.
+- Screen reader.
+- Contrast.
+- Alt text.
+- Nút mở nhanh thay cho thao tác cào.
+
+Mục tiêu kỹ thuật tham chiếu:
+
+- LCP không quá 2,5 giây.
+- INP không quá 200 ms.
+- CLS không quá 0,1.
+
+Đánh giá bằng dữ liệu kiểm thử và dữ liệu thực tế khi có.
+
+Không đánh đổi bảo mật hoặc quyền riêng tư để cải thiện caching.
+
+## 23. NỘI DUNG SONG NGỮ
+
+Toàn bộ nội dung mới hỗ trợ:
+
+VI – Tiếng Việt.
+
+EN – English.
+
+Bao gồm:
+
+- Giao diện.
+- Template.
+- CTA.
+- Thông báo.
+- Lời chúc.
+- Cá tính.
+- Điều khoản.
+- Email.
+- Báo cáo khách hàng.
+- Thông tin quà tặng.
+- Thông báo lỗi.
+
+Không dịch máy cứng nhắc.
+
+Ngôn ngữ thương hiệu phải:
+
+- Tinh tế.
+- Gần gũi.
+- Có cảm xúc.
+- Chuyên nghiệp.
+- Không phô trương.
+- Thể hiện bản sắc cà phê Việt Nam.
+
+Các CTA chính:
+
+- Tạo thiệp – Create a Card.
+- Đóng dấu sáp – Seal Your Message.
+- Gửi yêu thương – Share the Warmth.
+- Chạm để mở – Tap to Unseal.
+- Cào nhũ vàng – Reveal Your Surprise.
+- Nhận quà – Claim Your Gift.
+- Tặng cà phê – Gift a Coffee.
+- Gửi lời cảm ơn – Send Your Thanks.
+- Khám phá cá tính – Discover Your ROAR.
+
+## 24. LỘ TRÌNH TRIỂN KHAI
+
+Phát triển theo từng giai đoạn, tránh thay đổi đồng loạt gây lỗi website.
+
+### PHASE 1 – ROAR WAX-SEAL STUDIO 2.0
+
+Ưu tiên triển khai ngay:
+
+- Nâng cấp giao diện tạo thiệp.
+- Thư viện mẫu thiệp theo dịp.
+- 8 cá tính ROAR.
+- Bổ sung Rồng.
+- Thư viện dấu sáp.
+- AI viết lời chúc.
+- Thư viện lời chúc mẫu.
+- Xem trước theo thời gian thực.
+- QR Code.
+- Social Share.
+- Open Graph Image.
+- Thiệp cảm ơn.
+- Tạo thiệp tiếp nối.
+- Thống kê lượt tạo và mở.
+- CMS Template Manager.
+- CMS Personality Manager.
+- CMS Wax-Seal Manager.
+- Bảo mật và chống spam.
+
+### PHASE 2 – ROAR GIFT EXPERIENCE
+
+- Thiệp đa phương tiện.
+- Thiệp hẹn giờ mở.
+- Secret Message.
+- Secret Sender.
+- Thiệp riêng tư.
+- Coffee Personality Quiz.
+- Campaign Manager.
+- Voucher Engine.
+- Referral cơ bản.
+- Analytics nâng cao.
+
+### PHASE 3 – ROAR GIFT COMMERCE
+
+- Digital Gift Card.
+- Buy Someone a Coffee.
+- Gift Box Builder.
+- Choose Your Gift.
+- Thanh toán.
+- Quản lý đơn quà.
+- Quản lý nhận quà.
+- Tích hợp Loyalty.
+- Kiểm soát tài chính.
+
+Chỉ kích hoạt production sau khi hoàn tất kiểm thử giao dịch và xác nhận các chính sách cần thiết.
+
+### PHASE 4 – ROAR GIFT COMMUNITY
+
+- Gift Calendar.
+- Lịch sử gửi và nhận thiệp.
+- Bộ sưu tập dấu sáp.
+- Thành tựu cộng đồng.
+- Chương trình giới thiệu.
+- Quà tặng định kỳ.
+- Tích hợp CRM nâng cao.
+
+### PHASE 5 – ROAR CORPORATE GIFTING
+
+- Portal doanh nghiệp.
+- Thiệp đồng thương hiệu.
+- Import Excel/CSV.
+- Tạo thiệp hàng loạt.
+- Voucher riêng.
+- Phân bổ ngân sách.
+- Báo cáo chiến dịch.
+- Quản lý quà tặng doanh nghiệp.
+
+## 25. KIỂM THỬ VÀ TIÊU CHÍ NGHIỆM THU
+
+Phải kiểm thử các luồng:
+
+1. Người chưa đăng nhập tạo thiệp miễn phí.
+2. Người dùng tạo thiệp bằng AI.
+3. Người dùng chọn từng cá tính trong đủ 8 cá tính.
+4. Thiệp Rồng hiển thị đúng template.
+5. Tạo link và QR Code.
+6. Mở thiệp từ mobile.
+7. Mở thiệp từ Facebook/Zalo browser.
+8. Mở dấu sáp.
+9. Cào nhũ vàng.
+10. Mở nhanh bằng bàn phím hoặc nút hỗ trợ.
+11. Nhận voucher hợp lệ.
+12. Voucher hết hạn.
+13. Voucher đã sử dụng.
+14. Tạo thiệp cảm ơn.
+15. Thiệp có mã PIN.
+16. Thiệp chưa đến giờ mở.
+17. Chuyển ngôn ngữ VI/EN.
+18. Chọn biến thể sản phẩm.
+19. Kiểm tra tồn kho.
+20. Thanh toán thành công.
+21. Thanh toán thất bại.
+22. Webhook gửi lặp.
+23. Hai người cùng sử dụng một mã.
+24. Nhận quà đã thanh toán.
+25. Nhập địa chỉ giao hàng.
+26. Thu hồi quyền truy cập thiệp.
+27. Thiệp cũ vẫn hoạt động.
+28. CMS cập nhật template.
+29. CMS thay đổi cấu hình cá tính.
+30. Admin bật/tắt feature flag.
+31. Phân quyền quản trị.
+32. Không rò rỉ thông tin qua metadata.
+33. Dashboard ghi nhận chính xác.
+34. Không ảnh hưởng giỏ hàng và checkout hiện hành.
+35. Không ảnh hưởng các chuyên mục khác của ROAR Coffee.
+
+Bổ sung unit test, integration test và end-to-end test cho các luồng quan trọng.
+
+## 26. YÊU CẦU ĐẦU RA
+
+Không chỉ trình bày ý tưởng hoặc kế hoạch.
+
+Hãy thực hiện việc nâng cấp trực tiếp trên source code hiện hành trong phạm vi được cấp quyền.
+
+Trình tự:
+
+A. Audit hệ thống hiện tại.
+
+B. Xác định chức năng đã có và chức năng còn thiếu.
+
+C. Lập danh sách file và module cần cập nhật.
+
+D. Đề xuất database migration tương thích ngược.
+
+E. Triển khai Phase 1 hoàn chỉnh.
+
+F. Xây dựng các interface và kiến trúc mở rộng cho các phase tiếp theo.
+
+G. Triển khai các phase bổ sung khi đủ điều kiện kỹ thuật.
+
+H. Kiểm thử.
+
+I. Sửa lỗi.
+
+J. Tạo tài liệu quản trị CMS.
+
+K. Tạo báo cáo thay đổi.
+
+L. Cung cấp hướng dẫn deployment và rollback.
+
+Sau mỗi giai đoạn, báo cáo:
+
+- Tính năng hoàn thành.
+- File đã tạo.
+- File đã sửa.
+- Database migration.
+- API mới.
+- Module CMS mới.
+- Kết quả kiểm thử.
+- Vấn đề chưa xử lý.
+- Biến môi trường cần cấu hình.
+- Dịch vụ bên ngoài cần kết nối.
+- Rủi ro.
+- Trạng thái feature flag.
+- Hướng dẫn nghiệm thu.
+
+Không tuyên bố đã hoàn thành nếu chức năng mới chỉ có giao diện mà chưa có logic hoạt động.
+
+Không triển khai tự động lên production nếu chưa được cấp quyền hoặc chưa hoàn tất kiểm tra.
+
+## 27. TẦM NHÌN SẢN PHẨM
+
+ROAR GIFT không chỉ là một công cụ tạo thiệp.
+
+Đây là hệ sinh thái kết nối cảm xúc, cá nhân hóa quà tặng, khám phá cá tính, trải nghiệm cà phê Việt Nam và thương mại điện tử.
+
+Mỗi người có một cá tính riêng.
+
+Mỗi lời chúc mang một tâm ý riêng.
+
+Mỗi món cà phê có một câu chuyện riêng.
+
+ROAR COFFEE – 8 PERSONALITIES
+
+THE TIGER.
+THE LION.
+THE FOX.
+THE EAGLE.
+THE OWL.
+THE WOLF.
+THE BLACK PANTHER.
+THE DRAGON.
+
+8 cá tính. 8 khí chất. Một tinh thần ROAR.
+
+8 Personalities. 8 Characters. One ROAR Spirit.
+
+ROAR GIFT
+
+Trao hương vị. Gửi tâm ý.
+Give Coffee. Share Meaning.
+
+CREATE · SEAL · SHARE · SURPRISE
+
+ROAR COFFEE
+
+Khơi bản lĩnh. Đậm chất riêng.
+Igniting Courage. Defining Character.
+
+Hãy bắt đầu bằng việc audit source code hiện hành và triển khai PHASE 1 – ROAR WAX-SEAL STUDIO 2.0, đảm bảo toàn bộ các nguyên tắc trên.

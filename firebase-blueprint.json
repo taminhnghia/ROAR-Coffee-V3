@@ -1,0 +1,2036 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private player progress, inventory, upgrades, cloud-synced puzzle state, and admin-managed account moderation metadata.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "role": {
+          "type": "string",
+          "enum": ["player", "vip", "moderator", "admin"]
+        },
+        "accountStatus": {
+          "type": "string",
+          "enum": ["active", "banned"]
+        },
+        "banReason": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "adminNote": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "currentLevel": {
+          "type": "integer"
+        },
+        "highestLevel": {
+          "type": "integer"
+        },
+        "coins": {
+          "type": "integer"
+        },
+        "hearts": {
+          "type": "integer"
+        },
+        "maxHearts": {
+          "type": "integer"
+        },
+        "regenLevel": {
+          "type": "integer"
+        },
+        "lastHeartRegenAt": {
+          "type": "integer"
+        },
+        "hints": {
+          "type": "integer"
+        },
+        "bombs": {
+          "type": "integer"
+        },
+        "scans": {
+          "type": "integer"
+        },
+        "wands": {
+          "type": "integer"
+        },
+        "activeSkin": {
+          "type": "string",
+          "enum": ["neon", "ink", "arctic", "luxury"]
+        },
+        "unlockedSkins": {
+          "type": "array"
+        },
+        "dailyCubeCompletedDate": {
+          "type": "string",
+          "maxLength": 16
+        },
+        "dailyCubeBestTimeSec": {
+          "type": "integer"
+        },
+        "winStreak": {
+          "type": "integer"
+        },
+        "bestWinStreak": {
+          "type": "integer"
+        },
+        "totalStars": {
+          "type": "integer"
+        },
+        "loginStreakDay": {
+          "type": "integer"
+        },
+        "lastLoginClaimDate": {
+          "type": "string",
+          "maxLength": 16
+        },
+        "claimedPassTiers": {
+          "type": "array"
+        },
+        "claimedCmsPostIds": {
+          "type": "array"
+        },
+        "unlockedLevels": {
+          "type": "array"
+        },
+        "completedLevels": {
+          "type": "array"
+        },
+        "levelStars": {
+          "type": "object"
+        },
+        "totalCheckInDays": {
+          "type": "integer"
+        },
+        "totalCheckInCoins": {
+          "type": "integer"
+        },
+        "dailyIncomeDate": {
+          "type": "string",
+          "maxLength": 16
+        },
+        "dailyLevelsClearedToday": {
+          "type": "integer"
+        },
+        "claimedIncomeMilestones": {
+          "type": "array"
+        },
+        "lastLuckySpinDate": {
+          "type": "string",
+          "maxLength": 16
+        },
+        "remindersEnabled": {
+          "type": "boolean"
+        },
+        "reminderHour": {
+          "type": "integer"
+        },
+        "heartFullNotify": {
+          "type": "boolean"
+        },
+        "lastActivePlatform": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "lastSyncedAtMs": {
+          "type": "integer"
+        },
+        "totalScore": {
+          "type": "integer"
+        },
+        "bestTimedScore": {
+          "type": "integer"
+        },
+        "pvpWins": {
+          "type": "integer"
+        },
+        "blocksClearedTotal": {
+          "type": "integer"
+        },
+        "language": {
+          "type": "string",
+          "enum": ["vi", "en", "ja", "ko"]
+        },
+        "theme": {
+          "type": "string",
+          "enum": ["light", "dark"]
+        },
+        "friendIds": {
+          "type": "array"
+        },
+        "dailyMissionDate": {
+          "type": "string",
+          "maxLength": 16
+        },
+        "dailyMissions": {
+          "type": "array"
+        },
+        "activePuzzle": {
+          "type": "object"
+        },
+        "redeemedVouchers": {
+          "type": "array"
+        },
+        "referralCode": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "claimedReferralCode": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "weeklyScore": {
+          "type": "integer"
+        },
+        "weeklyKey": {
+          "type": "string",
+          "maxLength": 16
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "currentLevel",
+        "highestLevel",
+        "coins",
+        "hearts",
+        "maxHearts",
+        "regenLevel",
+        "lastHeartRegenAt",
+        "hints",
+        "bombs",
+        "scans",
+        "totalScore",
+        "bestTimedScore",
+        "pvpWins",
+        "blocksClearedTotal",
+        "language",
+        "theme",
+        "friendIds",
+        "dailyMissionDate",
+        "dailyMissions",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminRoleRecord": {
+      "title": "AdminRoleRecord",
+      "description": "Trusted RBAC registry mapping delegated Admin/Moderator UIDs.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin", "moderator"]
+        },
+        "grantedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "role",
+        "grantedBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CmsGameConfig": {
+      "title": "CmsGameConfig",
+      "description": "Global live-ops game configuration managed in Admin CMS (maintenance mode, broadcast banner, reward multipliers).",
+      "type": "object",
+      "properties": {
+        "configId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "maintenanceMode": {
+          "type": "boolean"
+        },
+        "maintenanceMessage": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "bannerEnabled": {
+          "type": "boolean"
+        },
+        "bannerText": {
+          "type": "string",
+          "maxLength": 180
+        },
+        "bannerTone": {
+          "type": "string",
+          "enum": ["info", "promo", "warning", "event"]
+        },
+        "coinRewardMultiplier": {
+          "type": "integer"
+        },
+        "startingCoins": {
+          "type": "integer"
+        },
+        "dailyRewardBonusCoins": {
+          "type": "integer"
+        },
+        "featuredEventTitle": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "isPublic": {
+          "type": "boolean"
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "configId",
+        "maintenanceMode",
+        "maintenanceMessage",
+        "bannerEnabled",
+        "bannerText",
+        "bannerTone",
+        "coinRewardMultiplier",
+        "startingCoins",
+        "dailyRewardBonusCoins",
+        "featuredEventTitle",
+        "isPublic",
+        "updatedBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CmsAnnouncement": {
+      "title": "CmsAnnouncement",
+      "description": "Admin-authored live news, patch notes, and claimable gift events.",
+      "type": "object",
+      "properties": {
+        "postId": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "body": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "category": {
+          "type": "string",
+          "enum": ["event", "update", "notice", "gift"]
+        },
+        "giftCoins": {
+          "type": "integer"
+        },
+        "giftWands": {
+          "type": "integer"
+        },
+        "isPublished": {
+          "type": "boolean"
+        },
+        "pinned": {
+          "type": "boolean"
+        },
+        "authorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "postId",
+        "title",
+        "body",
+        "category",
+        "giftCoins",
+        "giftWands",
+        "isPublished",
+        "pinned",
+        "authorId",
+        "authorName",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CmsFeaturedCube": {
+      "title": "CmsFeaturedCube",
+      "description": "Admin-curated official 3D puzzle cubes published to all players.",
+      "type": "object",
+      "properties": {
+        "levelId": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "shape": {
+          "type": "string",
+          "enum": ["cube3", "cube4", "cube5", "cube6", "lshape", "tarch", "frame", "cross"]
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "stopCount": {
+          "type": "integer"
+        },
+        "redirectCount": {
+          "type": "integer"
+        },
+        "portalPairs": {
+          "type": "integer"
+        },
+        "railCount": {
+          "type": "integer"
+        },
+        "multiHeadDensity": {
+          "type": "string",
+          "enum": ["low", "medium", "high"]
+        },
+        "rewardCoins": {
+          "type": "integer"
+        },
+        "isPublished": {
+          "type": "boolean"
+        },
+        "authorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "levelId",
+        "name",
+        "shape",
+        "seed",
+        "stopCount",
+        "redirectCount",
+        "portalPairs",
+        "railCount",
+        "multiHeadDensity",
+        "rewardCoins",
+        "isPublished",
+        "authorId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "LeaderboardEntry": {
+      "title": "LeaderboardEntry",
+      "description": "Public competitive ranking record containing zero PII.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "avatarInitials": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4
+        },
+        "highestLevel": {
+          "type": "integer"
+        },
+        "totalScore": {
+          "type": "integer"
+        },
+        "bestTimedScore": {
+          "type": "integer"
+        },
+        "pvpWins": {
+          "type": "integer"
+        },
+        "weeklyScore": {
+          "type": "integer"
+        },
+        "weeklyKey": {
+          "type": "string",
+          "maxLength": 16
+        },
+        "isPublic": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "avatarInitials",
+        "highestLevel",
+        "totalScore",
+        "bestTimedScore",
+        "pvpWins",
+        "isPublic",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PvPMatch": {
+      "title": "PvPMatch",
+      "description": "Real-time 1v1 online arrow puzzle race room.",
+      "type": "object",
+      "properties": {
+        "matchId": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 32,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "levelDifficulty": {
+          "type": "integer"
+        },
+        "totalBlocks": {
+          "type": "integer"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["waiting", "playing", "finished"]
+        },
+        "hostId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "hostName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "hostProgress": {
+          "type": "integer"
+        },
+        "hostScore": {
+          "type": "integer"
+        },
+        "guestId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "guestName": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "guestProgress": {
+          "type": "integer"
+        },
+        "guestScore": {
+          "type": "integer"
+        },
+        "winnerId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "wagerCoins": {
+          "type": "integer"
+        },
+        "startedAt": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "matchId",
+        "seed",
+        "levelDifficulty",
+        "totalBlocks",
+        "status",
+        "hostId",
+        "hostName",
+        "hostProgress",
+        "hostScore",
+        "guestId",
+        "guestName",
+        "guestProgress",
+        "guestScore",
+        "winnerId",
+        "startedAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CmsVoucherOffer": {
+      "title": "CmsVoucherOffer",
+      "description": "Admin-managed ROAR Coffee reward vouchers redeemable with in-game coins.",
+      "type": "object",
+      "properties": {
+        "voucherId": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "subtitle": {
+          "type": "string",
+          "maxLength": 180
+        },
+        "discountBadge": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24
+        },
+        "costCoins": {
+          "type": "integer"
+        },
+        "validDays": {
+          "type": "integer"
+        },
+        "codePrefix": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 16,
+          "pattern": "^[A-Z0-9\\-]+$"
+        },
+        "isPublished": {
+          "type": "boolean"
+        },
+        "authorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "voucherId",
+        "title",
+        "subtitle",
+        "discountBadge",
+        "costCoins",
+        "validDays",
+        "codePrefix",
+        "isPublished",
+        "authorId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "GiftCard": {
+      "title": "GiftCard",
+      "description": "Interactive Wax-Seal digital gift card with personalized greeting, coffee set slugs, and voucher code.",
+      "type": "object",
+      "properties": {
+        "giftToken": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "creatorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "senderName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "recipientName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "cardTheme": {
+          "type": "string",
+          "enum": ["gold", "emerald", "cream"]
+        },
+        "voucherCode": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 32
+        },
+        "giftSummaryVi": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "giftSummaryEn": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "productSlugs": {
+          "type": "array"
+        },
+        "audioMood": {
+          "type": "string",
+          "maxLength": 24
+        },
+        "openedCount": {
+          "type": "integer"
+        },
+        "claimedAt": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "isPublic": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "giftToken",
+        "creatorId",
+        "senderName",
+        "recipientName",
+        "message",
+        "cardTheme",
+        "voucherCode",
+        "giftSummaryVi",
+        "giftSummaryEn",
+        "productSlugs",
+        "audioMood",
+        "openedCount",
+        "isPublic",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "GroupOrderRoom": {
+      "title": "GroupOrderRoom",
+      "description": "Real-time collaborative office group coffee order room with tiered discounts and automatic per-member bill split.",
+      "type": "object",
+      "properties": {
+        "roomCode": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 32,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "roomName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "hostUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "hostName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "status": {
+          "type": "string",
+          "enum": ["open", "locked"]
+        },
+        "entries": {
+          "type": "array"
+        },
+        "isPublic": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "roomCode",
+        "roomName",
+        "hostUid",
+        "hostName",
+        "status",
+        "entries",
+        "isPublic",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CoffeePassport": {
+      "title": "CoffeePassport",
+      "description": "Owner-isolated Vietnamese Coffee Tasting Passport stamps, tasting logs, smart restock schedule, and Birthday Club perks.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "stampedRegions": {
+          "type": "array"
+        },
+        "tastingNotes": {
+          "type": "object"
+        },
+        "claimedMilestones": {
+          "type": "array"
+        },
+        "birthdayMonth": {
+          "type": "integer"
+        },
+        "birthdayDay": {
+          "type": "integer"
+        },
+        "birthdayVoucherCode": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "restockBagGrams": {
+          "type": "integer"
+        },
+        "restockCupsPerDay": {
+          "type": "integer"
+        },
+        "restockMethod": {
+          "type": "string",
+          "maxLength": 24
+        },
+        "restockStartDate": {
+          "type": "string",
+          "maxLength": 16
+        },
+        "restockProductSlug": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "stampedRegions",
+        "claimedMilestones",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "GameProgressHub": {
+      "title": "GameProgressHub",
+      "description": "Owner-isolated unified progress map across all 53 ROAR Play games (current level, max level, best score, last played game).",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "lastPlayedGame": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "progressByGame": {
+          "type": "object"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "progressByGame",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "LuckyEnvelope": {
+      "title": "LuckyEnvelope",
+      "description": "Post-order shareable 5-slot ROAR Coffee Lucky Envelope allowing up to 5 friends to draw random vouchers or ROAR Beans.",
+      "type": "object",
+      "properties": {
+        "envelopeId": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "hostUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "hostName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "orderCode": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "maxSlots": {
+          "type": "integer"
+        },
+        "claims": {
+          "type": "array"
+        },
+        "isPublic": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "envelopeId",
+        "hostUid",
+        "hostName",
+        "orderCode",
+        "message",
+        "maxSlots",
+        "claims",
+        "isPublic",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "RecipeEntry": {
+      "title": "RecipeEntry",
+      "description": "Weekly Brew Recipe Contest community submission with live voting counter.",
+      "type": "object",
+      "properties": {
+        "entryId": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "title": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "category": {
+          "type": "string",
+          "enum": ["phin", "coldbrew", "salt", "espresso", "creative"]
+        },
+        "productSlug": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "ratio": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "ingredients": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 300
+        },
+        "steps": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 600
+        },
+        "weekKey": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 16
+        },
+        "votesCount": {
+          "type": "integer"
+        },
+        "isPublic": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "entryId",
+        "authorId",
+        "authorName",
+        "title",
+        "category",
+        "productSlug",
+        "ratio",
+        "ingredients",
+        "steps",
+        "weekKey",
+        "votesCount",
+        "isPublic",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "VietnamCheckin": {
+      "title": "VietnamCheckin",
+      "description": "Public morning ROAR coffee check-in pin lighting up the Vietnam Coffee Map.",
+      "type": "object",
+      "properties": {
+        "checkinId": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "cityId": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 32
+        },
+        "cityName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 40
+        },
+        "drinkName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 180
+        },
+        "isPublic": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "checkinId",
+        "uid",
+        "displayName",
+        "cityId",
+        "cityName",
+        "drinkName",
+        "note",
+        "isPublic",
+        "createdAt"
+      ]
+    },
+    "UserBadgeVault": {
+      "title": "UserBadgeVault",
+      "description": "Owner-isolated 7-Mascot Badges & equippable avatar frame vault.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "equippedFrame": {
+          "type": "string",
+          "enum": ["none", "tiger", "lion", "fox", "eagle", "wolf", "owl", "panther", "dragon"]
+        },
+        "unlockedBadges": {
+          "type": "array"
+        },
+        "customTitle": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "equippedFrame",
+        "unlockedBadges",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CrmAutomationRule": {
+      "title": "CrmAutomationRule",
+      "description": "Admin-managed Automated Customer Care (CRM) workflow rule persisted in Cloud Firestore across Vercel Production deployments.",
+      "type": "object",
+      "properties": {
+        "ruleKey": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ruleIdNum": {
+          "type": "integer"
+        },
+        "nameVi": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "nameEn": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "triggerType": {
+          "type": "string",
+          "enum": [
+            "welcome_new_member",
+            "repurchase_reminder_21d",
+            "winback_inactive_30d",
+            "post_purchase_thankyou",
+            "vip_tier_upgrade",
+            "no_order_yet",
+            "birthday_club",
+            "subscription_active",
+            "all_members"
+          ]
+        },
+        "daysThreshold": {
+          "type": "integer"
+        },
+        "voucherCode": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "bonusPoints": {
+          "type": "integer"
+        },
+        "titleVi": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "titleEn": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "messageVi": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 800
+        },
+        "messageEn": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 800
+        },
+        "linkUrl": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "lastRunAt": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "totalSent": {
+          "type": "integer"
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ruleKey",
+        "ruleIdNum",
+        "nameVi",
+        "nameEn",
+        "triggerType",
+        "daysThreshold",
+        "voucherCode",
+        "bonusPoints",
+        "titleVi",
+        "titleEn",
+        "messageVi",
+        "messageEn",
+        "linkUrl",
+        "active",
+        "lastRunAt",
+        "totalSent",
+        "updatedBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CrmAutomationRun": {
+      "title": "CrmAutomationRun",
+      "description": "Immutable admin audit log of Automated Customer Care (CRM) workflow executions.",
+      "type": "object",
+      "properties": {
+        "runId": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "runNumId": {
+          "type": "integer"
+        },
+        "ruleKey": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ruleName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "matchedCount": {
+          "type": "integer"
+        },
+        "sentCount": {
+          "type": "integer"
+        },
+        "actorUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "actorEmail": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 120
+        },
+        "summaryText": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "runId",
+        "runNumId",
+        "ruleKey",
+        "ruleName",
+        "matchedCount",
+        "sentCount",
+        "actorUid",
+        "actorEmail",
+        "summaryText",
+        "createdAt"
+      ]
+    },
+    "SiteTrafficCounter": {
+      "title": "SiteTrafficCounter",
+      "description": "Public aggregated website visit counter for roarcoffee.vn production analytics (zero PII).",
+      "type": "object",
+      "properties": {
+        "siteId": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 40,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "totalVisits": {
+          "type": "integer"
+        },
+        "todayDate": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "todayVisits": {
+          "type": "integer"
+        },
+        "isPublic": {
+          "type": "boolean"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "siteId",
+        "totalVisits",
+        "todayDate",
+        "todayVisits",
+        "isPublic",
+        "updatedAt"
+      ]
+    },
+    "SitePresenceSession": {
+      "title": "SitePresenceSession",
+      "description": "Ephemeral anonymous visitor heartbeat record for counting live online readers on roarcoffee.vn (zero PII).",
+      "type": "object",
+      "properties": {
+        "sessionId": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "dayKey": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "lastSeenMs": {
+          "type": "integer"
+        },
+        "isPublic": {
+          "type": "boolean"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "sessionId",
+        "dayKey",
+        "lastSeenMs",
+        "isPublic",
+        "updatedAt"
+      ]
+    },
+    "GameArmory": {
+      "title": "GameArmory",
+      "description": "Owner-isolated ROAR Game Armory loadout, Tiền ROAR coins, unlocked weapons/armor/relics, battle consumables, and redeemed vouchers.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "roarCoins": {
+          "type": "integer"
+        },
+        "guestPoints": {
+          "type": "integer"
+        },
+        "pointsSpentLocal": {
+          "type": "integer"
+        },
+        "ownedIds": {
+          "type": "array"
+        },
+        "equipped": {
+          "type": "object"
+        },
+        "consumables": {
+          "type": "object"
+        },
+        "armedConsumables": {
+          "type": "array"
+        },
+        "redeemedVouchers": {
+          "type": "array"
+        },
+        "totalBattlesBoosted": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "roarCoins",
+        "ownedIds",
+        "equipped",
+        "consumables",
+        "armedConsumables",
+        "redeemedVouchers",
+        "totalBattlesBoosted",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ProductionVaultShard": {
+      "title": "ProductionVaultShard",
+      "description": "Admin-only sharded production backup of ROAR Coffee operational customer, order, wallet, loyalty, and 53+ mini-game progress records.",
+      "type": "object",
+      "properties": {
+        "shardId": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "domain": {
+          "type": "string",
+          "enum": ["meta", "users", "orders", "wallet", "points", "games", "loyalty", "ops"]
+        },
+        "chunkIndex": {
+          "type": "integer"
+        },
+        "totalChunks": {
+          "type": "integer"
+        },
+        "schemaVersion": {
+          "type": "integer"
+        },
+        "recordCount": {
+          "type": "integer"
+        },
+        "exportedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "summary": {
+          "type": "object"
+        },
+        "records": {
+          "type": "array"
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "shardId",
+        "domain",
+        "chunkIndex",
+        "totalChunks",
+        "schemaVersion",
+        "recordCount",
+        "exportedAt",
+        "summary",
+        "records",
+        "updatedBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CloudInquiry": {
+      "title": "CloudInquiry",
+      "description": "Live customer contact, HORECA, OEM, and export B2B inquiries written directly to Firestore on Vercel (admin-only read).",
+      "type": "object",
+      "properties": {
+        "inquiryId": { "type": "string", "minLength": 4, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "inquiryType": { "type": "string", "enum": ["contact", "horeca", "wholesale_partner", "green_quotation", "oem_private_label", "export_inquiry", "sample_request", "corporate_gifting"] },
+        "companyName": { "type": "string", "maxLength": 140 },
+        "contactName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "phone": { "type": "string", "minLength": 6, "maxLength": 32 },
+        "country": { "type": "string", "maxLength": 80 },
+        "businessType": { "type": "string", "maxLength": 100 },
+        "productSku": { "type": "string", "maxLength": 64 },
+        "estimatedVolume": { "type": "string", "maxLength": 80 },
+        "message": { "type": "string", "minLength": 1, "maxLength": 2500 },
+        "status": { "type": "string", "enum": ["new", "contacted", "quoted", "won", "closed"] },
+        "adminNotes": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["inquiryId", "inquiryType", "companyName", "contactName", "email", "phone", "country", "businessType", "productSku", "estimatedVolume", "message", "status", "adminNotes", "createdAt", "updatedAt"]
+    },
+    "CloudOrder": {
+      "title": "CloudOrder",
+      "description": "Live retail & gift orders persisted directly to Firestore on Vercel (admin-only read for PII protection).",
+      "type": "object",
+      "properties": {
+        "orderNumber": { "type": "string", "minLength": 4, "maxLength": 48, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "memberCode": { "type": "string", "maxLength": 48 },
+        "customerName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "customerEmail": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "customerPhone": { "type": "string", "minLength": 6, "maxLength": 32 },
+        "shippingAddress": { "type": "string", "maxLength": 400 },
+        "currency": { "type": "string", "enum": ["VND", "USD"] },
+        "subtotalVnd": { "type": "integer" },
+        "discountVnd": { "type": "integer" },
+        "shippingFeeVnd": { "type": "integer" },
+        "totalVnd": { "type": "integer" },
+        "voucherCode": { "type": "string", "maxLength": 64 },
+        "paymentMethod": { "type": "string", "maxLength": 40 },
+        "paymentStatus": { "type": "string", "enum": ["unpaid", "pending_verification", "paid", "paid_wallet", "refunded"] },
+        "orderStatus": { "type": "string", "enum": ["Pending", "Confirmed", "Roasting", "Shipping", "Completed", "Cancelled"] },
+        "trackingCode": { "type": "string", "maxLength": 64 },
+        "notes": { "type": "string", "maxLength": 800 },
+        "items": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orderNumber", "memberCode", "customerName", "customerEmail", "customerPhone", "shippingAddress", "currency", "subtotalVnd", "discountVnd", "shippingFeeVnd", "totalVnd", "voucherCode", "paymentMethod", "paymentStatus", "orderStatus", "trackingCode", "notes", "items", "createdAt", "updatedAt"]
+    },
+    "CloudOrderTracking": {
+      "title": "CloudOrderTracking",
+      "description": "Zero-PII fulfillment status projection keyed by exact orderNumber for public order tracking.",
+      "type": "object",
+      "properties": {
+        "orderNumber": { "type": "string", "minLength": 4, "maxLength": 48, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orderStatus": { "type": "string", "enum": ["Pending", "Confirmed", "Roasting", "Shipping", "Completed", "Cancelled"] },
+        "paymentStatus": { "type": "string", "enum": ["unpaid", "pending_verification", "paid", "paid_wallet", "refunded"] },
+        "trackingCode": { "type": "string", "maxLength": 64 },
+        "totalVnd": { "type": "integer" },
+        "itemCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orderNumber", "orderStatus", "paymentStatus", "trackingCode", "totalVnd", "itemCount", "createdAt", "updatedAt"]
+    },
+    "CloudWalletTopup": {
+      "title": "CloudWalletTopup",
+      "description": "Live ROAR Wallet top-up requests submitted on Vercel awaiting admin approval.",
+      "type": "object",
+      "properties": {
+        "refCode": { "type": "string", "minLength": 4, "maxLength": 48, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "memberCode": { "type": "string", "minLength": 3, "maxLength": 48 },
+        "fullName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "amountVnd": { "type": "integer" },
+        "bonusPct": { "type": "integer" },
+        "bonusVnd": { "type": "integer" },
+        "totalCreditVnd": { "type": "integer" },
+        "pointsDelta": { "type": "integer" },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "adminNote": { "type": "string", "maxLength": 400 },
+        "processedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["refCode", "memberCode", "fullName", "email", "amountVnd", "bonusPct", "bonusVnd", "totalCreditVnd", "pointsDelta", "status", "adminNote", "processedBy", "createdAt", "updatedAt"]
+    },
+    "CloudMemberSignup": {
+      "title": "CloudMemberSignup",
+      "description": "Admin-readable directory of ROAR Member registrations on Vercel (zero passwords stored).",
+      "type": "object",
+      "properties": {
+        "signupId": { "type": "string", "minLength": 4, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "memberCode": { "type": "string", "minLength": 3, "maxLength": 48 },
+        "fullName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "phone": { "type": "string", "maxLength": 32 },
+        "role": { "type": "string", "enum": ["customer", "b2b_partner"] },
+        "tier": { "type": "string", "maxLength": 40 },
+        "companyName": { "type": "string", "maxLength": 140 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["signupId", "memberCode", "fullName", "email", "phone", "role", "tier", "companyName", "createdAt"]
+    },
+    "CloudMemberSync": {
+      "title": "CloudMemberSync",
+      "description": "Zero-PII member wallet authority & 53+ mini-game cloud checkpoint keyed by memberCode (wallet/points admin-only writable).",
+      "type": "object",
+      "properties": {
+        "memberCode": { "type": "string", "minLength": 3, "maxLength": 48, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tier": { "type": "string", "maxLength": 40 },
+        "approvedWalletVnd": { "type": "integer" },
+        "approvedPoints": { "type": "integer" },
+        "lastPlayedGame": { "type": "string", "maxLength": 64 },
+        "gameProgress": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["memberCode", "tier", "approvedWalletVnd", "approvedPoints", "lastPlayedGame", "gameProgress", "createdAt", "updatedAt"]
+    },
+    "CloudNewsletter": {
+      "title": "CloudNewsletter",
+      "description": "Live newsletter subscriptions persisted on Cloud Firestore (admin-only read).",
+      "type": "object",
+      "properties": {
+        "subId": { "type": "string", "minLength": 4, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "lang": { "type": "string", "enum": ["vi", "en"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["subId", "email", "lang", "createdAt"]
+    },
+    "CloudMemberVault": {
+      "title": "CloudMemberVault",
+      "description": "Zero-PII cross-device member recovery record keyed by 64-char SHA-256 digest of (identifier + password); never stores raw passwords or PII.",
+      "type": "object",
+      "properties": {
+        "vaultKey": { "type": "string", "minLength": 64, "maxLength": 64, "pattern": "^[a-f0-9]{64}$" },
+        "memberCode": { "type": "string", "minLength": 3, "maxLength": 48, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["customer", "b2b_partner"] },
+        "linkedOrderNumbers": { "type": "array", "maxItems": 30 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["vaultKey", "memberCode", "displayName", "role", "linkedOrderNumbers", "createdAt", "updatedAt"]
+    },
+    "CmsMediaAsset": {
+      "title": "CmsMediaAsset",
+      "description": "Admin CMS Media Library uploaded images and external image assets synced across roarcoffee.vn.",
+      "type": "object",
+      "properties": {
+        "assetId": { "type": "string", "minLength": 6, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "numericId": { "type": "integer" },
+        "filename": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "url": { "type": "string", "minLength": 10, "maxLength": 480000 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "altText": { "type": "string", "maxLength": 200 },
+        "mimeType": { "type": "string", "enum": ["image/png", "image/jpeg", "image/webp", "image/gif"] },
+        "sizeBytes": { "type": "integer" },
+        "sourceType": { "type": "string", "enum": ["uploaded", "external_url"] },
+        "isPublic": { "type": "boolean" },
+        "uploadedBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "assetId", "numericId", "filename", "url", "title", "altText",
+        "mimeType", "sizeBytes", "sourceType", "isPublic", "uploadedBy",
+        "createdAt", "updatedAt"
+      ]
+    },
+    "UserToolSync": {
+      "title": "UserToolSync",
+      "description": "Owner-isolated cross-device cloud sync for ROAR user tools (Cafe TV Menu Kiosk, 7-Day Scientific Coffee Habit Challenge, Smart Voice Reminders).",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "tvMenu": {
+          "type": "object",
+          "description": "Cafe TV Menu Kiosk layout, shop header, Wi-Fi QR, theme, and menu items (up to 40 items)."
+        },
+        "habit7": {
+          "type": "object",
+          "description": "7-Day Scientific Coffee Habit Challenge progress (completedDays, waterGlasses, caffeineMg, holderName)."
+        },
+        "voiceReminders": {
+          "type": "object",
+          "description": "Smart Voice Reminder Hub voice settings and scheduled reminders (up to 30 reminders)."
+        },
+        "equipmentCare": {
+          "type": "object",
+          "description": "Espresso & Home Barista Equipment Maintenance Tracker profile (mode, waterHardness, models, dailyCups, last maintenance dates)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "createdAt", "updatedAt"]
+    },
+    "SocialFlowCloudShard": {
+      "title": "SocialFlowCloudShard",
+      "description": "Admin-only cloud backup and cross-device sync shard for SocialFlow Hub (channels, scheduled posts, campaigns, inbox, and Creator Vault swipe files).",
+      "type": "object",
+      "properties": {
+        "shardId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedByEmail": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100000
+        },
+        "channelsCount": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 500
+        },
+        "postsCount": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2000
+        },
+        "campaignsCount": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 500
+        },
+        "payloadJson": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 850000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "shardId",
+        "updatedByUid",
+        "updatedByEmail",
+        "version",
+        "channelsCount",
+        "postsCount",
+        "campaignsCount",
+        "payloadJson",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-isolated & Admin-managed user profiles and cloud saves."
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminRoleRecord" },
+      "description": "Trusted RBAC registry of delegated admins and moderators."
+    },
+    "/cms_config/{configId}": {
+      "schema": { "$ref": "#/entities/CmsGameConfig" },
+      "description": "Global Admin CMS live-ops configuration (maintenance mode, banner, reward multipliers)."
+    },
+    "/cms_announcements/{postId}": {
+      "schema": { "$ref": "#/entities/CmsAnnouncement" },
+      "description": "Admin CMS news, event notices, and claimable gift announcements."
+    },
+    "/cms_levels/{levelId}": {
+      "schema": { "$ref": "#/entities/CmsFeaturedCube" },
+      "description": "Admin CMS curated official 3D Rubik cubes published for players."
+    },
+    "/cms_vouchers/{voucherId}": {
+      "schema": { "$ref": "#/entities/CmsVoucherOffer" },
+      "description": "Admin CMS redeemable ROAR Coffee voucher offers."
+    },
+    "/leaderboard/{userId}": {
+      "schema": { "$ref": "#/entities/LeaderboardEntry" },
+      "description": "Public leaderboard records with zero PII."
+    },
+    "/matches/{matchId}": {
+      "schema": { "$ref": "#/entities/PvPMatch" },
+      "description": "Real-time 1v1 online multiplayer puzzle match rooms with optional ROAR Beans wager."
+    },
+    "/gift_cards/{giftToken}": {
+      "schema": { "$ref": "#/entities/GiftCard" },
+      "description": "Interactive Wax-Seal digital gift cards shareable by direct token URL."
+    },
+    "/group_orders/{roomCode}": {
+      "schema": { "$ref": "#/entities/GroupOrderRoom" },
+      "description": "Real-time collaborative office group order rooms synced via direct room link."
+    },
+    "/coffee_passports/{userId}": {
+      "schema": { "$ref": "#/entities/CoffeePassport" },
+      "description": "Owner-isolated Vietnamese Coffee Tasting Passport, Smart Restock settings, and Birthday Club status."
+    },
+    "/game_progress/{userId}": {
+      "schema": { "$ref": "#/entities/GameProgressHub" },
+      "description": "Owner-isolated unified progress & resume checkpoint across all 26 ROAR Coffee mini-games."
+    },
+    "/lucky_envelopes/{envelopeId}": {
+      "schema": { "$ref": "#/entities/LuckyEnvelope" },
+      "description": "Post-order shareable 5-slot Lucky Envelopes with random ROAR Coffee vouchers and beans."
+    },
+    "/recipe_entries/{entryId}": {
+      "schema": { "$ref": "#/entities/RecipeEntry" },
+      "description": "Weekly Brew Recipe Contest submissions with public community voting."
+    },
+    "/vietnam_checkins/{checkinId}": {
+      "schema": { "$ref": "#/entities/VietnamCheckin" },
+      "description": "Vietnam Coffee Check-in Map entries showing morning cups across provinces."
+    },
+    "/user_badges/{userId}": {
+      "schema": { "$ref": "#/entities/UserBadgeVault" },
+      "description": "Owner-isolated 7-Mascot Badges & equippable avatar frames."
+    },
+    "/crm_automation_rules/{ruleKey}": {
+      "schema": { "$ref": "#/entities/CrmAutomationRule" },
+      "description": "Admin-managed Automated Customer Care (CRM) workflow rules persisted across Vercel Production deployments."
+    },
+    "/crm_automation_runs/{runId}": {
+      "schema": { "$ref": "#/entities/CrmAutomationRun" },
+      "description": "Immutable admin execution history logs for CRM automation runs."
+    },
+    "/site_traffic/{siteId}": {
+      "schema": { "$ref": "#/entities/SiteTrafficCounter" },
+      "description": "Production website traffic counters (today & total visits) for roarcoffee.vn."
+    },
+    "/site_presence/{sessionId}": {
+      "schema": { "$ref": "#/entities/SitePresenceSession" },
+      "description": "Anonymous live visitor heartbeat presence for roarcoffee.vn."
+    },
+    "/game_armory/{userId}": {
+      "schema": { "$ref": "#/entities/GameArmory" },
+      "description": "Owner-isolated ROAR Armory weapons, relics, consumables, and Tiền ROAR coin wallet synced across devices."
+    },
+    "/production_vault/{shardId}": {
+      "schema": { "$ref": "#/entities/ProductionVaultShard" },
+      "description": "Admin-only sharded Cloud Vault snapshot of ROAR Coffee operational customer, order, wallet, points, and 53+ game progress records."
+    },
+    "/cloud_inquiries/{inquiryId}": {
+      "schema": { "$ref": "#/entities/CloudInquiry" },
+      "description": "Live Contact & B2B/OEM inquiries submitted on Vercel (write-only public create, admin-only read/manage)."
+    },
+    "/cloud_orders/{orderNumber}": {
+      "schema": { "$ref": "#/entities/CloudOrder" },
+      "description": "Live retail & gift orders submitted on Vercel (write-only public create, admin-only read/manage)."
+    },
+    "/cloud_order_tracking/{orderNumber}": {
+      "schema": { "$ref": "#/entities/CloudOrderTracking" },
+      "description": "Zero-PII fulfillment tracking status keyed by exact orderNumber."
+    },
+    "/cloud_wallet_topups/{refCode}": {
+      "schema": { "$ref": "#/entities/CloudWalletTopup" },
+      "description": "Live ROAR Wallet top-up requests submitted on Vercel (admin-only read/approval)."
+    },
+    "/cloud_member_signups/{signupId}": {
+      "schema": { "$ref": "#/entities/CloudMemberSignup" },
+      "description": "Admin-only ROAR Member registration directory (zero passwords)."
+    },
+    "/cloud_member_sync/{memberCode}": {
+      "schema": { "$ref": "#/entities/CloudMemberSync" },
+      "description": "Zero-PII member approved wallet balance, points & 53+ mini-game progress checkpoint."
+    },
+    "/cloud_newsletter/{subId}": {
+      "schema": { "$ref": "#/entities/CloudNewsletter" },
+      "description": "Live newsletter subscriptions (admin-only read)."
+    },
+    "/cloud_member_vault/{vaultKey}": {
+      "schema": { "$ref": "#/entities/CloudMemberVault" },
+      "description": "Zero-PII cross-device member login & order linkage keyed by 64-char SHA-256 digest of identifier + password."
+    },
+    "/cms_media_assets/{assetId}": {
+      "schema": { "$ref": "#/entities/CmsMediaAsset" },
+      "description": "Admin-managed Media Library image assets persisted across devices on roarcoffee.vn."
+    },
+    "/user_tool_sync/{userId}": {
+      "schema": { "$ref": "#/entities/UserToolSync" },
+      "description": "Owner-isolated cross-device cloud sync for Cafe TV Menu Kiosk, 7-Day Coffee Challenge, and Smart Voice Reminders."
+    },
+    "/socialflow_cloud/{shardId}": {
+      "schema": { "$ref": "#/entities/SocialFlowCloudShard" },
+      "description": "Admin-isolated cloud sync shard for SocialFlow Hub channels, posts, campaigns, and Creator Vault."
+    }
+  }
+}
