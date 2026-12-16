@@ -24,6 +24,8 @@ export interface ProductionVaultCounts {
   notifications: number;
   b2bInquiries: number;
   newsletterSubscribers: number;
+  savedRecipes?: number;
+  savedGames?: number;
 }
 
 export interface ProductionVaultSummary {
@@ -59,6 +61,8 @@ export interface ProductionVaultPayload {
     user_notifications: Array<Record<string, any>>;
     b2b_inquiries: Array<Record<string, any>>;
     newsletter_subscribers: Array<Record<string, any>>;
+    user_saved_recipes?: Array<Record<string, any>>;
+    user_game_saves?: Array<Record<string, any>>;
   };
 }
 
@@ -109,6 +113,8 @@ export function getProductionVaultSummary(db: Database.Database): ProductionVaul
     notifications: safeCount(db, 'SELECT COUNT(*) AS c FROM user_notifications'),
     b2bInquiries: safeCount(db, 'SELECT COUNT(*) AS c FROM b2b_inquiries'),
     newsletterSubscribers: safeCount(db, 'SELECT COUNT(*) AS c FROM newsletter_subscribers'),
+    savedRecipes: safeCount(db, 'SELECT COUNT(*) AS c FROM user_saved_recipes'),
+    savedGames: safeCount(db, 'SELECT COUNT(*) AS c FROM user_game_saves'),
   };
 
   let migrations: Array<{ id: string; version: number; description: string; applied_at: string }> = [];
@@ -233,6 +239,24 @@ export function exportProductionVault(db: Database.Database): ProductionVaultPay
     .prepare('SELECT * FROM newsletter_subscribers ORDER BY id ASC')
     .all() as Array<Record<string, any>>;
 
+  let user_saved_recipes: Array<Record<string, any>> = [];
+  try {
+    user_saved_recipes = attachUserEmail(
+      db.prepare('SELECT * FROM user_saved_recipes ORDER BY id ASC').all() as Array<Record<string, any>>
+    );
+  } catch {
+    user_saved_recipes = [];
+  }
+
+  let user_game_saves: Array<Record<string, any>> = [];
+  try {
+    user_game_saves = attachUserEmail(
+      db.prepare('SELECT * FROM user_game_saves ORDER BY id ASC').all() as Array<Record<string, any>>
+    );
+  } catch {
+    user_game_saves = [];
+  }
+
   return {
     format: 'roar_production_vault_v1',
     schemaVersion: summary.schemaVersion,
@@ -258,6 +282,8 @@ export function exportProductionVault(db: Database.Database): ProductionVaultPay
       user_notifications,
       b2b_inquiries,
       newsletter_subscribers,
+      user_saved_recipes,
+      user_game_saves,
     },
   };
 }
@@ -318,6 +344,7 @@ export function mergeProductionVault(
       UPDATE users SET
         full_name = CASE WHEN LENGTH(TRIM(full_name)) = 0 THEN ? ELSE full_name END,
         phone = CASE WHEN LENGTH(TRIM(phone)) = 0 THEN ? ELSE phone END,
+        password_hash = CASE WHEN LENGTH(TRIM(password_hash)) = 0 AND LENGTH(TRIM(?)) > 0 THEN ? ELSE password_hash END,
         wallet_balance_vnd = MAX(wallet_balance_vnd, ?),
         b2b_verified = MAX(b2b_verified, ?)
       WHERE id = ?
@@ -329,9 +356,12 @@ export function mergeProductionVault(
       const existing = findUserByEmail.get(email) as Record<string, any> | undefined;
       if (existing) {
         emailToLiveUserId.set(email, Number(existing.id));
+        const incomingHash = String(u.password_hash || '');
         updateUserSafe.run(
           String(u.full_name || existing.full_name || 'ROAR Member'),
           String(u.phone || existing.phone || ''),
+          incomingHash,
+          incomingHash,
           Math.max(0, Math.round(Number(u.wallet_balance_vnd || 0))),
           u.b2b_verified ? 1 : 0,
           Number(existing.id)
@@ -992,6 +1022,201 @@ export function mergeProductionVault(
         createdAt
       );
       stats.otherRecordsMerged += 1;
+    }
+
+    // 9. B2B INQUIRIES (Non-destructive additive merge deduplicated by email + created_at + inquiry_type)
+    const validInquiryTypes = new Set([
+      'sample_request',
+      'green_quotation',
+      'wholesale_partner',
+      'horeca',
+      'oem_private_label',
+      'export_inquiry',
+      'corporate_gifting',
+      'contact',
+    ]);
+    const validInquiryStatuses = new Set(['new', 'reviewing', 'quoted', 'closed']);
+    const checkInquiry = db.prepare(
+      'SELECT id FROM b2b_inquiries WHERE LOWER(TRIM(email)) = ? AND created_at = ? AND inquiry_type = ? LIMIT 1'
+    );
+    const insertInquiry = db.prepare(`
+      INSERT INTO b2b_inquiries (
+        inquiry_type, company_name, contact_name, email, phone, country, business_type,
+        product_sku, packaging_option, estimated_volume, message, status, admin_notes, quoted_price, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+    for (const inq of Array.isArray(d.b2b_inquiries) ? d.b2b_inquiries : []) {
+      const email = String(inq?.email || '').trim().toLowerCase();
+      const contactName = String(inq?.contact_name || '').trim();
+      const message = String(inq?.message || '').trim();
+      if (!email || !contactName || !message) continue;
+      const inqType = validInquiryTypes.has(String(inq.inquiry_type)) ? String(inq.inquiry_type) : 'contact';
+      const inqStatus = validInquiryStatuses.has(String(inq.status)) ? String(inq.status) : 'new';
+      const createdAt = String(inq.created_at || new Date().toISOString());
+      if (checkInquiry.get(email, createdAt, inqType)) continue;
+      insertInquiry.run(
+        inqType,
+        String(inq.company_name || ''),
+        contactName,
+        email,
+        String(inq.phone || '00000000'),
+        String(inq.country || 'Vietnam'),
+        String(inq.business_type || ''),
+        String(inq.product_sku || ''),
+        String(inq.packaging_option || ''),
+        String(inq.estimated_volume || ''),
+        message,
+        inqStatus,
+        String(inq.admin_notes || ''),
+        String(inq.quoted_price || ''),
+        createdAt
+      );
+      stats.otherRecordsMerged += 1;
+    }
+
+    // 10. GAME PLAYS HISTORY (Non-destructive additive merge)
+    const checkGamePlay = db.prepare(
+      'SELECT id FROM game_plays WHERE user_id = ? AND game_key = ? AND play_date = ? AND score = ? AND created_at = ? LIMIT 1'
+    );
+    const insertGamePlay = db.prepare(`
+      INSERT INTO game_plays (user_id, game_key, play_date, used_points, score, reward_id, claim_id, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+    for (const gp of Array.isArray(d.game_plays) ? d.game_plays : []) {
+      const liveUid = resolveLiveUserId(gp?._user_email);
+      const gameKey = String(gp?.game_key || '').trim();
+      if (!liveUid || !gameKey) continue;
+      const playDate = String(gp.play_date || new Date().toISOString().slice(0, 10));
+      const score = Math.max(0, Math.round(Number(gp.score || 0)));
+      const createdAt = String(gp.created_at || new Date().toISOString());
+      if (checkGamePlay.get(liveUid, gameKey, playDate, score, createdAt)) continue;
+      insertGamePlay.run(
+        liveUid,
+        gameKey,
+        playDate,
+        Math.max(0, Math.round(Number(gp.used_points || 0))),
+        score,
+        gp.reward_id ?? null,
+        gp.claim_id ?? null,
+        createdAt
+      );
+      stats.gameProgressMerged += 1;
+    }
+
+    // 11. MEMBER VAULT TABLES (user_saved_recipes & user_game_saves — ensure tables exist before merging)
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS user_saved_recipes (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER NOT NULL,
+        source_entry_id TEXT NOT NULL,
+        title TEXT NOT NULL,
+        author_name TEXT NOT NULL DEFAULT '',
+        category TEXT NOT NULL DEFAULT 'phin',
+        product_slug TEXT NOT NULL DEFAULT 'robusta-house-blend',
+        ratio TEXT NOT NULL DEFAULT '',
+        ingredients TEXT NOT NULL DEFAULT '',
+        steps TEXT NOT NULL DEFAULT '',
+        is_own_submission INTEGER NOT NULL DEFAULT 0,
+        notes TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+        UNIQUE(user_id, source_entry_id)
+      );
+      CREATE TABLE IF NOT EXISTS user_game_saves (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER NOT NULL,
+        game_key TEXT NOT NULL,
+        game_title TEXT NOT NULL DEFAULT '',
+        category TEXT NOT NULL DEFAULT 'arcade',
+        current_level INTEGER NOT NULL DEFAULT 1,
+        max_level INTEGER NOT NULL DEFAULT 1,
+        high_score INTEGER NOT NULL DEFAULT 0,
+        last_score INTEGER NOT NULL DEFAULT 0,
+        play_count INTEGER NOT NULL DEFAULT 0,
+        resume_path TEXT NOT NULL DEFAULT '/play',
+        is_bookmarked INTEGER NOT NULL DEFAULT 0,
+        saved_state_json TEXT NOT NULL DEFAULT '{}',
+        last_played_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+        UNIQUE(user_id, game_key)
+      );
+    `);
+
+    const upsertSavedRecipe = db.prepare(`
+      INSERT INTO user_saved_recipes (
+        user_id, source_entry_id, title, author_name, category, product_slug,
+        ratio, ingredients, steps, is_own_submission, notes, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(user_id, source_entry_id) DO UPDATE SET
+        title = CASE WHEN excluded.updated_at >= user_saved_recipes.updated_at THEN excluded.title ELSE user_saved_recipes.title END,
+        notes = CASE WHEN LENGTH(TRIM(excluded.notes)) > 0 AND excluded.updated_at >= user_saved_recipes.updated_at THEN excluded.notes ELSE user_saved_recipes.notes END,
+        is_own_submission = MAX(user_saved_recipes.is_own_submission, excluded.is_own_submission),
+        updated_at = MAX(user_saved_recipes.updated_at, excluded.updated_at)
+    `);
+    for (const sr of Array.isArray(d.user_saved_recipes) ? d.user_saved_recipes : []) {
+      const liveUid = resolveLiveUserId(sr?._user_email);
+      const sourceId = String(sr?.source_entry_id || '').trim();
+      const title = String(sr?.title || '').trim();
+      if (!liveUid || !sourceId || !title) continue;
+      const createdAt = String(sr.created_at || new Date().toISOString());
+      upsertSavedRecipe.run(
+        liveUid,
+        sourceId,
+        title,
+        String(sr.author_name || ''),
+        String(sr.category || 'phin'),
+        String(sr.product_slug || 'robusta-house-blend'),
+        String(sr.ratio || ''),
+        String(sr.ingredients || ''),
+        String(sr.steps || ''),
+        sr.is_own_submission ? 1 : 0,
+        String(sr.notes || ''),
+        createdAt,
+        String(sr.updated_at || createdAt)
+      );
+      stats.otherRecordsMerged += 1;
+    }
+
+    const upsertGameSave = db.prepare(`
+      INSERT INTO user_game_saves (
+        user_id, game_key, game_title, category, current_level, max_level,
+        high_score, last_score, play_count, resume_path, is_bookmarked,
+        saved_state_json, last_played_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(user_id, game_key) DO UPDATE SET
+        game_title = CASE WHEN LENGTH(TRIM(excluded.game_title)) > 0 THEN excluded.game_title ELSE user_game_saves.game_title END,
+        current_level = MAX(user_game_saves.current_level, excluded.current_level),
+        max_level = MAX(user_game_saves.max_level, excluded.max_level),
+        high_score = MAX(user_game_saves.high_score, excluded.high_score),
+        last_score = CASE WHEN excluded.last_played_at >= user_game_saves.last_played_at THEN excluded.last_score ELSE user_game_saves.last_score END,
+        play_count = MAX(user_game_saves.play_count, excluded.play_count),
+        is_bookmarked = MAX(user_game_saves.is_bookmarked, excluded.is_bookmarked),
+        saved_state_json = CASE WHEN excluded.updated_at >= user_game_saves.updated_at AND excluded.saved_state_json != '{}' THEN excluded.saved_state_json ELSE user_game_saves.saved_state_json END,
+        last_played_at = MAX(user_game_saves.last_played_at, excluded.last_played_at),
+        updated_at = MAX(user_game_saves.updated_at, excluded.updated_at)
+    `);
+    for (const gs of Array.isArray(d.user_game_saves) ? d.user_game_saves : []) {
+      const liveUid = resolveLiveUserId(gs?._user_email);
+      const gameKey = String(gs?.game_key || '').trim();
+      if (!liveUid || !gameKey) continue;
+      const lastPlayed = String(gs.last_played_at || new Date().toISOString());
+      upsertGameSave.run(
+        liveUid,
+        gameKey,
+        String(gs.game_title || gameKey),
+        String(gs.category || 'arcade'),
+        Math.max(1, Math.round(Number(gs.current_level || 1))),
+        Math.max(1, Math.round(Number(gs.max_level || gs.current_level || 1))),
+        Math.max(0, Math.round(Number(gs.high_score || 0))),
+        Math.max(0, Math.round(Number(gs.last_score || 0))),
+        Math.max(0, Math.round(Number(gs.play_count || 0))),
+        String(gs.resume_path || '/play'),
+        gs.is_bookmarked ? 1 : 0,
+        String(gs.saved_state_json || '{}'),
+        lastPlayed,
+        String(gs.updated_at || lastPlayed)
+      );
+      stats.gameProgressMerged += 1;
     }
   });
 

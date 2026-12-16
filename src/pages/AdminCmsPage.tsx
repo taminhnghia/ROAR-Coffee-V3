@@ -105,6 +105,7 @@ import {
   signInWithGoogleSmart,
   subscribeFirebaseAuth,
 } from '../lib/firebaseClient';
+import { syncAllOldCloudDataIntoLocalServer } from '../lib/productionVaultCloud';
 import type { SocialFlowLaunchPreset } from '../components/admin/SocialFlowHubPanel';
 import type { SocialFlowOverviewPayload } from '../lib/socialflowShared';
 
@@ -325,6 +326,49 @@ export const AdminCmsPage: React.FC = () => {
     });
   }, []);
 
+  // Automatically restore & non-destructively merge existing production Cloud data
+  // from roarcoffee.vn@gmail.com once per session when Admin is authenticated.
+  useEffect(() => {
+    if (!cloudAdminConnected || user?.role !== 'admin') return;
+    const sessionKey = 'roar_prod_cloud_hydrated_v1';
+    try {
+      if (window.sessionStorage.getItem(sessionKey) === '1') return;
+      window.sessionStorage.setItem(sessionKey, '1');
+    } catch {
+      // ignore storage access issues
+    }
+    let cancelled = false;
+    void (async () => {
+      try {
+        const res = await syncAllOldCloudDataIntoLocalServer(apiFetch);
+        if (cancelled || !res.ok) return;
+        const s = res.stats;
+        const totalMerged =
+          s.usersInserted +
+          s.ordersMerged +
+          s.walletTransactionsMerged +
+          s.walletTopupRequestsMerged +
+          s.pointsEntriesMerged +
+          s.gameProgressMerged +
+          s.otherRecordsMerged;
+        await loadAll();
+        if (totalMerged > 0) {
+          showToast(
+            t(
+              `Đã tự động gộp an toàn dữ liệu cũ từ Cloud (roarcoffee.vn@gmail.com): +${s.usersInserted} TV, +${s.ordersMerged} đơn, +${s.walletTransactionsMerged + s.walletTopupRequestsMerged} ví, +${s.gameProgressMerged} tiến độ game.`,
+              `Auto-merged existing Cloud data (roarcoffee.vn@gmail.com): +${s.usersInserted} members, +${s.ordersMerged} orders, +${s.gameProgressMerged} game saves.`
+            )
+          );
+        }
+      } catch {
+        // non-blocking best-effort background sync
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [cloudAdminConnected, user?.role]);
+
   const handleConnectGoogleAdminCloud = async (alsoLoginCms = false) => {
     setSyncingCloudAuth(true);
     setLoginError('');
@@ -367,11 +411,26 @@ export const AdminCmsPage: React.FC = () => {
       }
       showToast(
         t(
-          'Đã kết nối Google Cloud Admin — đang đồng bộ Thành viên, Đơn hàng & Ví từ Cloud!',
-          'Connected Google Cloud Admin — syncing Members, Orders & Wallet from Cloud!'
+          'Đã kết nối Google Cloud Admin — đang tự động gộp an toàn dữ liệu cũ từ Cloud (roarcoffee.vn@gmail.com)...',
+          'Connected Google Cloud Admin — automatically merging existing Cloud data...'
         )
       );
+      try {
+        window.sessionStorage.setItem('roar_prod_cloud_hydrated_v1', '1');
+      } catch {
+        // ignore
+      }
+      const syncRes = await syncAllOldCloudDataIntoLocalServer(apiFetch);
       await loadAll();
+      if (syncRes.ok) {
+        const s = syncRes.stats;
+        showToast(
+          t(
+            `Đồng bộ Cloud hoàn tất! Đã bảo toàn & gộp +${s.usersInserted} thành viên mới (${s.usersUpdated} cập nhật), +${s.ordersMerged} đơn hàng, +${s.walletTransactionsMerged + s.walletTopupRequestsMerged} giao dịch ví, +${s.gameProgressMerged} tiến độ game.`,
+            `Cloud sync complete! Merged +${s.usersInserted} new members, +${s.ordersMerged} orders, +${s.gameProgressMerged} game saves.`
+          )
+        );
+      }
     } finally {
       setSyncingCloudAuth(false);
     }

@@ -3739,6 +3739,7 @@ export async function handleStaticApiFallback(
       const reqs = (state.settingsOverlay._wallet_requests ? JSON.parse(state.settingsOverlay._wallet_requests) : []) as any[];
       const hub = loadLocalGameProgressHub();
       const progressEntries = Object.entries(hub.progressByGame || {});
+      const staticVaultSum = loadStaticMemberVault();
       return jsonResponse({
         schemaVersion: 20261130,
         storageMode: 'local_workspace',
@@ -3766,6 +3767,8 @@ export async function handleStaticApiFallback(
           notifications: (state.userNotifications || []).length,
           b2bInquiries: state.b2bInquiries.length,
           newsletterSubscribers: state.newsletterSubscribers.length,
+          savedRecipes: staticVaultSum.recipes.length,
+          savedGames: staticVaultSum.games.length,
         },
         migrations: [
           {
@@ -3789,6 +3792,8 @@ export async function handleStaticApiFallback(
         plays_count: Number(entry?.plays_count || 0),
         last_played_at: entry?.last_played_at || Date.now(),
       }));
+      const staticVaultExp = loadStaticMemberVault();
+      const emailByUid = new Map(state.users.map((u) => [u.id, u.email.toLowerCase()]));
       const counts = {
         users: state.users.length,
         orders: state.orders.length,
@@ -3812,6 +3817,8 @@ export async function handleStaticApiFallback(
         notifications: (state.userNotifications || []).length,
         b2bInquiries: state.b2bInquiries.length,
         newsletterSubscribers: state.newsletterSubscribers.length,
+        savedRecipes: staticVaultExp.recipes.length,
+        savedGames: staticVaultExp.games.length,
       };
       return jsonResponse({
         format: 'roar_production_vault_v1',
@@ -3849,6 +3856,14 @@ export async function handleStaticApiFallback(
           user_notifications: state.userNotifications || [],
           b2b_inquiries: state.b2bInquiries,
           newsletter_subscribers: state.newsletterSubscribers,
+          user_saved_recipes: staticVaultExp.recipes.map((r) => ({
+            ...r,
+            _user_email: emailByUid.get(Number(r.user_id)) || '',
+          })),
+          user_game_saves: staticVaultExp.games.map((g) => ({
+            ...g,
+            _user_email: emailByUid.get(Number(g.user_id)) || '',
+          })),
         },
       });
     }
@@ -3962,6 +3977,76 @@ export async function handleStaticApiFallback(
           state.newsletterSubscribers.unshift(sub);
           otherRecordsMerged++;
         }
+      }
+
+      // Merge user_saved_recipes & user_game_saves into Static Member Vault
+      const memberVault = loadStaticMemberVault();
+      let vaultChanged = false;
+      const uidByEmail = new Map(state.users.map((u) => [u.email.toLowerCase(), u.id]));
+      for (const sr of Array.isArray(d.user_saved_recipes) ? d.user_saved_recipes : []) {
+        const uid = uidByEmail.get(String(sr._user_email || '').trim().toLowerCase());
+        const sourceId = String(sr.source_entry_id || '').trim();
+        if (!uid || !sourceId) continue;
+        if (!memberVault.recipes.some((r) => Number(r.user_id) === uid && r.source_entry_id === sourceId)) {
+          memberVault.recipes.unshift({
+            id: Date.now() + Math.floor(Math.random() * 10000),
+            user_id: uid,
+            source_entry_id: sourceId,
+            title: String(sr.title || 'Công thức ROAR'),
+            author_name: String(sr.author_name || ''),
+            category: String(sr.category || 'phin'),
+            product_slug: String(sr.product_slug || 'robusta-house-blend'),
+            ratio: String(sr.ratio || ''),
+            ingredients: String(sr.ingredients || ''),
+            steps: String(sr.steps || ''),
+            is_own_submission: sr.is_own_submission ? 1 : 0,
+            notes: String(sr.notes || ''),
+            created_at: String(sr.created_at || new Date().toISOString()),
+            updated_at: String(sr.updated_at || new Date().toISOString()),
+          });
+          otherRecordsMerged++;
+          vaultChanged = true;
+        }
+      }
+      for (const gs of Array.isArray(d.user_game_saves) ? d.user_game_saves : []) {
+        const uid = uidByEmail.get(String(gs._user_email || '').trim().toLowerCase());
+        const gk = String(gs.game_key || '').trim();
+        if (!uid || !gk) continue;
+        const idx = memberVault.games.findIndex((g) => Number(g.user_id) === uid && g.game_key === gk);
+        if (idx === -1) {
+          memberVault.games.unshift({
+            id: Date.now() + Math.floor(Math.random() * 10000),
+            user_id: uid,
+            game_key: gk,
+            game_title: String(gs.game_title || gk),
+            category: String(gs.category || 'arcade'),
+            current_level: Math.max(1, Number(gs.current_level || 1)),
+            max_level: Math.max(1, Number(gs.max_level || 1)),
+            high_score: Math.max(0, Number(gs.high_score || 0)),
+            last_score: Math.max(0, Number(gs.last_score || 0)),
+            play_count: Math.max(0, Number(gs.play_count || 0)),
+            resume_path: String(gs.resume_path || '/play'),
+            is_bookmarked: Boolean(gs.is_bookmarked),
+            last_played_at: String(gs.last_played_at || new Date().toISOString()),
+          });
+          gameProgressMerged++;
+          vaultChanged = true;
+        } else {
+          const prev = memberVault.games[idx];
+          memberVault.games[idx] = {
+            ...prev,
+            current_level: Math.max(prev.current_level, Number(gs.current_level || 1)),
+            max_level: Math.max(prev.max_level, Number(gs.max_level || 1)),
+            high_score: Math.max(prev.high_score, Number(gs.high_score || 0)),
+            play_count: Math.max(prev.play_count, Number(gs.play_count || 0)),
+            is_bookmarked: Boolean(prev.is_bookmarked || gs.is_bookmarked),
+          };
+          gameProgressMerged++;
+          vaultChanged = true;
+        }
+      }
+      if (vaultChanged) {
+        saveStaticMemberVault(memberVault);
       }
 
       writeState(state);

@@ -25,8 +25,10 @@ import {
 } from '../../lib/firebaseClient';
 import {
   getProductionVaultCloudMeta,
-  pullProductionVaultFromFirestore,
   pushProductionVaultToFirestore,
+  syncAllOldCloudDataIntoLocalServer,
+  unwrapVaultPayload,
+  unwrapVaultSummary,
   type ProductionVaultCloudMeta,
   type ProductionVaultMergeStats,
   type ProductionVaultPayload,
@@ -65,7 +67,8 @@ export const AdminProductionVaultPanel: React.FC<AdminProductionVaultPanelProps>
       const res = await apiFetch('/api/admin/production-vault/summary');
       if (res.ok) {
         const data = await res.json();
-        setSummary(data);
+        const parsed = unwrapVaultSummary(data);
+        if (parsed) setSummary(parsed);
       }
     } catch {
       // ignore transient network errors
@@ -130,9 +133,18 @@ export const AdminProductionVaultPanel: React.FC<AdminProductionVaultPanelProps>
       if (!res.ok) {
         throw new Error(t('Không thể xuất dữ liệu Production từ máy chủ.', 'Failed to export production data.'));
       }
-      const vault = (await res.json()) as ProductionVaultPayload;
-      const pushRes = await pushProductionVaultToFirestore(vault, (msg) => setProgressText(msg));
+      const raw = await res.json();
+      const vault = unwrapVaultPayload(raw);
+      if (!vault) {
+        throw new Error(t('Dữ liệu xuất Production Vault không hợp lệ.', 'Invalid Production Vault export payload.'));
+      }
+      const pushRes = await pushProductionVaultToFirestore(vault, (msg) => setProgressText(msg), {
+        allowSmallerOverwrite: false,
+      });
       if (!pushRes.ok) {
+        if (pushRes.cloudMeta) {
+          setCloudMeta(pushRes.cloudMeta);
+        }
         throw new Error(pushRes.error || t('Đồng bộ Cloud Vault thất bại.', 'Cloud Vault sync failed.'));
       }
       await loadCloudMeta();
@@ -184,13 +196,35 @@ export const AdminProductionVaultPanel: React.FC<AdminProductionVaultPanelProps>
   const handlePullAndMergeFromCloud = async () => {
     setBusyAction('pull');
     setNotice(null);
-    setProgressText(t('Đang tải dữ liệu Production từ Cloud Vault...', 'Downloading Production Vault from Cloud...'));
+    setProgressText(
+      t(
+        'Đang tải & gộp toàn bộ dữ liệu cũ từ Cloud (Production Vault + Đơn hàng/Thành viên/Ví trực tuyến)...',
+        'Downloading & merging all live Cloud data (Production Vault + Live Orders/Members/Wallet)...'
+      )
+    );
     try {
-      const pullRes = await pullProductionVaultFromFirestore((msg) => setProgressText(msg));
-      if (!pullRes.ok || !pullRes.payload) {
-        throw new Error(pullRes.error || t('Không thể tải dữ liệu từ Cloud Vault.', 'Failed to pull from Cloud Vault.'));
+      const result = await syncAllOldCloudDataIntoLocalServer(apiFetch, (msg) => setProgressText(msg));
+      if (!result.ok) {
+        throw new Error(result.error || t('Không thể tải dữ liệu từ Cloud.', 'Failed to pull from Cloud.'));
       }
-      await runAdditiveMerge(pullRes.payload, 'Cloud Vault');
+      setLastMergeStats(result.stats);
+      if (result.summary) {
+        setSummary(result.summary);
+      } else {
+        await loadLocalSummary();
+      }
+      await loadCloudMeta();
+      onMerged?.();
+      const sources: string[] = [];
+      if (result.vaultMerged) sources.push('Production Vault');
+      if (result.liveCollectionsMerged) sources.push('Cloud Firestore Live');
+      setNotice({
+        type: 'success',
+        text: t(
+          `Đã khôi phục & gộp an toàn từ ${sources.join(' + ')} (${firebaseAdminEmail || 'roarcoffee.vn@gmail.com'}). Toàn bộ thành viên, đơn hàng, số dư ví, công thức & tiến độ game cũ đều được bảo toàn 100%.`,
+          `Safely restored & merged from ${sources.join(' + ')}. All member accounts, orders, wallet balances, saved recipes, and game progress are 100% preserved.`
+        ),
+      });
     } catch (err) {
       setNotice({
         type: 'error',
@@ -206,7 +240,8 @@ export const AdminProductionVaultPanel: React.FC<AdminProductionVaultPanelProps>
     try {
       const res = await apiFetch('/api/admin/production-vault/export');
       if (!res.ok) throw new Error('Export failed');
-      const payload = await res.json();
+      const raw = await res.json();
+      const payload = unwrapVaultPayload(raw) || raw;
       const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' });
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
@@ -470,7 +505,7 @@ export const AdminProductionVaultPanel: React.FC<AdminProductionVaultPanelProps>
 
         <button
           type="button"
-          disabled={busyAction !== null || !firebaseAdminEmail || !cloudMeta?.exists}
+          disabled={busyAction !== null || !firebaseAdminEmail}
           onClick={handlePullAndMergeFromCloud}
           className="px-3.5 py-2.5 rounded-lg border border-emerald-300 dark:border-emerald-700 bg-emerald-50/70 dark:bg-emerald-950/40 hover:bg-emerald-100/70 dark:hover:bg-emerald-900/40 text-[#00552B] dark:text-[#6EE7A8] text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-45"
         >

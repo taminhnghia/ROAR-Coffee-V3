@@ -9573,7 +9573,8 @@ app.post('/api/admin/snapshot/restore', requirePermission('settings'), (req: Aut
 // ---------- PRODUCTION DATA VAULT (NON-DESTRUCTIVE ADDITIVE BACKUP & CLOUD SYNC) ----------
 app.get('/api/admin/production-vault/summary', requirePermission('settings'), (_req, res) => {
   try {
-    res.json({ ok: true, summary: getProductionVaultSummary(db) });
+    const summary = getProductionVaultSummary(db);
+    res.json({ ok: true, ...summary, summary });
   } catch (err: any) {
     console.error('Production vault summary error:', err);
     res.status(500).json({ error: 'Không thể đọc trạng thái kho dữ liệu Production.' });
@@ -9596,7 +9597,7 @@ app.get('/api/admin/production-vault/export', requirePermission('settings'), (re
       res.send(JSON.stringify(vault, null, 2));
       return;
     }
-    res.json({ ok: true, vault });
+    res.json({ ok: true, ...vault, vault });
   } catch (err: any) {
     console.error('Production vault export error:', err);
     res.status(500).json({ error: 'Không thể xuất kho dữ liệu Production.' });

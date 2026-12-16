@@ -2,7 +2,8 @@ import { getFirebaseAuth, isFirebaseAdminUser } from './firebaseClient';
 import {
   canSyncProductionVaultToFirestore,
   pushProductionVaultToFirestore,
-  type ProductionVaultPayload,
+  syncAllOldCloudDataIntoLocalServer,
+  unwrapVaultPayload,
 } from './productionVaultCloud';
 import {
   adminApproveCloudWalletTopup,
@@ -84,7 +85,9 @@ function isVaultSyncTriggerPath(pathname: string, method: string): boolean {
     pathname.startsWith('/api/admin/customers') ||
     pathname.startsWith('/api/admin/b2b') ||
     pathname.startsWith('/api/admin/newsletter') ||
-    pathname.startsWith('/api/admin/promotions')
+    pathname.startsWith('/api/admin/promotions') ||
+    pathname.startsWith('/api/account/saved-recipes') ||
+    pathname.startsWith('/api/account/saved-games')
   );
 }
 
@@ -115,11 +118,30 @@ export function scheduleAutoProductionVaultSync(apiFetch: ApiFetchFn): void {
       if (!res.ok) return;
       const ct = res.headers.get('content-type') || '';
       if (!ct.includes('application/json')) return;
-      const vault = (await res.json()) as ProductionVaultPayload;
-      if (vault && vault.format === 'roar_production_vault_v1' && vault.domains) {
-        const result = await pushProductionVaultToFirestore(vault);
+      const raw = await res.json();
+      const vault = unwrapVaultPayload(raw);
+      if (vault) {
+        // Strictly block smaller overwrite so a fresh deploy NEVER wipes older Cloud production data
+        const result = await pushProductionVaultToFirestore(vault, undefined, { allowSmallerOverwrite: false });
         if (result.ok) {
           lastVaultSyncAt = Date.now();
+        } else if (result.blockedByNewerCloudData) {
+          // Automatically pull & additive-merge older Cloud data into this fresh deploy first
+          const restoreRes = await syncAllOldCloudDataIntoLocalServer(apiFetch);
+          if (restoreRes.ok) {
+            const refreshedRes = await apiFetch('/api/admin/production-vault/export');
+            if (refreshedRes.ok) {
+              const mergedVault = unwrapVaultPayload(await refreshedRes.json());
+              if (mergedVault) {
+                const retryPush = await pushProductionVaultToFirestore(mergedVault, undefined, {
+                  allowSmallerOverwrite: false,
+                });
+                if (retryPush.ok) {
+                  lastVaultSyncAt = Date.now();
+                }
+              }
+            }
+          }
         }
       }
     } catch {
