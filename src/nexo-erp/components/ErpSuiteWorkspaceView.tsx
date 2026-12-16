@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   AlertTriangle,
@@ -73,31 +73,123 @@ import {
   subscribeDemoRoleChange,
 } from '../utils/erpRbacContext';
 import { MobileModulePicker, type MobilePickerGroup } from './ui/CompactTabBar';
-const ErpCoreModulesPanel = lazy(() => import('./erp/ErpCoreModulesPanel').then((m) => ({ default: m.ErpCoreModulesPanel })));
-const ErpIndustryModulesPanel = lazy(() => import('./erp/ErpIndustryModulesPanel').then((m) => ({ default: m.ErpIndustryModulesPanel })));
-const ErpCollabModulesPanel = lazy(() => import('./erp/ErpCollabModulesPanel').then((m) => ({ default: m.ErpCollabModulesPanel })));
-const ErpGovernanceModulesPanel = lazy(() => import('./erp/ErpGovernanceModulesPanel').then((m) => ({ default: m.ErpGovernanceModulesPanel })));
-const ErpOpsExtendedPanel = lazy(() => import('./erp/ErpOpsExtendedPanel').then((m) => ({ default: m.ErpOpsExtendedPanel })));
-const ErpDigitalModulesPanel = lazy(() => import('./erp/ErpDigitalModulesPanel').then((m) => ({ default: m.ErpDigitalModulesPanel })));
-const ErpSalesFmcgPanel = lazy(() => import('./erp/ErpSalesFmcgPanel').then((m) => ({ default: m.ErpSalesFmcgPanel })));
-const ErpWarehouseWmsPanel = lazy(() => import('./erp/ErpWarehouseWmsPanel').then((m) => ({ default: m.ErpWarehouseWmsPanel })));
-const ErpCashTreasuryPanel = lazy(() => import('./erp/ErpCashTreasuryPanel').then((m) => ({ default: m.ErpCashTreasuryPanel })));
-const ErpChainOpsPanel = lazy(() => import('./erp/ErpChainOpsPanel').then((m) => ({ default: m.ErpChainOpsPanel })));
-const ErpRetailLoyaltyPanel = lazy(() => import('./erp/ErpRetailLoyaltyPanel').then((m) => ({ default: m.ErpRetailLoyaltyPanel })));
-const ErpChainFinancePanel = lazy(() => import('./erp/ErpChainFinancePanel').then((m) => ({ default: m.ErpChainFinancePanel })));
-const ErpStoreOpsPanel = lazy(() => import('./erp/ErpStoreOpsPanel').then((m) => ({ default: m.ErpStoreOpsPanel })));
-const ErpOmnichannelTaxPanel = lazy(() => import('./erp/ErpOmnichannelTaxPanel').then((m) => ({ default: m.ErpOmnichannelTaxPanel })));
-const ErpDmsFranchisePanel = lazy(() => import('./erp/ErpDmsFranchisePanel').then((m) => ({ default: m.ErpDmsFranchisePanel })));
-const ErpPowerGovernancePanel = lazy(() => import('./erp/ErpPowerGovernancePanel').then((m) => ({ default: m.ErpPowerGovernancePanel })));
-const ErpEnterpriseSuitePanel = lazy(() => import('./erp/ErpEnterpriseSuitePanel').then((m) => ({ default: m.ErpEnterpriseSuitePanel })));
-const ErpNexoTier1SuitePanel = lazy(() => import('./erp/ErpNexoTier1SuitePanel').then((m) => ({ default: m.ErpNexoTier1SuitePanel })));
-const ErpNexoFrontierSuitePanel = lazy(() => import('./erp/ErpNexoFrontierSuitePanel').then((m) => ({ default: m.ErpNexoFrontierSuitePanel })));
-const ErpNexoApexSuitePanel = lazy(() => import('./erp/ErpNexoApexSuitePanel').then((m) => ({ default: m.ErpNexoApexSuitePanel })));
-const ErpNexoHorizonSuitePanel = lazy(() => import('./erp/ErpNexoHorizonSuitePanel').then((m) => ({ default: m.ErpNexoHorizonSuitePanel })));
-const ErpMarketingSuitePanel = lazy(() => import('./erp/ErpMarketingSuitePanel').then((m) => ({ default: m.ErpMarketingSuitePanel })));
-const ErpQrGpsAttendancePanel = lazy(() => import('./erp/ErpQrGpsAttendancePanel').then((m) => ({ default: m.ErpQrGpsAttendancePanel })));
-const ErpExecutiveProSuitePanel = lazy(() => import('./erp/ErpExecutiveProSuitePanel').then((m) => ({ default: m.ErpExecutiveProSuitePanel })));
-const ErpUnifiedReportsHubPanel = lazy(() => import('./erp/ErpUnifiedReportsHubPanel').then((m) => ({ default: m.ErpUnifiedReportsHubPanel })));
+import {
+  isDynamicImportError,
+  lazyNamedWithRetry,
+  triggerGuardedChunkReload,
+} from '../../lib/lazyWithRetry';
+
+class ErpModuleErrorBoundary extends React.Component<
+  {
+    resetKey: string;
+    moduleLabel: string;
+    onBackHome: () => void;
+    children: React.ReactNode;
+  },
+  { error: Error | null }
+> {
+  constructor(props: {
+    resetKey: string;
+    moduleLabel: string;
+    onBackHome: () => void;
+    children: React.ReactNode;
+  }) {
+    super(props);
+    this.state = { error: null };
+  }
+
+  static getDerivedStateFromError(error: Error) {
+    return { error };
+  }
+
+  componentDidUpdate(prevProps: { resetKey: string }) {
+    if (this.state.error && prevProps.resetKey !== this.props.resetKey) {
+      this.setState({ error: null });
+    }
+  }
+
+  componentDidCatch(error: Error) {
+    if (isDynamicImportError(error)) {
+      triggerGuardedChunkReload();
+    }
+  }
+
+  render() {
+    if (this.state.error) {
+      const isChunkErr = isDynamicImportError(this.state.error);
+      return (
+        <div className="rounded-lg border border-amber-200 bg-white p-6 text-xs dark:border-amber-900/70 dark:bg-slate-900">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="space-y-1">
+              <div className="font-semibold text-slate-900 dark:text-white">
+                {isChunkErr
+                  ? `Không tải được phân hệ ${this.props.moduleLabel} do kết nối hoặc bản dựng mới`
+                  : `Phân hệ ${this.props.moduleLabel} gặp sự cố hiển thị`}
+              </div>
+              <p className="text-slate-600 dark:text-slate-400">
+                {isChunkErr
+                  ? 'Hệ thống vừa cập nhật phiên bản mới hoặc mạng tạm gián đoạn. Nhấn tải lại để tiếp tục ngay.'
+                  : this.state.error.message}
+              </p>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  if (isChunkErr) {
+                    window.location.reload();
+                  } else {
+                    this.setState({ error: null });
+                  }
+                }}
+                className="inline-flex h-8 items-center gap-1.5 rounded-md bg-[#00552B] px-3 font-semibold text-white hover:bg-[#003D25] cursor-pointer"
+              >
+                Tải lại phân hệ
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  this.setState({ error: null });
+                  this.props.onBackHome();
+                }}
+                className="inline-flex h-8 items-center gap-1.5 rounded-md border border-slate-200 px-3 font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800 cursor-pointer"
+              >
+                Về Bàn làm việc
+              </button>
+            </div>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+const ErpCoreModulesPanel = lazyNamedWithRetry(() => import('./erp/ErpCoreModulesPanel'), 'ErpCoreModulesPanel');
+const ErpIndustryModulesPanel = lazyNamedWithRetry(() => import('./erp/ErpIndustryModulesPanel'), 'ErpIndustryModulesPanel');
+const ErpCollabModulesPanel = lazyNamedWithRetry(() => import('./erp/ErpCollabModulesPanel'), 'ErpCollabModulesPanel');
+const ErpGovernanceModulesPanel = lazyNamedWithRetry(() => import('./erp/ErpGovernanceModulesPanel'), 'ErpGovernanceModulesPanel');
+const ErpOpsExtendedPanel = lazyNamedWithRetry(() => import('./erp/ErpOpsExtendedPanel'), 'ErpOpsExtendedPanel');
+const ErpDigitalModulesPanel = lazyNamedWithRetry(() => import('./erp/ErpDigitalModulesPanel'), 'ErpDigitalModulesPanel');
+const ErpSalesFmcgPanel = lazyNamedWithRetry(() => import('./erp/ErpSalesFmcgPanel'), 'ErpSalesFmcgPanel');
+const ErpWarehouseWmsPanel = lazyNamedWithRetry(() => import('./erp/ErpWarehouseWmsPanel'), 'ErpWarehouseWmsPanel');
+const ErpCashTreasuryPanel = lazyNamedWithRetry(() => import('./erp/ErpCashTreasuryPanel'), 'ErpCashTreasuryPanel');
+const ErpChainOpsPanel = lazyNamedWithRetry(() => import('./erp/ErpChainOpsPanel'), 'ErpChainOpsPanel');
+const ErpRetailLoyaltyPanel = lazyNamedWithRetry(() => import('./erp/ErpRetailLoyaltyPanel'), 'ErpRetailLoyaltyPanel');
+const ErpChainFinancePanel = lazyNamedWithRetry(() => import('./erp/ErpChainFinancePanel'), 'ErpChainFinancePanel');
+const ErpStoreOpsPanel = lazyNamedWithRetry(() => import('./erp/ErpStoreOpsPanel'), 'ErpStoreOpsPanel');
+const ErpOmnichannelTaxPanel = lazyNamedWithRetry(() => import('./erp/ErpOmnichannelTaxPanel'), 'ErpOmnichannelTaxPanel');
+const ErpDmsFranchisePanel = lazyNamedWithRetry(() => import('./erp/ErpDmsFranchisePanel'), 'ErpDmsFranchisePanel');
+const ErpPowerGovernancePanel = lazyNamedWithRetry(() => import('./erp/ErpPowerGovernancePanel'), 'ErpPowerGovernancePanel');
+const ErpEnterpriseSuitePanel = lazyNamedWithRetry(() => import('./erp/ErpEnterpriseSuitePanel'), 'ErpEnterpriseSuitePanel');
+const ErpNexoTier1SuitePanel = lazyNamedWithRetry(() => import('./erp/ErpNexoTier1SuitePanel'), 'ErpNexoTier1SuitePanel');
+const ErpNexoFrontierSuitePanel = lazyNamedWithRetry(() => import('./erp/ErpNexoFrontierSuitePanel'), 'ErpNexoFrontierSuitePanel');
+const ErpNexoApexSuitePanel = lazyNamedWithRetry(() => import('./erp/ErpNexoApexSuitePanel'), 'ErpNexoApexSuitePanel');
+const ErpNexoHorizonSuitePanel = lazyNamedWithRetry(() => import('./erp/ErpNexoHorizonSuitePanel'), 'ErpNexoHorizonSuitePanel');
+const ErpMarketingSuitePanel = lazyNamedWithRetry(() => import('./erp/ErpMarketingSuitePanel'), 'ErpMarketingSuitePanel');
+const ErpQrGpsAttendancePanel = lazyNamedWithRetry(() => import('./erp/ErpQrGpsAttendancePanel'), 'ErpQrGpsAttendancePanel');
+const ErpExecutiveProSuitePanel = lazyNamedWithRetry(() => import('./erp/ErpExecutiveProSuitePanel'), 'ErpExecutiveProSuitePanel');
+const ErpUnifiedReportsHubPanel = lazyNamedWithRetry(() => import('./erp/ErpUnifiedReportsHubPanel'), 'ErpUnifiedReportsHubPanel');
 import type { ExecutiveProTabId } from './erp/ErpExecutiveProSuitePanel';
 import { ErpCommandPaletteModal } from './erp/ErpCommandPaletteModal';
 import { ErpTvWarRoomOverlay } from './erp/ErpTvWarRoomOverlay';
@@ -2800,6 +2892,11 @@ export const ErpSuiteWorkspaceView: React.FC<ErpSuiteWorkspaceViewProps> = ({
             />
           )}
 
+          <ErpModuleErrorBoundary
+            resetKey={effectiveActive}
+            moduleLabel={activeDef.shortLabel}
+            onBackHome={() => setRoleHomeOpen(true)}
+          >
           <Suspense
             fallback={
               <div className="rounded-lg border border-slate-200 bg-white p-8 text-center text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-900">
@@ -3045,6 +3142,7 @@ export const ErpSuiteWorkspaceView: React.FC<ErpSuiteWorkspaceViewProps> = ({
             />
           )}
           </Suspense>
+          </ErpModuleErrorBoundary>
 
           {/* Contextual Cross-Module ERP & Workspace Interlink Footer */}
           <ErpInterlinkFooterPanel

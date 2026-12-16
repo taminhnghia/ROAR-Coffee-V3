@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -52,22 +52,21 @@ import type { WorkspaceNavTarget } from '../nexo-erp/components/erp/erpInterlink
 import { ErpPrintPreviewModal } from '../nexo-erp/components/erp/ErpPrintPreviewModal';
 import { ErpExternalPortalView } from '../nexo-erp/components/erp/ErpExternalPortalView';
 
-const ErpSuiteWorkspaceView = lazy(() =>
-  import('../nexo-erp/components/ErpSuiteWorkspaceView').then((m) => ({
-    default: m.ErpSuiteWorkspaceView,
-  }))
+import { lazyNamedWithRetry } from '../lib/lazyWithRetry';
+
+const ErpSuiteWorkspaceView = lazyNamedWithRetry(
+  () => import('../nexo-erp/components/ErpSuiteWorkspaceView'),
+  'ErpSuiteWorkspaceView'
 );
 
-const ErpAppLauncherModal = lazy(() =>
-  import('../nexo-erp/components/ErpAppLauncherModal').then((m) => ({
-    default: m.ErpAppLauncherModal,
-  }))
+const ErpAppLauncherModal = lazyNamedWithRetry(
+  () => import('../nexo-erp/components/ErpAppLauncherModal'),
+  'ErpAppLauncherModal'
 );
 
-const PosFnbChainProPanel = lazy(() =>
-  import('../nexo-erp/components/PosFnbChainProPanel').then((m) => ({
-    default: m.PosFnbChainProPanel,
-  }))
+const PosFnbChainProPanel = lazyNamedWithRetry(
+  () => import('../nexo-erp/components/PosFnbChainProPanel'),
+  'PosFnbChainProPanel'
 );
 
 interface ErpSessionUser {
