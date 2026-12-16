@@ -802,7 +802,7 @@ export function RoarErpPage() {
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
       {/* Unified ROAR COFFEE Enterprise ERP Top Bar */}
-      <header className="sticky top-0 z-40 border-b border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur px-4 lg:px-6 h-14 flex items-center justify-between gap-4">
+      <header className="sticky top-0 z-40 border-b border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur px-3 lg:px-5 h-11 flex items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0 shrink-0">
           <button
             type="button"
@@ -1056,7 +1056,7 @@ export function RoarErpPage() {
       )}
 
       {/* Main ERP / 34 Accounts / POS Surface */}
-      <main className="flex-1 max-w-[1600px] w-full mx-auto px-3 sm:px-5 py-4">
+      <main className="flex-1 max-w-[1680px] w-full mx-auto px-2.5 sm:px-4 py-2">
         {activeSurface === 'accounts' ? (
           <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 sm:p-6">
             {renderAccountsDirectory(false)}

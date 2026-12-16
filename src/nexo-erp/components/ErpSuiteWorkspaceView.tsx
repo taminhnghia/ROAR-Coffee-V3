@@ -2,6 +2,8 @@ import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useStat
 import {
   Activity,
   AlertTriangle,
+  ArrowLeft,
+  ArrowRight,
   Award,
   Banknote,
   BarChart3,
@@ -14,9 +16,11 @@ import {
   Check,
   ChefHat,
   ChevronDown,
+  ChevronUp,
   ClipboardCheck,
   Clock,
   Command,
+  Compass,
   Crown,
   Factory,
   FileSignature,
@@ -25,7 +29,9 @@ import {
   Gift,
   Grid2x2,
   HardDrive,
+  History,
   Home,
+  Link2,
   MapPin,
   Megaphone,
   MessageSquare,
@@ -118,6 +124,8 @@ import {
   ErpMobileInterlinkSheet,
 } from './erp/ErpNavigationAndInterlinkBar';
 import {
+  ERP_INTERLINK_GRAPH,
+  ERP_WORKFLOW_FLOWS,
   pushRecentErpModule,
   readRecentErpModules,
   type WorkspaceNavTarget,
@@ -697,6 +705,26 @@ export const ErpSuiteWorkspaceView: React.FC<ErpSuiteWorkspaceViewProps> = ({
   });
   const skipHistoryPushRef = useRef(false);
   const desktopMenuRef = useRef<HTMLDivElement | null>(null);
+  const interlinkPopoverRef = useRef<HTMLDivElement | null>(null);
+  const [interlinkPopoverOpen, setInterlinkPopoverOpen] = useState(false);
+  const [subRibbonHidden, setSubRibbonHidden] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('roar_erp_sub_ribbon_hidden_v1') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const toggleSubRibbonHidden = useCallback(() => {
+    setSubRibbonHidden((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('roar_erp_sub_ribbon_hidden_v1', next ? '1' : '0');
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  }, []);
   const cloudHydratedRef = useRef(false);
   const cloudSaveTimerRef = useRef<number | null>(null);
 
@@ -846,14 +874,24 @@ export const ErpSuiteWorkspaceView: React.FC<ErpSuiteWorkspaceViewProps> = ({
   }, []);
 
   useEffect(() => {
-    if (!desktopMenuOpen) return;
+    if (!desktopMenuOpen && !interlinkPopoverOpen) return;
     const onDocClick = (e: MouseEvent) => {
-      if (desktopMenuRef.current && !desktopMenuRef.current.contains(e.target as Node)) {
+      if (desktopMenuOpen && desktopMenuRef.current && !desktopMenuRef.current.contains(e.target as Node)) {
         setDesktopMenuOpen(false);
+      }
+      if (
+        interlinkPopoverOpen &&
+        interlinkPopoverRef.current &&
+        !interlinkPopoverRef.current.contains(e.target as Node)
+      ) {
+        setInterlinkPopoverOpen(false);
       }
     };
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setDesktopMenuOpen(false);
+      if (e.key === 'Escape') {
+        setDesktopMenuOpen(false);
+        setInterlinkPopoverOpen(false);
+      }
     };
     document.addEventListener('mousedown', onDocClick);
     document.addEventListener('keydown', onKeyDown);
@@ -861,7 +899,7 @@ export const ErpSuiteWorkspaceView: React.FC<ErpSuiteWorkspaceViewProps> = ({
       document.removeEventListener('mousedown', onDocClick);
       document.removeEventListener('keydown', onKeyDown);
     };
-  }, [desktopMenuOpen]);
+  }, [desktopMenuOpen, interlinkPopoverOpen]);
 
   const [demoRoleTick, setDemoRoleTick] = useState(0);
   useEffect(() => {
@@ -1628,26 +1666,56 @@ export const ErpSuiteWorkspaceView: React.FC<ErpSuiteWorkspaceViewProps> = ({
   }, [navHistory, onSelectSubModule]);
 
   const activeAccent = TOOLBAR_ACCENT_STYLES[ERP_MODULE_ACCENT[effectiveActive] || 'blue'];
-  const activeGroupAccent = TOOLBAR_ACCENT_STYLES[ERP_GROUP_ACCENT[activeDef.group]];
+
+  const visibleModuleById = useMemo(() => {
+    const map = new Map<ErpSubModuleId, ErpModuleTabDef>();
+    visibleModules.forEach((m) => map.set(m.id, m));
+    return map;
+  }, [visibleModules]);
+
+  const firstModuleByGroup = useMemo(() => {
+    const map = new Map<ErpGroupKey, ErpSubModuleId>();
+    for (const m of visibleModules) {
+      if (!map.has(m.group)) map.set(m.group, m.id);
+    }
+    return map;
+  }, [visibleModules]);
+
+  const activeWorkflowSteps = useMemo(() => {
+    const meta = ERP_INTERLINK_GRAPH[effectiveActive];
+    const flow = meta ? ERP_WORKFLOW_FLOWS[meta.flowId] : undefined;
+    if (!flow) return [];
+    return flow.steps.filter((s) => visibleModuleById.has(s.moduleId));
+  }, [effectiveActive, visibleModuleById]);
+
+  const recentModuleItems = useMemo(() => {
+    return recentModules
+      .filter((id) => id !== effectiveActive && visibleModuleById.has(id))
+      .slice(0, 4)
+      .map((id) => visibleModuleById.get(id)!);
+  }, [recentModules, effectiveActive, visibleModuleById]);
+
+  const nonZeroQueue = useMemo(
+    () => (state ? actionQueue.filter((item) => item.count > 0) : []),
+    [state, actionQueue]
+  );
 
   return (
-    <div className="space-y-2.5">
+    <div className="space-y-1.5">
       {/* ===================================================================== */}
-      {/* DESKTOP COMPACT ERP COMMAND HEADER                                    */}
+      {/* DESKTOP ULTRA-COMPACT UNIFIED ERP COMMAND DOCK (MAX 2 SLIM ROWS)      */}
       {/* ===================================================================== */}
-      <div
-        className={`hidden md:block rounded-xl border border-slate-200/90 bg-white dark:border-slate-800 dark:bg-slate-900 ${activeAccent.topStripe}`}
-      >
-        {/* Main Compact Single Row */}
-        <div className="flex items-center justify-between gap-2 px-2.5 py-1.5">
-          {/* Left: App Grid + Role Home + Module Switcher + Quick AI & TV Power Triggers */}
-          <div className="flex items-center gap-1.5 min-w-0 shrink-0">
+      <div className="hidden md:block rounded-lg border border-slate-200/90 bg-white dark:border-slate-800 dark:bg-slate-900">
+        {/* Row 1: Single Slim Command Bar (h-9.5) */}
+        <div className="flex items-center justify-between gap-2 px-2 py-1">
+          {/* Left: Apps · Home · Back/Fwd · Module Switcher · Reports 360 · AI */}
+          <div className="flex items-center gap-1 min-w-0 shrink-0">
             <button
               type="button"
               onClick={onOpenAppLauncher}
               title="Kho Ứng dụng ERP (Tất cả phân hệ & Cài đặt)"
               aria-label="Kho Ứng dụng ERP"
-              className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg bg-indigo-600 px-2.5 text-xs font-semibold text-white hover:bg-indigo-700 transition-colors cursor-pointer whitespace-nowrap dark:bg-indigo-500 dark:hover:bg-indigo-400"
+              className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md bg-indigo-600 px-2 text-[11px] font-semibold text-white hover:bg-indigo-700 transition-colors cursor-pointer whitespace-nowrap dark:bg-indigo-500 dark:hover:bg-indigo-400"
             >
               <Grid2x2 className="h-3.5 w-3.5 shrink-0" />
               <span>Ứng dụng</span>
@@ -1656,16 +1724,155 @@ export const ErpSuiteWorkspaceView: React.FC<ErpSuiteWorkspaceViewProps> = ({
             <button
               type="button"
               onClick={() => setRoleHomeOpen((v) => !v)}
-              title="Bàn làm việc NEXO theo Vai trò"
-              className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+              title="Bàn làm việc ROAR Coffee theo Vai trò"
+              className={`inline-flex h-7 shrink-0 items-center gap-1 rounded-md border px-2 text-[11px] font-semibold whitespace-nowrap transition-colors cursor-pointer ${
                 roleHomeOpen
                   ? 'border-indigo-600 bg-indigo-600 text-white dark:border-indigo-500 dark:bg-indigo-500'
                   : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700'
               }`}
             >
               <Home className="h-3.5 w-3.5 shrink-0" />
-              <span>Bàn làm việc</span>
+              <span className="hidden lg:inline">Bàn làm việc</span>
             </button>
+
+            {!roleHomeOpen && (
+              <div className="inline-flex items-center rounded-md border border-slate-200 bg-slate-50/80 dark:border-slate-700 dark:bg-slate-950 shrink-0">
+                <button
+                  type="button"
+                  onClick={handleGoBack}
+                  disabled={!canGoBack}
+                  title="Quay lại phân hệ trước"
+                  aria-label="Quay lại phân hệ trước"
+                  className="flex h-7 w-6 items-center justify-center text-slate-600 hover:text-slate-900 disabled:opacity-30 disabled:cursor-not-allowed dark:text-slate-300 dark:hover:text-white cursor-pointer"
+                >
+                  <ArrowLeft className="h-3 w-3" />
+                </button>
+                <span className="h-3.5 w-px bg-slate-200 dark:bg-slate-700" aria-hidden="true" />
+                <button
+                  type="button"
+                  onClick={handleGoForward}
+                  disabled={!canGoForward}
+                  title="Tiến tới phân hệ sau"
+                  aria-label="Tiến tới phân hệ sau"
+                  className="flex h-7 w-6 items-center justify-center text-slate-600 hover:text-slate-900 disabled:opacity-30 disabled:cursor-not-allowed dark:text-slate-300 dark:hover:text-white cursor-pointer"
+                >
+                  <ArrowRight className="h-3 w-3" />
+                </button>
+              </div>
+            )}
+
+            {!roleHomeOpen && (
+              <div className="relative shrink-0" ref={desktopMenuRef}>
+                <button
+                  type="button"
+                  title={activeDef.label}
+                  onClick={() => {
+                    setDesktopMenuOpen((v) => !v);
+                    setMenuQuery('');
+                  }}
+                  className={`inline-flex h-7 max-w-[185px] items-center gap-1 rounded-md border px-2 text-[11px] font-semibold transition-colors whitespace-nowrap cursor-pointer ${activeAccent.switcherBtn}`}
+                >
+                  <ActiveIcon className={`h-3.5 w-3.5 shrink-0 ${activeAccent.iconText}`} />
+                  <span className="truncate">{activeDef.shortLabel}</span>
+                  <ChevronDown
+                    className={`h-3 w-3 shrink-0 opacity-70 transition-transform ${
+                      desktopMenuOpen ? 'rotate-180' : ''
+                    }`}
+                  />
+                </button>
+
+                {desktopMenuOpen && (
+                  <div className="absolute left-0 top-9 z-40 w-[700px] max-w-[calc(100vw-3rem)] rounded-xl border border-slate-200 bg-white p-3.5 shadow-xl dark:border-slate-700 dark:bg-slate-900">
+                    <div className="flex items-center justify-between gap-2 pb-2.5 mb-2.5 border-b border-slate-100 dark:border-slate-800">
+                      <div className="relative flex-1">
+                        <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-slate-400" />
+                        <input
+                          type="text"
+                          autoFocus
+                          value={menuQuery}
+                          onChange={(e) => setMenuQuery(e.target.value)}
+                          placeholder="Chuyển nhanh phân hệ ERP..."
+                          className="h-8 w-full rounded-lg border border-slate-200 bg-slate-50 pl-8 pr-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-indigo-400 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDesktopMenuOpen(false);
+                          onOpenAppLauncher();
+                        }}
+                        className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50/80 px-2.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 whitespace-nowrap shrink-0 cursor-pointer dark:border-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300 dark:hover:bg-indigo-950"
+                      >
+                        <Grid2x2 className="h-3.5 w-3.5" />
+                        Kho ứng dụng đầy đủ
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3 max-h-[60vh] overflow-y-auto">
+                      {filteredDesktopGroups.map((group) => {
+                        const grpStyle =
+                          TOOLBAR_ACCENT_STYLES[
+                            ERP_GROUP_ACCENT[(group.key as ErpGroupKey) || 'core'] || 'blue'
+                          ];
+                        return (
+                          <div key={group.key} className="space-y-1">
+                            <div className={`px-2 py-1 text-[11px] font-bold ${grpStyle.groupText}`}>
+                              {group.label}
+                            </div>
+                            {group.items.map((item) => {
+                              const Icon = item.icon;
+                              const isCurrent = item.id === effectiveActive;
+                              const modAccent =
+                                TOOLBAR_ACCENT_STYLES[ERP_MODULE_ACCENT[item.id] || 'blue'];
+                              return (
+                                <button
+                                  key={item.id}
+                                  type="button"
+                                  onClick={() => {
+                                    handleOpenErpModule(item.id);
+                                    setDesktopMenuOpen(false);
+                                  }}
+                                  className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs transition-colors cursor-pointer ${
+                                    isCurrent
+                                      ? modAccent.dropdownActive
+                                      : 'text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800'
+                                  }`}
+                                >
+                                  <div className="flex items-center gap-2 min-w-0">
+                                    {Icon && (
+                                      <Icon
+                                        className={`h-3.5 w-3.5 shrink-0 ${
+                                          isCurrent ? 'text-current' : modAccent.iconText
+                                        }`}
+                                      />
+                                    )}
+                                    <span className="font-medium truncate">{item.label}</span>
+                                  </div>
+                                  <div className="flex items-center gap-1.5 shrink-0">
+                                    {typeof item.badgeCount === 'number' && item.badgeCount > 0 && (
+                                      <span
+                                        className={`font-mono-num text-[11px] font-semibold tabular-nums ${
+                                          isCurrent
+                                            ? 'text-amber-200'
+                                            : 'text-amber-600 dark:text-amber-400'
+                                        }`}
+                                      >
+                                        {item.badgeCount}
+                                      </span>
+                                    )}
+                                    {isCurrent && <Check className="h-3.5 w-3.5" />}
+                                  </div>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
 
             <button
               type="button"
@@ -1674,14 +1881,14 @@ export const ErpSuiteWorkspaceView: React.FC<ErpSuiteWorkspaceViewProps> = ({
                 handleOpenErpModule('reports_hub');
               }}
               title="Trung tâm Báo cáo Tổng hợp 360° (Bán hàng, Kho, Mua hàng, Tuyến, Hợp đồng, Thu Chi)"
-              className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+              className={`inline-flex h-7 shrink-0 items-center gap-1 rounded-md border px-2 text-[11px] font-semibold whitespace-nowrap transition-colors cursor-pointer ${
                 !roleHomeOpen && effectiveActive === 'reports_hub'
                   ? 'border-[#00552B] bg-[#00552B] text-white dark:border-emerald-500 dark:bg-emerald-600 dark:text-white'
-                  : 'border-emerald-200/90 bg-emerald-50/70 text-[#00552B] hover:bg-emerald-100/80 dark:border-emerald-800/80 dark:bg-emerald-950/50 dark:text-emerald-300 dark:hover:bg-emerald-950'
+                  : 'border-emerald-200/80 bg-emerald-50/60 text-[#00552B] hover:bg-emerald-100/70 dark:border-emerald-800/80 dark:bg-emerald-950/50 dark:text-emerald-300 dark:hover:bg-emerald-950'
               }`}
             >
               <BarChart3 className="h-3.5 w-3.5 shrink-0" />
-              <span>Báo cáo 360°</span>
+              <span className="hidden lg:inline">Báo cáo 360°</span>
             </button>
 
             <button
@@ -1692,157 +1899,34 @@ export const ErpSuiteWorkspaceView: React.FC<ErpSuiteWorkspaceViewProps> = ({
                 handleOpenErpModule('executive_pro');
               }}
               title="AI Quét Hóa Đơn, Dự báo Đứt hàng, Tuổi nợ, Lương & OKR"
-              className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+              className={`inline-flex h-7 shrink-0 items-center gap-1 rounded-md border px-2 text-[11px] font-semibold whitespace-nowrap transition-colors cursor-pointer ${
                 !roleHomeOpen && effectiveActive === 'executive_pro'
                   ? 'border-indigo-600 bg-indigo-50 text-indigo-700 dark:border-indigo-500 dark:bg-indigo-950/60 dark:text-indigo-300'
                   : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700'
               }`}
             >
               <Sparkles className="h-3.5 w-3.5 shrink-0 text-indigo-600 dark:text-indigo-400" />
-              <span>AI &amp; Pro</span>
+              <span className="hidden xl:inline">AI Pro</span>
             </button>
-
-            <button
-              type="button"
-              onClick={() => setTvWarRoomOpen(true)}
-              title="Mở Màn hình TV War Room Toàn Màn Hình 16:9"
-              className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap transition-colors cursor-pointer dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
-            >
-              <Tv className="h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
-              <span className="hidden xl:inline">TV War Room</span>
-            </button>
-
-            {!roleHomeOpen && (
-            <div className="relative shrink-0" ref={desktopMenuRef}>
-              <button
-                type="button"
-                title={activeDef.label}
-                onClick={() => {
-                  setDesktopMenuOpen((v) => !v);
-                  setMenuQuery('');
-                }}
-                className={`inline-flex h-8 max-w-[200px] items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${activeAccent.switcherBtn}`}
-              >
-                <ActiveIcon className={`h-3.5 w-3.5 shrink-0 ${activeAccent.iconText}`} />
-                <span className="truncate">{activeDef.shortLabel}</span>
-                <ChevronDown
-                  className={`h-3.5 w-3.5 shrink-0 opacity-70 transition-transform ${
-                    desktopMenuOpen ? 'rotate-180' : ''
-                  }`}
-                />
-              </button>
-
-              {desktopMenuOpen && (
-                <div className="absolute left-0 top-10 z-40 w-[700px] max-w-[calc(100vw-3rem)] rounded-2xl border border-slate-200 bg-white p-3.5 shadow-xl dark:border-slate-700 dark:bg-slate-900">
-                  <div className="flex items-center justify-between gap-2 pb-2.5 mb-2.5 border-b border-slate-100 dark:border-slate-800">
-                    <div className="relative flex-1">
-                      <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-slate-400" />
-                      <input
-                        type="text"
-                        autoFocus
-                        value={menuQuery}
-                        onChange={(e) => setMenuQuery(e.target.value)}
-                        placeholder="Chuyển nhanh phân hệ ERP..."
-                        className="h-8.5 w-full rounded-lg border border-slate-200 bg-slate-50 pl-8 pr-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-indigo-400 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
-                      />
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setDesktopMenuOpen(false);
-                        onOpenAppLauncher();
-                      }}
-                      className="inline-flex h-8.5 items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50/80 px-2.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 whitespace-nowrap shrink-0 cursor-pointer dark:border-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300 dark:hover:bg-indigo-950"
-                    >
-                      <Grid2x2 className="h-3.5 w-3.5" />
-                      Kho ứng dụng đầy đủ
-                    </button>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-3 max-h-[60vh] overflow-y-auto">
-                    {filteredDesktopGroups.map((group) => {
-                      const grpStyle =
-                        TOOLBAR_ACCENT_STYLES[
-                          ERP_GROUP_ACCENT[(group.key as ErpGroupKey) || 'core'] || 'blue'
-                        ];
-                      return (
-                        <div key={group.key} className="space-y-1">
-                          <div className={`px-2 py-1 text-[11px] font-bold ${grpStyle.groupText}`}>
-                            {group.label}
-                          </div>
-                          {group.items.map((item) => {
-                            const Icon = item.icon;
-                            const isCurrent = item.id === effectiveActive;
-                            const modAccent =
-                              TOOLBAR_ACCENT_STYLES[ERP_MODULE_ACCENT[item.id] || 'blue'];
-                            return (
-                              <button
-                                key={item.id}
-                                type="button"
-                                onClick={() => {
-                                  handleOpenErpModule(item.id);
-                                  setDesktopMenuOpen(false);
-                                }}
-                                className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs transition-colors cursor-pointer ${
-                                  isCurrent
-                                    ? modAccent.dropdownActive
-                                    : 'text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800'
-                                }`}
-                              >
-                                <div className="flex items-center gap-2 min-w-0">
-                                  {Icon && (
-                                    <Icon
-                                      className={`h-3.5 w-3.5 shrink-0 ${
-                                        isCurrent ? 'text-current' : modAccent.iconText
-                                      }`}
-                                    />
-                                  )}
-                                  <span className="font-medium truncate">{item.label}</span>
-                                </div>
-                                <div className="flex items-center gap-1.5 shrink-0">
-                                  {typeof item.badgeCount === 'number' && item.badgeCount > 0 && (
-                                    <span
-                                      className={`font-mono-num text-[11px] font-semibold tabular-nums ${
-                                        isCurrent
-                                          ? 'text-amber-200'
-                                          : 'text-amber-600 dark:text-amber-400'
-                                      }`}
-                                    >
-                                      {item.badgeCount}
-                                    </span>
-                                  )}
-                                  {isCurrent && <Check className="h-3.5 w-3.5" />}
-                                </div>
-                              </button>
-                            );
-                          })}
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-            </div>
-            )}
           </div>
 
-          {/* Right: Compact Unified Search (with Ctrl+K) + Primary Create + Clean Icon Utilities */}
+          {/* Right: Compact Search + Primary Create + Inline Module Settings/Export + Flat Utilities */}
           <div className="flex items-center gap-1.5 min-w-0">
-            <div className="relative flex-1 min-w-[160px] max-w-[230px]">
-              <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-slate-400" />
+            <div className="relative w-36 xl:w-48 shrink">
+              <Search className="pointer-events-none absolute left-2 top-1.5 h-3.5 w-3.5 text-slate-400" />
               <input
                 type="text"
                 value={globalQuery}
                 onChange={(e) => setGlobalQuery(e.target.value)}
-                placeholder="Tìm mã chứng từ..."
-                className="h-8 w-full rounded-lg border border-slate-200 bg-slate-50/70 pl-8 pr-14 text-xs text-slate-900 placeholder:text-slate-400 focus:border-indigo-400 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                placeholder="Tìm chứng từ..."
+                className="h-7 w-full rounded-md border border-slate-200 bg-slate-50/70 pl-7 pr-11 text-[11px] text-slate-900 placeholder:text-slate-400 focus:border-indigo-400 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
               />
               {globalQuery ? (
                 <button
                   type="button"
                   onClick={() => setGlobalQuery('')}
                   aria-label="Xóa từ khóa"
-                  className="absolute right-2 top-2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                  className="absolute right-1.5 top-1.5 text-slate-400 hover:text-slate-600 cursor-pointer"
                 >
                   <X className="h-3.5 w-3.5" />
                 </button>
@@ -1851,14 +1935,14 @@ export const ErpSuiteWorkspaceView: React.FC<ErpSuiteWorkspaceViewProps> = ({
                   type="button"
                   onClick={() => setCommandOpen(true)}
                   title="Mở Bảng lệnh nhanh (Ctrl+K)"
-                  className="absolute right-1.5 top-1.5 inline-flex items-center gap-0.5 rounded border border-slate-200 bg-white px-1.5 py-0.5 font-mono-num text-[10px] font-medium text-slate-500 hover:border-indigo-300 hover:text-indigo-600 cursor-pointer dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400"
+                  className="absolute right-1 top-1 inline-flex items-center gap-0.5 rounded border border-slate-200 bg-white px-1 py-0.5 font-mono-num text-[10px] font-medium text-slate-500 hover:border-indigo-300 hover:text-indigo-600 cursor-pointer dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400"
                 >
                   <Command className="h-2.5 w-2.5" />
                   <span>K</span>
                 </button>
               )}
               {searchResults.length > 0 && (
-                <div className="absolute right-0 top-9 z-40 w-80 rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-700 dark:bg-slate-900">
+                <div className="absolute right-0 top-8 z-40 w-80 rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-700 dark:bg-slate-900">
                   {searchResults.map((hit) => (
                     <button
                       key={hit.key}
@@ -1892,15 +1976,41 @@ export const ErpSuiteWorkspaceView: React.FC<ErpSuiteWorkspaceViewProps> = ({
                 type="button"
                 title={ERP_QUICK_CREATE_LABEL[effectiveActive]}
                 onClick={() => setQuickCreateOpen(true)}
-                className="inline-flex h-8 max-w-[170px] items-center gap-1 rounded-lg bg-blue-600 px-2.5 text-xs font-semibold text-white hover:bg-blue-700 whitespace-nowrap shrink-0 transition-colors cursor-pointer dark:bg-blue-500 dark:hover:bg-blue-400"
+                className="inline-flex h-7 max-w-[148px] items-center gap-1 rounded-md bg-blue-600 px-2 text-[11px] font-semibold text-white hover:bg-blue-700 whitespace-nowrap shrink-0 transition-colors cursor-pointer dark:bg-blue-500 dark:hover:bg-blue-400"
               >
                 <Plus className="h-3.5 w-3.5 shrink-0" />
                 <span className="truncate">{ERP_QUICK_CREATE_LABEL[effectiveActive]}</span>
               </button>
             )}
 
-            {/* Compact Utility Icon Group (shows badge counts ONLY when > 0) */}
-            <div className="flex items-center rounded-lg border border-slate-200 bg-slate-50/60 p-0.5 dark:border-slate-700 dark:bg-slate-950/60 shrink-0">
+            {/* Inline Per-Module Settings + Excel/PDF Export (Eliminates old 4th stacked bar!) */}
+            {state && !roleHomeOpen && (
+              <ErpModuleSettingsAndReportBar
+                compact
+                moduleId={effectiveActive}
+                moduleLabel={activeDef.label}
+                state={state}
+                rbac={effectiveRbac}
+                onStateUpdated={mergeErpState}
+                onOpenMasterSetup={(tab) => {
+                  setSetupInitialTab(tab || 'variables');
+                  handleOpenErpModule('system_setup');
+                }}
+              />
+            )}
+
+            {/* Single Flat Utility Icon Cluster */}
+            <div className="flex items-center rounded-md border border-slate-200 bg-slate-50/70 p-0.5 dark:border-slate-700 dark:bg-slate-950/60 shrink-0">
+              <button
+                type="button"
+                onClick={() => setTvWarRoomOpen(true)}
+                title="Mở Màn hình TV War Room Toàn Màn Hình 16:9"
+                aria-label="TV War Room"
+                className="inline-flex h-6 w-6 items-center justify-center rounded text-amber-600 hover:bg-white transition-colors cursor-pointer dark:text-amber-400 dark:hover:bg-slate-800"
+              >
+                <Tv className="h-3.5 w-3.5" />
+              </button>
+
               <button
                 type="button"
                 onClick={() => {
@@ -1909,7 +2019,7 @@ export const ErpSuiteWorkspaceView: React.FC<ErpSuiteWorkspaceViewProps> = ({
                 }}
                 title={`Cảnh báo thông minh (${smartAlerts.length})`}
                 aria-label="Cảnh báo thông minh"
-                className={`relative inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs font-semibold transition-colors cursor-pointer ${
+                className={`relative inline-flex h-6 items-center gap-1 rounded px-1.5 text-[11px] font-semibold transition-colors cursor-pointer ${
                   showAlerts
                     ? 'bg-rose-600 text-white'
                     : smartAlerts.length > 0
@@ -1919,7 +2029,7 @@ export const ErpSuiteWorkspaceView: React.FC<ErpSuiteWorkspaceViewProps> = ({
               >
                 <Bell className="h-3.5 w-3.5" />
                 {smartAlerts.length > 0 && (
-                  <span className="font-mono-num text-[11px] font-bold tabular-nums">
+                  <span className="font-mono-num text-[10px] font-bold tabular-nums">
                     {smartAlerts.length}
                   </span>
                 )}
@@ -1931,7 +2041,7 @@ export const ErpSuiteWorkspaceView: React.FC<ErpSuiteWorkspaceViewProps> = ({
                   onClick={() => setDriveBackupOpen(true)}
                   title="Sao lưu dữ liệu ERP lên Google Drive"
                   aria-label="Sao lưu Google Drive"
-                  className="inline-flex h-7 w-7 items-center justify-center rounded-md text-slate-500 hover:bg-white hover:text-sky-600 transition-colors cursor-pointer dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-sky-400"
+                  className="inline-flex h-6 w-6 items-center justify-center rounded text-slate-500 hover:bg-white hover:text-sky-600 transition-colors cursor-pointer dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-sky-400"
                 >
                   <HardDrive className="h-3.5 w-3.5" />
                 </button>
@@ -1945,18 +2055,13 @@ export const ErpSuiteWorkspaceView: React.FC<ErpSuiteWorkspaceViewProps> = ({
                 }}
                 title={`Nhật ký hoạt động (${activityLogs.length})`}
                 aria-label="Nhật ký hoạt động"
-                className={`inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs font-medium transition-colors cursor-pointer ${
+                className={`inline-flex h-6 w-6 items-center justify-center rounded transition-colors cursor-pointer ${
                   showActivityLog
                     ? 'bg-teal-600 text-white'
                     : 'text-slate-500 hover:bg-white hover:text-teal-700 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-teal-300'
                 }`}
               >
                 <Activity className="h-3.5 w-3.5" />
-                {activityLogs.length > 0 && (
-                  <span className="font-mono-num text-[10px] tabular-nums">
-                    {activityLogs.length}
-                  </span>
-                )}
               </button>
 
               <button
@@ -1965,49 +2070,82 @@ export const ErpSuiteWorkspaceView: React.FC<ErpSuiteWorkspaceViewProps> = ({
                 disabled={loading}
                 title="Làm mới dữ liệu ERP"
                 aria-label="Làm mới dữ liệu ERP"
-                className="inline-flex h-7 w-7 items-center justify-center rounded-md text-slate-500 hover:bg-white hover:text-emerald-600 transition-colors cursor-pointer dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-emerald-400"
+                className="inline-flex h-6 w-6 items-center justify-center rounded text-slate-500 hover:bg-white hover:text-emerald-600 transition-colors cursor-pointer dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-emerald-400"
               >
                 <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
               </button>
+
+              {!roleHomeOpen && (
+                <button
+                  type="button"
+                  onClick={toggleSubRibbonHidden}
+                  title={subRibbonHidden ? 'Mở thanh chuyển phân hệ' : 'Thu gọn thanh phân hệ (Tối đa diện tích làm việc)'}
+                  aria-label={subRibbonHidden ? 'Mở thanh chuyển phân hệ' : 'Thu gọn thanh phân hệ'}
+                  className="inline-flex h-6 w-6 items-center justify-center rounded text-slate-500 hover:bg-white hover:text-slate-900 transition-colors cursor-pointer dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white"
+                >
+                  {subRibbonHidden ? (
+                    <ChevronDown className="h-3.5 w-3.5" />
+                  ) : (
+                    <ChevronUp className="h-3.5 w-3.5" />
+                  )}
+                </button>
+              )}
             </div>
           </div>
         </div>
 
-        {/* Slim Secondary Strip: Hidden on Odoo Home Grid; Sibling Tabs + Non-Zero Action Queue inside modules */}
-        {(() => {
-          if (roleHomeOpen) return null;
-          const nonZeroQueue = state ? actionQueue.filter((item) => item.count > 0) : [];
-          if (siblingModules.length <= 1 && nonZeroQueue.length === 0) return null;
-          return (
-            <div className="flex items-center justify-between gap-3 border-t border-slate-100 bg-slate-50/60 px-2.5 py-1.5 rounded-b-xl dark:border-slate-800/80 dark:bg-slate-950/40">
-              <div className="flex items-center gap-1 overflow-x-auto no-scrollbar min-w-0">
-                <span className={`text-[11px] font-semibold shrink-0 pr-1.5 mr-1 border-r border-slate-200 dark:border-slate-800 ${activeGroupAccent.groupText}`}>
-                  {activeGroupDef.shortLabel}
-                </span>
+        {/* Row 2: Ultra-Slim Contextual Ribbon (Groups + Clean Sibling Tabs + Interlink Popover) */}
+        {!roleHomeOpen && !subRibbonHidden && (
+          <div className="flex items-center justify-between gap-2 border-t border-slate-100 bg-slate-50/50 px-2 py-1 rounded-b-lg dark:border-slate-800/80 dark:bg-slate-950/40">
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar min-w-0 flex-1">
+              {/* Compact Domain Group Switcher */}
+              <div className="flex items-center gap-0.5 rounded bg-slate-200/60 p-0.5 dark:bg-slate-800/80 shrink-0">
+                {ERP_GROUPS.map((grp) => {
+                  const targetId = firstModuleByGroup.get(grp.key);
+                  if (!targetId) return null;
+                  const isCurrentGroup = activeGroupDef.key === grp.key;
+                  return (
+                    <button
+                      key={grp.key}
+                      type="button"
+                      onClick={() => {
+                        if (!isCurrentGroup) handleOpenErpModule(targetId);
+                      }}
+                      className={`px-1.5 py-0.5 rounded text-[11px] whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                        isCurrentGroup
+                          ? 'bg-white text-slate-900 font-semibold shadow-2xs dark:bg-slate-900 dark:text-white'
+                          : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
+                      }`}
+                    >
+                      {grp.shortLabel}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <span className="h-3.5 w-px bg-slate-200 dark:bg-slate-800 shrink-0" aria-hidden="true" />
+
+              {/* Clean Typographic Sibling Module Tabs (No rainbow icon noise) */}
+              <div className="flex items-center gap-0.5 min-w-0">
                 {siblingModules.map((mod) => {
                   const active = mod.id === effectiveActive;
                   const count = pendingCounts[mod.id] || 0;
-                  const ModIcon = mod.icon;
-                  const modStyle = TOOLBAR_ACCENT_STYLES[ERP_MODULE_ACCENT[mod.id] || 'blue'];
                   return (
                     <button
                       key={mod.id}
                       type="button"
                       onClick={() => handleOpenErpModule(mod.id)}
-                      className={`inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
-                        active ? modStyle.siblingActive : modStyle.siblingHover
+                      className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                        active
+                          ? 'bg-slate-900 text-white font-semibold dark:bg-slate-100 dark:text-slate-900'
+                          : 'text-slate-600 hover:bg-slate-200/60 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white'
                       }`}
                     >
-                      <ModIcon
-                        className={`h-3.5 w-3.5 shrink-0 ${
-                          active ? 'text-current' : modStyle.iconText
-                        }`}
-                      />
                       <span>{mod.shortLabel}</span>
                       {count > 0 && (
                         <span
-                          className={`font-mono-num text-[11px] font-semibold tabular-nums ${
-                            active ? 'opacity-90' : 'text-amber-600 dark:text-amber-400'
+                          className={`font-mono-num text-[10px] font-bold tabular-nums ${
+                            active ? 'text-amber-300 dark:text-amber-700' : 'text-amber-600 dark:text-amber-400'
                           }`}
                         >
                           {count}
@@ -2017,27 +2155,125 @@ export const ErpSuiteWorkspaceView: React.FC<ErpSuiteWorkspaceViewProps> = ({
                   );
                 })}
               </div>
-
-              {nonZeroQueue.length > 0 && (
-                <div className="flex items-center gap-2.5 overflow-x-auto no-scrollbar shrink-0 pl-2 border-l border-slate-200 dark:border-slate-800">
-                  {nonZeroQueue.slice(0, 4).map((item) => (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => handleOpenErpModule(item.id)}
-                      className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white whitespace-nowrap shrink-0 cursor-pointer"
-                    >
-                      <span>{item.label}</span>
-                      <span className={`font-mono-num font-bold tabular-nums ${item.tone}`}>
-                        {item.count}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              )}
             </div>
-          );
-        })()}
+
+            {/* Right: Compact Workflow Interlink & Recent Popover (Replaces old 3rd bar!) */}
+            {(activeWorkflowSteps.length > 0 || recentModuleItems.length > 0 || nonZeroQueue.length > 0) && (
+              <div className="relative shrink-0" ref={interlinkPopoverRef}>
+                <button
+                  type="button"
+                  onClick={() => setInterlinkPopoverOpen((v) => !v)}
+                  title="Luồng liên kết nghiệp vụ, phân hệ vừa mở & hàng chờ xử lý"
+                  className={`inline-flex h-6 items-center gap-1 rounded border px-2 text-[11px] font-medium whitespace-nowrap transition-colors cursor-pointer ${
+                    interlinkPopoverOpen
+                      ? 'border-indigo-500 bg-indigo-50 text-indigo-700 dark:border-indigo-500 dark:bg-indigo-950/60 dark:text-indigo-300'
+                      : 'border-slate-200 bg-white text-slate-600 hover:text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:text-white'
+                  }`}
+                >
+                  <Compass className="h-3 w-3 text-indigo-500 shrink-0" />
+                  <span>Liên kết</span>
+                  {nonZeroQueue.length > 0 && (
+                    <span className="font-mono-num text-[10px] font-bold text-amber-600 dark:text-amber-400 tabular-nums">
+                      · {nonZeroQueue.reduce((s, q) => s + q.count, 0)}
+                    </span>
+                  )}
+                  <ChevronDown className={`h-3 w-3 opacity-60 transition-transform ${interlinkPopoverOpen ? 'rotate-180' : ''}`} />
+                </button>
+
+                {interlinkPopoverOpen && (
+                  <div className="absolute right-0 top-7.5 z-40 w-80 rounded-xl border border-slate-200 bg-white p-3 shadow-xl dark:border-slate-700 dark:bg-slate-900 space-y-2.5 text-xs">
+                    {activeWorkflowSteps.length > 0 && (
+                      <div>
+                        <div className="mb-1.5 flex items-center gap-1.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                          <Link2 className="h-3 w-3 text-indigo-500" />
+                          <span>Luồng nghiệp vụ liên kết</span>
+                        </div>
+                        <div className="flex flex-wrap gap-1">
+                          {activeWorkflowSteps.map((step) => {
+                            const isAct = step.moduleId === effectiveActive;
+                            const cnt = pendingCounts[step.moduleId] || 0;
+                            return (
+                              <button
+                                key={step.moduleId}
+                                type="button"
+                                onClick={() => {
+                                  handleOpenErpModule(step.moduleId);
+                                  setInterlinkPopoverOpen(false);
+                                }}
+                                className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] transition-colors cursor-pointer ${
+                                  isAct
+                                    ? 'bg-slate-900 text-white font-semibold dark:bg-slate-100 dark:text-slate-900'
+                                    : 'bg-slate-100 text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-indigo-950/60'
+                                }`}
+                              >
+                                <span>{step.label}</span>
+                                {cnt > 0 && (
+                                  <span className="font-mono-num text-[10px] font-bold text-amber-500 tabular-nums">
+                                    {cnt}
+                                  </span>
+                                )}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+
+                    {nonZeroQueue.length > 0 && (
+                      <div className="pt-2 border-t border-slate-100 dark:border-slate-800">
+                        <div className="mb-1.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                          Việc cần xử lý ngay
+                        </div>
+                        <div className="space-y-1">
+                          {nonZeroQueue.slice(0, 5).map((item) => (
+                            <button
+                              key={item.id}
+                              type="button"
+                              onClick={() => {
+                                handleOpenErpModule(item.id);
+                                setInterlinkPopoverOpen(false);
+                              }}
+                              className="flex w-full items-center justify-between rounded-md px-2 py-1 text-[11px] text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800 cursor-pointer"
+                            >
+                              <span>{item.label}</span>
+                              <span className={`font-mono-num font-bold tabular-nums ${item.tone}`}>
+                                {item.count}
+                              </span>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {recentModuleItems.length > 0 && (
+                      <div className="pt-2 border-t border-slate-100 dark:border-slate-800">
+                        <div className="mb-1.5 flex items-center gap-1.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                          <History className="h-3 w-3" />
+                          <span>Vừa mở gần đây</span>
+                        </div>
+                        <div className="flex flex-wrap gap-1">
+                          {recentModuleItems.map((item) => (
+                            <button
+                              key={item.id}
+                              type="button"
+                              onClick={() => {
+                                handleOpenErpModule(item.id);
+                                setInterlinkPopoverOpen(false);
+                              }}
+                              className="rounded-md border border-slate-200 px-2 py-0.5 text-[11px] text-slate-600 hover:border-indigo-300 hover:text-indigo-700 dark:border-slate-700 dark:text-slate-300 cursor-pointer"
+                            >
+                              {item.shortLabel}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {/* ===================================================================== */}
@@ -2249,24 +2485,26 @@ export const ErpSuiteWorkspaceView: React.FC<ErpSuiteWorkspaceViewProps> = ({
         )}
       </div>
 
-      {/* Internal ERP Navigation Bar (shown ONLY inside an active module — hidden on Role Home to stay ultra-compact) */}
+      {/* Internal ERP Navigation Bar (Mobile ONLY — on desktop it is merged into the unified 2-row command dock) */}
       {!roleHomeOpen && (
-        <ErpInternalNavStrip
-          activeModule={activeDef}
-          activeGroup={activeGroupDef}
-          groups={ERP_GROUPS}
-          visibleModules={visibleModules}
-          pendingCounts={pendingCounts}
-          recentModules={recentModules}
-          canGoBack={canGoBack}
-          canGoForward={canGoForward}
-          onGoBack={handleGoBack}
-          onGoForward={handleGoForward}
-          onSelectModule={handleOpenErpModule}
-          onOpenLauncher={onOpenAppLauncher}
-          onNavigateWorkspace={onNavigateWorkspaceTab}
-          onOpenMobileInterlinks={() => setInterlinkSheetOpen(true)}
-        />
+        <div className="md:hidden">
+          <ErpInternalNavStrip
+            activeModule={activeDef}
+            activeGroup={activeGroupDef}
+            groups={ERP_GROUPS}
+            visibleModules={visibleModules}
+            pendingCounts={pendingCounts}
+            recentModules={recentModules}
+            canGoBack={canGoBack}
+            canGoForward={canGoForward}
+            onGoBack={handleGoBack}
+            onGoForward={handleGoForward}
+            onSelectModule={handleOpenErpModule}
+            onOpenLauncher={onOpenAppLauncher}
+            onNavigateWorkspace={onNavigateWorkspaceTab}
+            onOpenMobileInterlinks={() => setInterlinkSheetOpen(true)}
+          />
+        </div>
       )}
 
       {/* Collapsible Smart Automated Action Center */}
@@ -2537,19 +2775,22 @@ export const ErpSuiteWorkspaceView: React.FC<ErpSuiteWorkspaceViewProps> = ({
             />
           ) : (
             <>
-          <ErpModuleSettingsAndReportBar
-            moduleId={effectiveActive}
-            moduleLabel={activeDef.label}
-            state={state}
-            rbac={effectiveRbac}
-            onStateUpdated={mergeErpState}
-            onOpenMasterSetup={(tab) => {
-              setSetupInitialTab(tab || 'variables');
-              handleOpenErpModule('system_setup');
-            }}
-          />
+          {/* Mobile-only Settings & Report Bar (Desktop version is embedded directly into Row 1 of Command Dock) */}
+          <div className="md:hidden">
+            <ErpModuleSettingsAndReportBar
+              moduleId={effectiveActive}
+              moduleLabel={activeDef.label}
+              state={state}
+              rbac={effectiveRbac}
+              onStateUpdated={mergeErpState}
+              onOpenMasterSetup={(tab) => {
+                setSetupInitialTab(tab || 'variables');
+                handleOpenErpModule('system_setup');
+              }}
+            />
+          </div>
 
-          {effectiveActive !== 'system_setup' && (
+          {effectiveActive !== 'system_setup' && effectiveActive !== 'reports_hub' && (
             <ErpModuleDashboard
               activeSubModule={effectiveActive}
               moduleTitle={activeDef.label}

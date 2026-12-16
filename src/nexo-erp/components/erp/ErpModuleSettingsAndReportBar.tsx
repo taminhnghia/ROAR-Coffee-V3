@@ -39,6 +39,7 @@ interface ErpModuleSettingsAndReportBarProps {
   rbac: EffectiveErpRbac;
   onStateUpdated: (next: ErpSuiteState) => void;
   onOpenMasterSetup: (tab?: MasterSetupTabId) => void;
+  compact?: boolean;
 }
 
 export const ErpModuleSettingsAndReportBar: React.FC<ErpModuleSettingsAndReportBarProps> = ({
@@ -48,6 +49,7 @@ export const ErpModuleSettingsAndReportBar: React.FC<ErpModuleSettingsAndReportB
   rbac,
   onStateUpdated,
   onOpenMasterSetup,
+  compact = false,
 }) => {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
@@ -219,91 +221,82 @@ export const ErpModuleSettingsAndReportBar: React.FC<ErpModuleSettingsAndReportB
     'w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-xs text-slate-900 dark:text-slate-100 focus:border-emerald-600 focus:outline-none';
   const labelCls = 'block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1';
 
+  const compactSummaryTitle = [
+    linkedBranch ? `CN: ${linkedBranch.code}` : null,
+    `Kho: ${linkedWh ? linkedWh.code : 'Chưa gắn'}`,
+    `111/112: ${linkedCash ? linkedCash.code : '—'}/${linkedBank ? linkedBank.code : '—'}`,
+    `VAT ${binding?.defaultVatPct ?? companyVars.defaultVatPct}% · ${binding?.stockValuationMethod || companyVars.inventoryMethod}`,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+
   return (
     <>
-      {/* Compact Per-Module Toolbar Strip */}
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-2.5 shadow-xs">
-        {/* Live Setup Connection Summary (Zero-pill plain text with middot separators) */}
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-600 dark:text-slate-400 min-w-0">
-          <span className="font-bold text-slate-900 dark:text-white">{moduleLabel}</span>
-          {linkedBranch && (
-            <>
-              <span className="text-slate-300 dark:text-slate-700">·</span>
-              <span>
-                CN:{' '}
-                <strong className="text-slate-800 dark:text-slate-200">
-                  {linkedBranch.code} ({linkedBranch.name})
-                </strong>
-              </span>
-            </>
-          )}
-          <span className="text-slate-300 dark:text-slate-700">·</span>
-          <span>
-            Kho:{' '}
-            <strong className="text-slate-800 dark:text-slate-200">
-              {linkedWh ? `${linkedWh.code} (${linkedWh.name})` : 'Chưa gắn'}
-            </strong>
-          </span>
-          {linkedSecondaryWh && (
-            <>
-              <span className="text-slate-300 dark:text-slate-700">·</span>
-              <span>
-                Hub:{' '}
-                <strong className="text-slate-800 dark:text-slate-200">
-                  {linkedSecondaryWh.code}
-                </strong>
-              </span>
-            </>
-          )}
-          <span className="text-slate-300 dark:text-slate-700">·</span>
-          <span>
-            111/112:{' '}
-            <strong className="text-slate-800 dark:text-slate-200">
-              {linkedCash ? linkedCash.code : '—'} / {linkedBank ? linkedBank.code : '—'}
-            </strong>
-          </span>
-          <span className="text-slate-300 dark:text-slate-700">·</span>
-          <span className="tabular-nums">
-            VAT {binding?.defaultVatPct ?? companyVars.defaultVatPct}% ·{' '}
-            {binding?.stockValuationMethod || companyVars.inventoryMethod}
-          </span>
-          {linkedOwner && (
-            <>
-              <span className="text-slate-300 dark:text-slate-700">·</span>
-              <span>
-                Phụ trách:{' '}
-                <ErpEmployeeLink
-                  name={linkedOwner.fullName}
-                  employeeCode={linkedOwner.employeeCode}
-                  className="text-xs"
-                />
-              </span>
-            </>
-          )}
-        </div>
-
-        {/* Action Buttons */}
-        <div className="flex items-center gap-2 shrink-0">
+      {compact ? (
+        <div className="flex items-center gap-1 shrink-0">
           {moduleId !== 'system_setup' && (
             <button
               type="button"
               onClick={() => setSettingsOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:border-emerald-600 hover:text-emerald-700 dark:hover:text-emerald-400 transition-colors whitespace-nowrap shrink-0"
+              title={`Cài đặt phân hệ (${compactSummaryTitle})`}
+              aria-label="Cài đặt phân hệ"
+              className="inline-flex h-7 items-center gap-1 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-2 text-[11px] font-medium text-slate-600 dark:text-slate-200 hover:border-emerald-600 hover:text-emerald-700 dark:hover:text-emerald-400 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
-              <SlidersHorizontal className="h-3.5 w-3.5" />
-              Cài đặt phân hệ
+              <SlidersHorizontal className="h-3.5 w-3.5 shrink-0" />
+              <span className="hidden 2xl:inline">Cài đặt</span>
             </button>
           )}
           <button
             type="button"
             onClick={() => setReportOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800 transition-colors whitespace-nowrap shrink-0"
+            title={`Xuất Báo cáo Excel / PDF — ${moduleLabel}`}
+            aria-label="Xuất Báo cáo Excel / PDF"
+            className="inline-flex h-7 items-center gap-1 rounded-md bg-[#00552B] hover:bg-[#003D25] px-2 text-[11px] font-semibold text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer dark:bg-emerald-700 dark:hover:bg-emerald-600"
           >
-            <FileSpreadsheet className="h-3.5 w-3.5" />
-            Báo cáo (Excel / PDF)
+            <FileSpreadsheet className="h-3.5 w-3.5 shrink-0" />
+            <span className="hidden xl:inline">Excel/PDF</span>
           </button>
         </div>
-      </div>
+      ) : (
+        /* Compact Per-Module Toolbar Strip (Mobile / Standalone) */
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 py-1.5">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-600 dark:text-slate-400 min-w-0">
+            <span className="font-semibold text-slate-900 dark:text-white truncate">{moduleLabel}</span>
+            {linkedBranch && (
+              <>
+                <span className="text-slate-300 dark:text-slate-700">·</span>
+                <span>CN: <strong className="text-slate-800 dark:text-slate-200">{linkedBranch.code}</strong></span>
+              </>
+            )}
+            <span className="text-slate-300 dark:text-slate-700">·</span>
+            <span>Kho: <strong className="text-slate-800 dark:text-slate-200">{linkedWh ? linkedWh.code : 'Chưa gắn'}</strong></span>
+            <span className="text-slate-300 dark:text-slate-700">·</span>
+            <span className="tabular-nums">
+              VAT {binding?.defaultVatPct ?? companyVars.defaultVatPct}% · {binding?.stockValuationMethod || companyVars.inventoryMethod}
+            </span>
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            {moduleId !== 'system_setup' && (
+              <button
+                type="button"
+                onClick={() => setSettingsOpen(true)}
+                className="inline-flex h-7 items-center gap-1 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:border-emerald-600 hover:text-emerald-700 dark:hover:text-emerald-400 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <SlidersHorizontal className="h-3 w-3" />
+                Cài đặt
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setReportOpen(true)}
+              className="inline-flex h-7 items-center gap-1 rounded-md bg-[#00552B] px-2.5 text-[11px] font-semibold text-white hover:bg-[#003D25] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <FileSpreadsheet className="h-3 w-3" />
+              Excel / PDF
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* ================= SLIDE-OVER PER-MODULE SETTINGS DRAWER ================= */}
       {settingsOpen && (
