@@ -4726,6 +4726,7 @@ export async function handleStaticApiFallback(
         if (syncStaticUserTier(state, usr)) anyTierChanged = true;
       }
       if (anyTierChanged) writeState(state);
+      const staticVault = loadStaticMemberVault();
       const sortedUsers = [...state.users].sort((a, b) => b.id - a.id);
       return jsonResponse({
         customers: sortedUsers.map((x) => {
@@ -4738,6 +4739,8 @@ export async function handleStaticApiFallback(
                 (xPhoneKey.length >= 8 && normalizePhoneKey(o.customer_phone) === xPhoneKey))
           );
           const totalSpent = userOrders.reduce((s, o) => s + Number(o.total || 0), 0);
+          const savedRecipesCount = staticVault.recipes.filter((r) => Number(r.user_id) === x.id).length;
+          const savedGamesCount = staticVault.games.filter((g) => Number(g.user_id) === x.id).length;
           return {
             id: x.id,
             email: x.email,
@@ -4754,6 +4757,8 @@ export async function handleStaticApiFallback(
             orderCount: userOrders.length,
             totalSpent,
             unreadNotifications: 0,
+            savedRecipesCount,
+            savedGamesCount,
             points: {
               available: x.points ?? 50,
               pending: 0,
@@ -4768,6 +4773,62 @@ export async function handleStaticApiFallback(
           policy_status: 'proposed_configurable',
         },
       });
+    }
+    if (/^\/api\/admin\/users\/\d+\/activity$/.test(pathname) && method === 'GET') {
+      const targetId = Number(pathname.split('/')[4]);
+      const target = state.users.find((x) => x.id === targetId);
+      if (!target) return jsonResponse({ error: 'Không tìm thấy thành viên.' }, 404);
+      const vault = loadStaticMemberVault();
+      const savedRecipes = vault.recipes
+        .filter((r) => Number(r.user_id) === targetId)
+        .sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)));
+      const savedGames = vault.games
+        .filter((g) => Number(g.user_id) === targetId)
+        .sort((a, b) => String(b.last_played_at).localeCompare(String(a.last_played_at)));
+      return jsonResponse({
+        ok: true,
+        member: {
+          id: target.id,
+          full_name: target.fullName,
+          email: target.email,
+          phone: target.phone || '',
+          member_code: target.memberCode,
+          role: target.role,
+          admin_role: target.adminRole,
+          tier: target.tier,
+          wallet_balance_vnd: target.walletBalance ?? 0,
+          created_at: target.createdAt,
+        },
+        savedRecipes,
+        savedGames,
+      });
+    }
+    if (pathname === '/api/admin/member-hub' && method === 'GET') {
+      const vault = loadStaticMemberVault();
+      const userMap = new Map(state.users.map((usr) => [usr.id, usr]));
+      const recipes = [...vault.recipes]
+        .sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)))
+        .map((r) => {
+          const usr = userMap.get(Number(r.user_id));
+          return {
+            ...r,
+            member_name: usr?.fullName || 'ROAR Member',
+            member_email: usr?.email || '',
+            member_code: usr?.memberCode || '',
+          };
+        });
+      const games = [...vault.games]
+        .sort((a, b) => String(b.last_played_at).localeCompare(String(a.last_played_at)))
+        .map((g) => {
+          const usr = userMap.get(Number(g.user_id));
+          return {
+            ...g,
+            member_name: usr?.fullName || 'ROAR Member',
+            member_email: usr?.email || '',
+            member_code: usr?.memberCode || '',
+          };
+        });
+      return jsonResponse({ ok: true, recipes, games });
     }
     if (/^\/api\/admin\/customers\/\d+$/.test(pathname) && method === 'PATCH') {
       const id = Number(pathname.split('/').pop());
@@ -7548,10 +7609,119 @@ export async function handleStaticApiFallback(
         nextHub.progressByGame as unknown as Record<string, Record<string, unknown>>
       ).catch(() => {});
     }
+    if (me?.id) {
+      upsertStaticSavedGame(me.id, {
+        gameKey,
+        currentLevel: nextCurrent,
+        maxLevel: nextMax,
+        highScore: nextBest,
+        lastScore: nextBest,
+        incrementPlay: Boolean(body.incrementPlay),
+        resumePath: `/play?game=${encodeURIComponent(gameKey)}`,
+      });
+    }
     return jsonResponse({
       ok: true,
       progress: updatedEntry,
     });
+  }
+
+  // Account Saved Recipes & Saved Games Archive (Static Fallback)
+  if (pathname === '/api/account/saved-recipes' && method === 'GET') {
+    const me = resolveTokenUser(headers, state);
+    if (!me) return jsonResponse({ error: 'Vui lòng đăng nhập.' }, 401);
+    const vault = loadStaticMemberVault();
+    const recipes = vault.recipes
+      .filter((r) => Number(r.user_id) === me.id)
+      .sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)));
+    return jsonResponse({ ok: true, recipes });
+  }
+
+  if (pathname === '/api/account/saved-recipes' && method === 'POST') {
+    const me = resolveTokenUser(headers, state);
+    if (!me) return jsonResponse({ error: 'Vui lòng đăng nhập.' }, 401);
+    const title = String(body.title || '').trim().slice(0, 140);
+    if (title.length < 2) return jsonResponse({ error: 'Tên công thức tối thiểu 2 ký tự.' }, 400);
+    const sourceEntryId = String(body.sourceEntryId || body.entryId || `custom-${Date.now()}`).trim().slice(0, 120);
+    const vault = loadStaticMemberVault();
+    const nowIso = new Date().toISOString();
+    const existingIdx = vault.recipes.findIndex(
+      (r) => Number(r.user_id) === me.id && r.source_entry_id === sourceEntryId
+    );
+    const nextRec = {
+      id: existingIdx >= 0 ? vault.recipes[existingIdx].id : Date.now(),
+      user_id: me.id,
+      source_entry_id: sourceEntryId,
+      title,
+      author_name: String(body.authorName || me.fullName || '').trim().slice(0, 100),
+      category: String(body.category || 'phin').trim().slice(0, 40),
+      product_slug: String(body.productSlug || 'robusta-house-blend').trim().slice(0, 100),
+      ratio: String(body.ratio || '').trim().slice(0, 140),
+      ingredients: String(body.ingredients || '').trim().slice(0, 1200),
+      steps: String(body.steps || '').trim().slice(0, 2400),
+      is_own_submission: body.isOwnSubmission || (existingIdx >= 0 && vault.recipes[existingIdx].is_own_submission) ? 1 : 0,
+      notes: String(body.notes || '').trim().slice(0, 500),
+      created_at: existingIdx >= 0 ? vault.recipes[existingIdx].created_at : nowIso,
+      updated_at: nowIso,
+    };
+    if (existingIdx >= 0) vault.recipes[existingIdx] = nextRec;
+    else vault.recipes.unshift(nextRec);
+    saveStaticMemberVault(vault);
+    return jsonResponse({ ok: true, recipe: nextRec });
+  }
+
+  if (pathname.startsWith('/api/account/saved-recipes/') && method === 'DELETE') {
+    const me = resolveTokenUser(headers, state);
+    if (!me) return jsonResponse({ error: 'Vui lòng đăng nhập.' }, 401);
+    const rawId = decodeURIComponent(pathname.replace('/api/account/saved-recipes/', ''));
+    const vault = loadStaticMemberVault();
+    const before = vault.recipes.length;
+    vault.recipes = vault.recipes.filter(
+      (r) => !(Number(r.user_id) === me.id && (String(r.id) === rawId || r.source_entry_id === rawId))
+    );
+    saveStaticMemberVault(vault);
+    return jsonResponse({ ok: true, deleted: vault.recipes.length < before });
+  }
+
+  if (pathname === '/api/account/saved-games' && method === 'GET') {
+    const me = resolveTokenUser(headers, state);
+    if (!me) return jsonResponse({ error: 'Vui lòng đăng nhập.' }, 401);
+    const vault = loadStaticMemberVault();
+    const games = vault.games
+      .filter((g) => Number(g.user_id) === me.id)
+      .sort((a, b) => String(b.last_played_at).localeCompare(String(a.last_played_at)));
+    return jsonResponse({ ok: true, games });
+  }
+
+  if (pathname === '/api/account/saved-games' && method === 'POST') {
+    const me = resolveTokenUser(headers, state);
+    if (!me) return jsonResponse({ error: 'Vui lòng đăng nhập.' }, 401);
+    const gameKey = String(body.gameKey || '').trim();
+    if (!gameKey) return jsonResponse({ error: 'Thiếu mã trò chơi (gameKey).' }, 400);
+    const saved = upsertStaticSavedGame(me.id, {
+      gameKey,
+      gameTitle: body.gameTitle ? String(body.gameTitle) : undefined,
+      category: body.category ? String(body.category) : undefined,
+      currentLevel: body.currentLevel !== undefined ? Number(body.currentLevel) : undefined,
+      maxLevel: body.maxLevel !== undefined ? Number(body.maxLevel) : undefined,
+      highScore: body.highScore !== undefined ? Number(body.highScore) : undefined,
+      lastScore: body.lastScore !== undefined ? Number(body.lastScore) : undefined,
+      incrementPlay: Boolean(body.incrementPlay),
+      resumePath: body.resumePath ? String(body.resumePath) : undefined,
+      isBookmarked: typeof body.isBookmarked === 'boolean' ? body.isBookmarked : undefined,
+    });
+    return jsonResponse({ ok: true, game: saved });
+  }
+
+  if (pathname.startsWith('/api/account/saved-games/') && method === 'DELETE') {
+    const me = resolveTokenUser(headers, state);
+    if (!me) return jsonResponse({ error: 'Vui lòng đăng nhập.' }, 401);
+    const gameKey = decodeURIComponent(pathname.replace('/api/account/saved-games/', ''));
+    const vault = loadStaticMemberVault();
+    const before = vault.games.length;
+    vault.games = vault.games.filter((g) => !(Number(g.user_id) === me.id && g.game_key === gameKey));
+    saveStaticMemberVault(vault);
+    return jsonResponse({ ok: true, deleted: vault.games.length < before });
   }
 
   // Viral Engagement Hub & Share-to-Unlock Bonus API
@@ -7988,3 +8158,123 @@ export async function handleStaticApiFallback(
 
   return null;
 }
+
+const STATIC_MEMBER_VAULT_KEY = 'roar_static_member_vault_v1';
+
+interface StaticMemberVaultState {
+  recipes: Array<{
+    id: number;
+    user_id: number;
+    source_entry_id: string;
+    title: string;
+    author_name: string;
+    category: string;
+    product_slug: string;
+    ratio: string;
+    ingredients: string;
+    steps: string;
+    is_own_submission: number;
+    notes: string;
+    created_at: string;
+    updated_at: string;
+  }>;
+  games: Array<{
+    id: number;
+    user_id: number;
+    game_key: string;
+    game_title: string;
+    category: string;
+    current_level: number;
+    max_level: number;
+    high_score: number;
+    last_score: number;
+    play_count: number;
+    resume_path: string;
+    is_bookmarked: boolean;
+    last_played_at: string;
+  }>;
+}
+
+function loadStaticMemberVault(): StaticMemberVaultState {
+  try {
+    const raw = localStorage.getItem(STATIC_MEMBER_VAULT_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      return {
+        recipes: Array.isArray(parsed?.recipes) ? parsed.recipes : [],
+        games: Array.isArray(parsed?.games) ? parsed.games : [],
+      };
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return { recipes: [], games: [] };
+}
+
+function saveStaticMemberVault(vault: StaticMemberVaultState): void {
+  try {
+    localStorage.setItem(STATIC_MEMBER_VAULT_KEY, JSON.stringify(vault));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+function upsertStaticSavedGame(
+  userId: number,
+  input: {
+    gameKey: string;
+    gameTitle?: string;
+    category?: string;
+    currentLevel?: number;
+    maxLevel?: number;
+    highScore?: number;
+    lastScore?: number;
+    incrementPlay?: boolean;
+    resumePath?: string;
+    isBookmarked?: boolean;
+  }
+) {
+  const vault = loadStaticMemberVault();
+  const cleanKey = String(input.gameKey || '').trim().slice(0, 80);
+  const idx = vault.games.findIndex((g) => Number(g.user_id) === userId && g.game_key === cleanKey);
+  const existing = idx >= 0 ? vault.games[idx] : null;
+  const nowIso = new Date().toISOString();
+  const currentLevel = Math.max(1, Math.floor(Number(input.currentLevel ?? existing?.current_level ?? 1) || 1));
+  const maxLevel = Math.max(
+    currentLevel,
+    Math.floor(Number(input.maxLevel ?? existing?.max_level ?? 1) || 1),
+    Number(existing?.max_level || 1)
+  );
+  const lastScore = Math.max(0, Math.floor(Number(input.lastScore ?? input.highScore ?? existing?.last_score ?? 0) || 0));
+  const highScore = Math.max(
+    Number(existing?.high_score || 0),
+    Math.max(0, Math.floor(Number(input.highScore ?? 0) || 0)),
+    lastScore
+  );
+  const playCount = Math.max(
+    input.incrementPlay ? 1 : 0,
+    Number(existing?.play_count || 0) + (input.incrementPlay ? 1 : 0)
+  );
+  const rawResume = String(input.resumePath || existing?.resume_path || `/play?game=${encodeURIComponent(cleanKey)}`).trim();
+  const safeResumePath = rawResume.startsWith('/') ? rawResume.slice(0, 220) : `/play?game=${encodeURIComponent(cleanKey)}`;
+  const nextItem = {
+    id: existing?.id || Date.now(),
+    user_id: userId,
+    game_key: cleanKey,
+    game_title: String(input.gameTitle || existing?.game_title || cleanKey).trim().slice(0, 140),
+    category: String(input.category || existing?.category || 'arcade').trim().slice(0, 60),
+    current_level: currentLevel,
+    max_level: maxLevel,
+    high_score: highScore,
+    last_score: lastScore,
+    play_count: playCount,
+    resume_path: safeResumePath,
+    is_bookmarked: typeof input.isBookmarked === 'boolean' ? input.isBookmarked : Boolean(existing?.is_bookmarked),
+    last_played_at: nowIso,
+  };
+  if (idx >= 0) vault.games[idx] = nextItem;
+  else vault.games.unshift(nextItem);
+  saveStaticMemberVault(vault);
+  return nextItem;
+}
+

@@ -121,7 +121,7 @@ export const ErpCompanyRbacDemoPanel: React.FC<ErpCompanyRbacDemoPanelProps> = (
         error?: string;
       }>(res);
       if (!res.ok || !data?.state) {
-        throw new Error(data?.error || errorText || 'Chỉ Quản trị viên (Manager) mới có quyền khởi tạo 34 tài khoản công ty.');
+        throw new Error(data?.error || errorText || 'Chỉ Quản trị viên (Manager) mới có quyền khởi tạo 34 tài khoản ROAR ERP.');
       }
       onStateChange(data.state);
       await loadAccountStatus();

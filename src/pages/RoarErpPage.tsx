@@ -761,7 +761,7 @@ export function RoarErpPage() {
                   type="password"
                   value={loginPassword}
                   onChange={(e) => setLoginPassword(e.target.value)}
-                  placeholder="Nhập mật khẩu tài khoản công ty"
+                  placeholder="Nhập mật khẩu tài khoản ROAR ERP"
                   required
                   className="w-full px-3.5 py-2.5 text-sm rounded-lg border border-[#202020]/15 dark:border-white/15 bg-[#F8F5EF]/60 dark:bg-[#0D1612] focus:outline-none focus:ring-2 focus:ring-[#00552B]/40"
                 />
@@ -896,7 +896,7 @@ export function RoarErpPage() {
           <div className="hidden sm:flex items-center gap-1.5">
             <ShieldCheck className="w-3.5 h-3.5 text-[#00552B] dark:text-[#C6A667] shrink-0" />
             <select
-              aria-label="Đổi bàn làm việc của 34 tài khoản công ty"
+              aria-label="Đổi bàn làm việc của 34 tài khoản ROAR ERP"
               value={activeAccountSpec.roleId}
               disabled={loginBusy}
               onChange={(e) => handleOpenAccountWorkspace(e.target.value)}

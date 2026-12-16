@@ -299,14 +299,27 @@ export const RecipeContestHub: React.FC = () => {
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setShowSubmit((s) => !s)}
-          className="px-5 py-3 rounded-xl bg-[#C6A667] hover:bg-[#D8BA7C] text-[#141A16] text-xs font-bold inline-flex items-center gap-2 cursor-pointer shrink-0 self-start lg:self-center"
-        >
-          {showSubmit ? <X className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
-          {showSubmit ? t('Đóng biểu mẫu', 'Close Form') : t('Gửi công thức nhận -15%', 'Submit Recipe (-15%)')}
-        </button>
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0 self-start lg:self-center">
+          {user && (
+            <button
+              type="button"
+              onClick={() => navigate(localePath('/account?tab=recipes_games'))}
+              className="px-4 py-3 rounded-xl border border-[#C6A667]/45 bg-white/5 hover:bg-white/10 text-[#F8F5EF] text-xs font-semibold inline-flex items-center gap-2 cursor-pointer transition-colors"
+            >
+              <BookmarkCheck className="w-4 h-4 text-[#E8C984]" />
+              <span>{t('Công thức đã lưu', 'Saved Recipes')}</span>
+              <span className="font-mono text-[11px] text-[#E8C984] tabular-nums">({savedEntryIds.length})</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setShowSubmit((s) => !s)}
+            className="px-5 py-3 rounded-xl bg-[#C6A667] hover:bg-[#D8BA7C] text-[#141A16] text-xs font-bold inline-flex items-center gap-2 cursor-pointer"
+          >
+            {showSubmit ? <X className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
+            {showSubmit ? t('Đóng biểu mẫu', 'Close Form') : t('Gửi công thức nhận -15%', 'Submit Recipe (-15%)')}
+          </button>
+        </div>
       </section>
 
       {/* Top 3 Weekly Podium */}

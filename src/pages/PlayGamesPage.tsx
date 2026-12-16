@@ -3066,6 +3066,20 @@ export const PlayGamesPage: React.FC = () => {
                       {bookmarkedGameKeys.includes(activeGame) ? t('Đã lưu', 'Saved') : t('Lưu game', 'Save')}
                     </span>
                   </button>
+                  {user && (
+                    <Link
+                      to={localePath('/account?tab=recipes_games')}
+                      title={t('Mở Kho Games đã chơi & Công thức đã lưu trong Tài khoản', 'Open saved games & recipes in your Account')}
+                      className={`inline-flex items-center justify-center gap-1 h-7 px-2 rounded-md border text-[11px] font-semibold transition-colors whitespace-nowrap ${
+                        isGameFullscreen
+                          ? 'border-white/15 bg-white/5 text-white/85 hover:border-[#C6A667]'
+                          : 'border-[#202020]/12 dark:border-white/12 bg-[#F8F5EF] dark:bg-[#0E1512] text-[#202020]/80 dark:text-[#F1EFEA]/80 hover:border-[#00552B] dark:hover:border-[#C6A667]'
+                      }`}
+                    >
+                      <Gamepad2 className="w-3.5 h-3.5 shrink-0 text-[#00552B] dark:text-[#C6A667]" />
+                      <span className="hidden xl:inline">{t('Kho đã chơi', 'My Games')}</span>
+                    </Link>
+                  )}
                   <button
                     type="button"
                     onClick={handleToggleGlobalSfx}

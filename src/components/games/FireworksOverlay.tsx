@@ -133,32 +133,32 @@ export const FireworksOverlay: React.FC<FireworksOverlayProps> = ({
     // Immediate opening grand chrysanthemum trio + scheduled launches
     spawnBurstAt(viewW * 0.26, viewH * 0.26, '#FDE047');
     spawnBurstAt(viewW * 0.74, viewH * 0.23, '#EC4899');
-    window.setTimeout(() => spawnBurstAt(viewW * 0.5, viewH * 0.2, '#38BDF8'), 240);
+    const thirdBurstTimer = window.setTimeout(() => spawnBurstAt(viewW * 0.5, viewH * 0.2, '#38BDF8'), 240);
     launchRocket();
     const intervalId = window.setInterval(() => {
       if (rockets.length < 4) launchRocket();
     }, 460);
 
     const step = (now: number) => {
-      const dt = Math.min(0.04, (now - lastTs) / 1000);
+      const dt = Math.max(0, Math.min(0.04, (now - lastTs) / 1000));
       lastTs = now;
 
       ctx.clearRect(0, 0, viewW, viewH);
 
       for (let i = rings.length - 1; i >= 0; i--) {
         const rg = rings[i];
-        rg.r += (rg.maxR - rg.r) * Math.min(1, dt * 8.5);
+        rg.r = Math.max(0.5, rg.r + (rg.maxR - rg.r) * Math.min(1, dt * 8.5));
         rg.alpha -= dt * 1.9;
         if (rg.alpha <= 0.02) {
           rings.splice(i, 1);
           continue;
         }
         ctx.save();
-        ctx.globalAlpha = rg.alpha;
+        ctx.globalAlpha = Math.max(0, Math.min(1, rg.alpha));
         ctx.strokeStyle = rg.color;
         ctx.shadowColor = rg.color;
         ctx.shadowBlur = 12;
-        ctx.lineWidth = 3 * rg.alpha;
+        ctx.lineWidth = Math.max(0.5, 3 * rg.alpha);
         ctx.beginPath();
         ctx.arc(rg.x, rg.y, rg.r, 0, Math.PI * 2);
         ctx.stroke();
@@ -238,7 +238,7 @@ export const FireworksOverlay: React.FC<FireworksOverlayProps> = ({
           ctx.fill();
         } else {
           ctx.beginPath();
-          ctx.arc(0, 0, p.size, 0, Math.PI * 2);
+          ctx.arc(0, 0, Math.max(0.5, p.size), 0, Math.PI * 2);
           ctx.fill();
         }
         ctx.restore();
@@ -251,6 +251,7 @@ export const FireworksOverlay: React.FC<FireworksOverlayProps> = ({
     return () => {
       window.cancelAnimationFrame(raf);
       window.clearInterval(intervalId);
+      window.clearTimeout(thirdBurstTimer);
     };
   }, [active, withSound]);
 

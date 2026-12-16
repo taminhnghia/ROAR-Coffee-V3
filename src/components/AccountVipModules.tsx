@@ -622,14 +622,22 @@ export const AdminQuickCommandBar: React.FC<{ adminRole?: string }> = ({ adminRo
         </Link>
       </div>
 
-      {/* 1-Click CMS CTA */}
-      <Link
-        to={localePath('/admin')}
-        className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#C6A667] hover:bg-[#D5B77B] text-[#0F1B15] font-bold text-xs shrink-0 transition-colors"
-      >
-        <span>{t('Vào Quản trị CMS', 'Open Admin CMS')}</span>
-        <ArrowRight className="w-3.5 h-3.5" />
-      </Link>
+      {/* 1-Click CMS CTAs */}
+      <div className="flex flex-wrap items-center gap-2 shrink-0">
+        <Link
+          to={localePath('/admin?section=customers')}
+          className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-[#F8F5EF] font-semibold text-xs shrink-0 transition-colors"
+        >
+          <span>{t('Thành viên & Cấp MK', 'Members & Passwords')}</span>
+        </Link>
+        <Link
+          to={localePath('/admin')}
+          className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#C6A667] hover:bg-[#D5B77B] text-[#0F1B15] font-bold text-xs shrink-0 transition-colors"
+        >
+          <span>{t('Vào Quản trị CMS', 'Open Admin CMS')}</span>
+          <ArrowRight className="w-3.5 h-3.5" />
+        </Link>
+      </div>
     </div>
   );
 };
