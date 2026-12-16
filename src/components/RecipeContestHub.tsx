@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
+  Bookmark,
+  BookmarkCheck,
   Clock,
   Coffee,
   Flame,
@@ -45,12 +47,14 @@ const ROAR_PRODUCT_OPTIONS = [
 
 export const RecipeContestHub: React.FC = () => {
   const { t, localePath } = useI18n();
-  const { user, addToCart, setCartOpen, setPendingVoucherCode, showToast } = useStore();
+  const { user, apiFetch, addToCart, setCartOpen, setPendingVoucherCode, showToast } = useStore();
   const navigate = useNavigate();
 
   const [products, setProducts] = useState<Product[]>([]);
   const [recipes, setRecipes] = useState<BrewRecipeEntry[]>([]);
   const [votedIds, setVotedIds] = useState<string[]>(() => getVotedRecipeIds());
+  const [savedEntryIds, setSavedEntryIds] = useState<string[]>([]);
+  const [savingEntryId, setSavingEntryId] = useState<string | null>(null);
   const [filterCat, setFilterCat] = useState<'all' | RecipeCategory>('all');
   const [showSubmit, setShowSubmit] = useState<boolean>(false);
   const [submitting, setSubmitting] = useState<boolean>(false);
@@ -113,6 +117,77 @@ export const RecipeContestHub: React.FC = () => {
     if (user?.fullName && !authorName) setAuthorName(user.fullName);
   }, [user]);
 
+  useEffect(() => {
+    if (!user) {
+      setSavedEntryIds([]);
+      return;
+    }
+    apiFetch('/api/account/saved-recipes')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d?.recipes && Array.isArray(d.recipes)) {
+          setSavedEntryIds(d.recipes.map((r: any) => String(r.source_entry_id || '')));
+        }
+      })
+      .catch(() => {});
+  }, [user?.id, apiFetch]);
+
+  const handleToggleSaveRecipe = async (entry: BrewRecipeEntry) => {
+    if (!user) {
+      showToast(
+        t(
+          'Vui lòng đăng nhập tài khoản thành viên để lưu công thức vào hồ sơ cá nhân!',
+          'Please sign in to save recipes to your member account!'
+        )
+      );
+      navigate(localePath('/account'));
+      return;
+    }
+    const alreadySaved = savedEntryIds.includes(entry.entryId);
+    setSavingEntryId(entry.entryId);
+    try {
+      if (alreadySaved) {
+        const res = await apiFetch(`/api/account/saved-recipes/${encodeURIComponent(entry.entryId)}`, {
+          method: 'DELETE',
+        });
+        if (res.ok) {
+          setSavedEntryIds((prev) => prev.filter((id) => id !== entry.entryId));
+          showToast(t(`Đã bỏ lưu công thức “${entry.title}”.`, `Removed “${entry.title}” from saved recipes.`));
+        }
+      } else {
+        const res = await apiFetch('/api/account/saved-recipes', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            sourceEntryId: entry.entryId,
+            title: entry.title,
+            authorName: entry.authorName,
+            category: entry.category,
+            productSlug: entry.productSlug,
+            ratio: entry.ratio,
+            ingredients: entry.ingredients,
+            steps: entry.steps,
+            isOwnSubmission: false,
+          }),
+        });
+        if (res.ok) {
+          setSavedEntryIds((prev) => (prev.includes(entry.entryId) ? prev : [...prev, entry.entryId]));
+          gameSound.playCorrect();
+          showToast(
+            t(
+              `Đã lưu “${entry.title}” vào Tài khoản Thành viên!`,
+              `Saved “${entry.title}” to your Member Account!`
+            )
+          );
+        }
+      }
+    } catch {
+      showToast(t('Không thể lưu công thức lúc này. Vui lòng thử lại.', 'Unable to save recipe right now.'));
+    } finally {
+      setSavingEntryId(null);
+    }
+  };
+
   const filtered = useMemo(() => {
     const list = filterCat === 'all' ? recipes : recipes.filter((r) => r.category === filterCat);
     return [...list].sort((a, b) => b.votesCount - a.votesCount);
@@ -150,6 +225,34 @@ export const RecipeContestHub: React.FC = () => {
       });
       setRecipes((prev) => [entry, ...prev]);
       setVotedIds((prev) => [...prev, entry.entryId]);
+
+      let savedToAccount = false;
+      if (user) {
+        try {
+          const saveRes = await apiFetch('/api/account/saved-recipes', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              sourceEntryId: entry.entryId,
+              title: entry.title,
+              authorName: entry.authorName,
+              category: entry.category,
+              productSlug: entry.productSlug,
+              ratio: entry.ratio,
+              ingredients: entry.ingredients,
+              steps: entry.steps,
+              isOwnSubmission: true,
+            }),
+          });
+          if (saveRes.ok) {
+            savedToAccount = true;
+            setSavedEntryIds((prev) => (prev.includes(entry.entryId) ? prev : [...prev, entry.entryId]));
+          }
+        } catch {
+          // non-blocking account archive
+        }
+      }
+
       setShowSubmit(false);
       setTitle('');
       setIngredients('');
@@ -157,10 +260,15 @@ export const RecipeContestHub: React.FC = () => {
       setPendingVoucherCode('ROARRECIPE15');
       gameSound.playWin();
       showToast(
-        t(
-          'Đã đăng công thức thành công! Tặng bạn mã ROARRECIPE15 (-15%) đã lưu sẵn trong giỏ hàng!',
-          'Recipe published! Enjoy code ROARRECIPE15 (15% OFF) saved to your cart!'
-        )
+        savedToAccount
+          ? t(
+              'Đã đăng & tự động lưu công thức về Tài khoản Thành viên! Tặng bạn mã ROARRECIPE15 (-15%)!',
+              'Recipe published & saved to your Member Account! Code ROARRECIPE15 (15% OFF) unlocked!'
+            )
+          : t(
+              'Đã đăng công thức thành công! Tặng bạn mã ROARRECIPE15 (-15%) đã lưu sẵn trong giỏ hàng!',
+              'Recipe published! Enjoy code ROARRECIPE15 (15% OFF) saved to your cart!'
+            )
       );
     } finally {
       setSubmitting(false);
@@ -346,6 +454,7 @@ export const RecipeContestHub: React.FC = () => {
       <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
         {filtered.map((item) => {
           const isVoted = votedIds.includes(item.entryId);
+          const isSaved = savedEntryIds.includes(item.entryId);
           return (
             <article
               key={item.entryId}
@@ -366,18 +475,39 @@ export const RecipeContestHub: React.FC = () => {
                     </p>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() => handleVote(item)}
-                    className={`px-3 py-2 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-all tabular-nums shrink-0 ${
-                      isVoted
-                        ? 'bg-rose-500/15 border-rose-500/40 text-rose-600 dark:text-rose-300'
-                        : 'bg-[#F8F5EF] dark:bg-[#0E1512] border-[#202020]/15 dark:border-white/15 text-[#202020] dark:text-[#F1EFEA] hover:border-rose-400'
-                    }`}
-                  >
-                    <Heart className={`w-3.5 h-3.5 ${isVoted ? 'fill-current' : ''}`} />
-                    {item.votesCount}
-                  </button>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      disabled={savingEntryId === item.entryId}
+                      onClick={() => handleToggleSaveRecipe(item)}
+                      title={
+                        isSaved
+                          ? t('Đã lưu vào tài khoản thành viên (nhấn để bỏ lưu)', 'Saved to account (click to remove)')
+                          : t('Lưu công thức này về tài khoản thành viên', 'Save recipe to member account')
+                      }
+                      className={`px-2.5 py-2 rounded-xl border text-xs font-semibold inline-flex items-center gap-1 cursor-pointer transition-all shrink-0 disabled:opacity-50 ${
+                        isSaved
+                          ? 'bg-[#00552B]/12 border-[#00552B]/40 text-[#00552B] dark:bg-[#C6A667]/20 dark:border-[#C6A667]/45 dark:text-[#E8C984]'
+                          : 'bg-[#F8F5EF] dark:bg-[#0E1512] border-[#202020]/15 dark:border-white/15 text-[#202020]/80 dark:text-[#F1EFEA]/80 hover:border-[#00552B] dark:hover:border-[#C6A667]'
+                      }`}
+                    >
+                      {isSaved ? <BookmarkCheck className="w-3.5 h-3.5" /> : <Bookmark className="w-3.5 h-3.5" />}
+                      <span className="hidden sm:inline">{isSaved ? t('Đã lưu', 'Saved') : t('Lưu CT', 'Save')}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => handleVote(item)}
+                      className={`px-3 py-2 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-all tabular-nums shrink-0 ${
+                        isVoted
+                          ? 'bg-rose-500/15 border-rose-500/40 text-rose-600 dark:text-rose-300'
+                          : 'bg-[#F8F5EF] dark:bg-[#0E1512] border-[#202020]/15 dark:border-white/15 text-[#202020] dark:text-[#F1EFEA] hover:border-rose-400'
+                      }`}
+                    >
+                      <Heart className={`w-3.5 h-3.5 ${isVoted ? 'fill-current' : ''}`} />
+                      {item.votesCount}
+                    </button>
+                  </div>
                 </div>
 
                 <div className="rounded-xl bg-[#F8F5EF] dark:bg-[#0E1512] p-3 space-y-1.5 text-xs">
@@ -403,14 +533,25 @@ export const RecipeContestHub: React.FC = () => {
                 >
                   {t('Dùng hạt:', 'Roast:')} <strong className="text-[#00552B] dark:text-[#C6A667] underline">{item.productSlug}</strong>
                 </button>
-                <button
-                  type="button"
-                  onClick={() => handleQuickAddContestRoast(item)}
-                  className="px-3 py-1.5 rounded-lg bg-[#00552B] hover:bg-[#003D25] text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
-                >
-                  <ShoppingBag className="w-3.5 h-3.5 text-[#C6A667]" />
-                  <span>{t('Thêm hạt vào giỏ', 'Add Roast to Cart')}</span>
-                </button>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {user && isSaved && (
+                    <button
+                      type="button"
+                      onClick={() => navigate(localePath('/account?tab=recipes_games'))}
+                      className="px-2.5 py-1.5 rounded-lg border border-[#00552B]/25 dark:border-[#C6A667]/35 text-[#00552B] dark:text-[#C6A667] text-[11px] font-semibold hover:bg-[#00552B]/5 cursor-pointer"
+                    >
+                      {t('Mở trong Tài khoản', 'View in Account')}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => handleQuickAddContestRoast(item)}
+                    className="px-3 py-1.5 rounded-lg bg-[#00552B] hover:bg-[#003D25] text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
+                  >
+                    <ShoppingBag className="w-3.5 h-3.5 text-[#C6A667]" />
+                    <span>{t('Thêm hạt vào giỏ', 'Add Roast to Cart')}</span>
+                  </button>
+                </div>
               </div>
             </article>
           );

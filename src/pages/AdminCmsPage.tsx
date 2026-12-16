@@ -19,6 +19,7 @@ import {
   ChevronDown,
   ChevronRight,
   Clock,
+  Coffee,
   Compass,
   Database,
   Download,
@@ -133,6 +134,8 @@ const AdminInventoryManager = lazyNamedWithRetry(() => import('../components/adm
 const AdminCrmAutomationManager = lazyNamedWithRetry(() => import('../components/admin/AdminCrmAutomationManager'), 'AdminCrmAutomationManager');
 const AdminGrowthToolsManager = lazyNamedWithRetry(() => import('../components/admin/AdminGrowthToolsManager'), 'AdminGrowthToolsManager');
 const ResetPasswordModal = lazyNamedWithRetry(() => import('../components/admin/ResetPasswordModal'), 'ResetPasswordModal');
+const AdminMemberVaultDrawer = lazyNamedWithRetry(() => import('../components/admin/AdminMemberVaultDrawer'), 'AdminMemberVaultDrawer');
+const AdminGlobalMemberVaultPanel = lazyNamedWithRetry(() => import('../components/admin/AdminMemberVaultDrawer'), 'AdminGlobalMemberVaultPanel');
 const AdminNpsDashboard = lazyNamedWithRetry(() => import('../components/admin/AdminNpsDashboard'), 'AdminNpsDashboard');
 const AdminSuppliersPoManager = lazyNamedWithRetry(() => import('../components/admin/AdminSuppliersPoManager'), 'AdminSuppliersPoManager');
 const AdminBatchLabelPrinter = lazyNamedWithRetry(() => import('../components/admin/AdminBatchLabelPrinter'), 'AdminBatchLabelPrinter');
@@ -375,6 +378,8 @@ export const AdminCmsPage: React.FC = () => {
   };
   const [sendingNotify, setSendingNotify] = useState(false);
   const [resetPasswordTarget, setResetPasswordTarget] = useState<ResetPasswordTarget | null>(null);
+  const [memberVaultTarget, setMemberVaultTarget] = useState<any | null>(null);
+  const [memberSubView, setMemberSubView] = useState<'directory' | 'games' | 'recipes'>('directory');
 
   // Promotions Form
   const [promoCode, setPromoCode] = useState('');
@@ -1211,7 +1216,7 @@ export const AdminCmsPage: React.FC = () => {
       items: [
         {
           id: 'customers',
-          label: t('Khách hàng, Ví & Điểm', 'Customers, Wallet & Points'),
+          label: t('Quản lý Thành viên & Cấp MK', 'Member Management & Passwords'),
           icon: <Users className="w-4 h-4" />,
           count: customers.length,
         },
@@ -1867,7 +1872,7 @@ export const AdminCmsPage: React.FC = () => {
               to="/erp"
               className="inline-flex items-center gap-1.5 min-h-[36px] px-2.5 sm:px-3 py-1.5 rounded-lg bg-[#00552B] hover:bg-[#003D25] text-[11px] sm:text-xs font-semibold text-white transition-colors whitespace-nowrap shrink-0"
             >
-              <span>{t('ROAR ERP Công ty', 'ROAR ERP')}</span>
+              <span>{t('ROAR ERP', 'ROAR ERP')}</span>
               <ExternalLink className="w-3.5 h-3.5" />
             </Link>
 
@@ -3005,6 +3010,56 @@ export const AdminCmsPage: React.FC = () => {
 
                 return (
                   <>
+                    {/* Member Management Mode Switcher: Directory + Password Reset / Saved Games / Saved Recipes */}
+                    <div className="bg-white dark:bg-[#16221D] p-3 rounded-xl border border-slate-200 dark:border-[#2C4238] flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setMemberSubView('directory')}
+                          className={`px-3 py-1.5 rounded-lg font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                            memberSubView === 'directory'
+                              ? 'bg-[#00552B] text-white'
+                              : 'bg-slate-100 dark:bg-[#22342C] text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-[#2D453A]'
+                          }`}
+                        >
+                          <Users className="w-3.5 h-3.5" />
+                          <span>{t('Thành viên & Cấp lại Mật khẩu', 'Members & Password Reset')}</span>
+                          <span className="font-mono text-[11px] opacity-85">({customers.length})</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setMemberSubView('games')}
+                          className={`px-3 py-1.5 rounded-lg font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                            memberSubView === 'games'
+                              ? 'bg-[#00552B] text-white'
+                              : 'bg-slate-100 dark:bg-[#22342C] text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-[#2D453A]'
+                          }`}
+                        >
+                          <Gamepad2 className="w-3.5 h-3.5" />
+                          <span>{t('Kho Games Thành viên (Chơi tiếp)', 'Member Games Archive')}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setMemberSubView('recipes')}
+                          className={`px-3 py-1.5 rounded-lg font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                            memberSubView === 'recipes'
+                              ? 'bg-[#00552B] text-white'
+                              : 'bg-slate-100 dark:bg-[#22342C] text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-[#2D453A]'
+                          }`}
+                        >
+                          <Coffee className="w-3.5 h-3.5" />
+                          <span>{t('Công thức Thi pha chế đã lưu', 'Saved Brew Recipes')}</span>
+                        </button>
+                      </div>
+                      <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                        {t('Cấp lại mật khẩu, tra cứu công thức & mở lại game đã chơi', 'Reset passwords, search recipes & resume games')}
+                      </span>
+                    </div>
+
+                    {memberSubView !== 'directory' ? (
+                      <AdminGlobalMemberVaultPanel mode={memberSubView} />
+                    ) : (
+                    <>
                     <AdminCustomerExportPanel
                       customers={customers}
                       filteredCustomers={filteredCustomers}
@@ -3113,6 +3168,14 @@ export const AdminCmsPage: React.FC = () => {
                               </button>
                               <button
                                 type="button"
+                                onClick={() => setMemberVaultTarget(c)}
+                                className="px-2 py-1 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-700/60 text-emerald-800 dark:text-emerald-300 rounded font-semibold inline-flex items-center gap-1 text-[11px] cursor-pointer"
+                              >
+                                <Gamepad2 className="w-3 h-3" />
+                                {t('Game/CT', 'Vault')} ({Number(c.savedGamesCount || 0) + Number(c.savedRecipesCount || 0)})
+                              </button>
+                              <button
+                                type="button"
                                 disabled={c.role === 'admin' && (!hasAdminPermission(user, 'team') || (c.admin_role === 'super_admin' && !isActorSuperAdmin))}
                                 onClick={() =>
                                   setResetPasswordTarget({
@@ -3127,7 +3190,7 @@ export const AdminCmsPage: React.FC = () => {
                                 className="px-2 py-1 bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-700/60 text-amber-800 dark:text-amber-300 rounded font-semibold inline-flex items-center gap-1 text-[11px] cursor-pointer disabled:opacity-40"
                               >
                                 <KeyRound className="w-3 h-3" />
-                                {c.has_password === false ? t('Đặt MK', 'Set Pass') : t('Đặt lại MK', 'Reset Pass')}
+                                {c.has_password === false ? t('Cấp MK', 'Set Pass') : t('Cấp lại MK', 'Reset Pass')}
                               </button>
                               <button
                                 type="button"
@@ -3230,6 +3293,20 @@ export const AdminCmsPage: React.FC = () => {
                                 </button>
                                 <button
                                   type="button"
+                                  onClick={() => setMemberVaultTarget(c)}
+                                  title={t('Xem công thức đã lưu & games đã chơi để mở chơi tiếp', 'Inspect saved recipes & played games')}
+                                  className="px-2.5 py-1 bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 border border-emerald-200 dark:border-emerald-700/60 text-emerald-800 dark:text-emerald-300 rounded font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors"
+                                >
+                                  <Gamepad2 className="w-3 h-3" />
+                                  <span>{t('Game & CT', 'Vault')}</span>
+                                  {(Number(c.savedGamesCount || 0) + Number(c.savedRecipesCount || 0)) > 0 && (
+                                    <span className="font-mono text-[10px]">
+                                      ({Number(c.savedGamesCount || 0)}/{Number(c.savedRecipesCount || 0)})
+                                    </span>
+                                  )}
+                                </button>
+                                <button
+                                  type="button"
                                   disabled={c.role === 'admin' && (!hasAdminPermission(user, 'team') || (c.admin_role === 'super_admin' && !isActorSuperAdmin))}
                                   onClick={() =>
                                     setResetPasswordTarget({
@@ -3241,11 +3318,11 @@ export const AdminCmsPage: React.FC = () => {
                                       memberCode: c.member_code,
                                     })
                                   }
-                                  title={t('Đặt lại mật khẩu đăng nhập thủ công', 'Manually reset user password')}
+                                  title={t('Cấp lại mật khẩu đăng nhập cho thành viên', 'Manually reset member password')}
                                   className="px-2.5 py-1 bg-amber-50 dark:bg-amber-950/50 hover:bg-amber-100 border border-amber-200 dark:border-amber-700/60 text-amber-800 dark:text-amber-300 rounded font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
                                 >
                                   <KeyRound className="w-3 h-3" />
-                                  {c.has_password === false ? t('Đặt MK', 'Set Pass') : t('Đặt lại MK', 'Reset Pass')}
+                                  {c.has_password === false ? t('Cấp MK', 'Set Pass') : t('Cấp lại MK', 'Reset Pass')}
                                 </button>
                                 <button
                                   type="button"
@@ -3276,6 +3353,8 @@ export const AdminCmsPage: React.FC = () => {
                         </tbody>
                       </table>
                     </div>
+                    </>
+                    )}
                   </>
                 );
               })()}
@@ -4995,6 +5074,23 @@ export const AdminCmsPage: React.FC = () => {
             target={resetPasswordTarget}
             onClose={() => setResetPasswordTarget(null)}
             onSuccess={loadAll}
+          />
+        )}
+
+        {memberVaultTarget && (
+          <AdminMemberVaultDrawer
+            member={memberVaultTarget}
+            onClose={() => setMemberVaultTarget(null)}
+            canResetPassword={
+              !(
+                memberVaultTarget.role === 'admin' &&
+                (!hasAdminPermission(user, 'team') ||
+                  (memberVaultTarget.admin_role === 'super_admin' && !isActorSuperAdmin))
+              )
+            }
+            onOpenResetPassword={(target) => {
+              setResetPasswordTarget(target);
+            }}
           />
         )}
 

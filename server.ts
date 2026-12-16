@@ -6632,6 +6632,7 @@ app.patch('/api/admin/orders/:id', requirePermission('orders'), (req: AuthedRequ
 });
 
 app.get('/api/admin/customers', requirePermission('customers'), (_req, res) => {
+  ensureMemberVaultTables();
   syncUnlinkedOrderCustomers();
   const users = db
     .prepare('SELECT id, email, full_name, phone, role, admin_role, member_code, tier, wallet_balance_vnd, email_verified, company_name, b2b_verified, deletion_requested, created_at, password_hash FROM users ORDER BY id DESC')
@@ -6644,6 +6645,20 @@ app.get('/api/admin/customers', requirePermission('customers'), (_req, res) => {
     const unreadNotifications = (
       db.prepare('SELECT COUNT(*) as c FROM user_notifications WHERE user_id = ? AND is_read = 0').get(u.id) as { c: number }
     ).c;
+    const savedRecipesCount = (
+      db.prepare('SELECT COUNT(*) as c FROM user_saved_recipes WHERE user_id = ?').get(u.id) as { c: number }
+    ).c;
+    const savedGamesCount = (
+      db
+        .prepare(
+          `SELECT COUNT(*) as c FROM (
+             SELECT game_key FROM user_game_saves WHERE user_id = ?
+             UNION
+             SELECT DISTINCT game_key FROM game_plays WHERE user_id = ?
+           )`
+        )
+        .get(u.id, u.id) as { c: number }
+    ).c;
     const { password_hash: rawHash, ...safeUser } = u;
     return {
       ...safeUser,
@@ -6653,6 +6668,8 @@ app.get('/api/admin/customers', requirePermission('customers'), (_req, res) => {
       orderCount: orderStats.c,
       totalSpent: orderStats.spent,
       unreadNotifications,
+      savedRecipesCount,
+      savedGamesCount,
     };
   });
   const tiers = db.prepare('SELECT * FROM membership_tiers ORDER BY min_spend_vnd ASC').all();
@@ -7415,6 +7432,19 @@ app.post('/api/games/play', requireAuth, (req: AuthedRequest, res) => {
     })();
 
     recordWeeklyTournamentScore(db, userId, gameKey, score || (outcome?.won ? 180 : 60));
+    try {
+      upsertUserGameSave(userId, {
+        gameKey,
+        gameTitle: String(cfg?.title_vi || gameKey),
+        category: String((GAME_CATEGORY_MAP as Record<string, string>)[gameKey] || 'arcade'),
+        lastScore: score,
+        highScore: score,
+        incrementPlay: true,
+        resumePath: `/play?game=${encodeURIComponent(gameKey)}`,
+      });
+    } catch {
+      // non-blocking member game archive sync
+    }
 
     const remainingRow = db
       .prepare('SELECT COUNT(*) as cnt FROM game_plays WHERE user_id = ? AND game_key = ? AND play_date = ?')
@@ -12949,6 +12979,504 @@ const ensureRoastCoopTables = () => {
     insPledge.run('coop-blend-50', 'COOP-R19T', 'Kiosk Chung Cư Vinhomes', '0977***611', 13, 'Medium-Dark', 'Xay Espresso');
   }
 };
+
+// =========================================================================
+// MEMBER VAULT: SAVED RECIPES (THI CÔNG THỨC) & SAVED/PLAYED GAMES ARCHIVE
+// =========================================================================
+let memberVaultTablesReady = false;
+function ensureMemberVaultTables() {
+  if (memberVaultTablesReady) return;
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS user_saved_recipes (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL,
+      source_entry_id TEXT NOT NULL,
+      title TEXT NOT NULL,
+      author_name TEXT NOT NULL DEFAULT '',
+      category TEXT NOT NULL DEFAULT 'phin',
+      product_slug TEXT NOT NULL DEFAULT 'robusta-house-blend',
+      ratio TEXT NOT NULL DEFAULT '',
+      ingredients TEXT NOT NULL DEFAULT '',
+      steps TEXT NOT NULL DEFAULT '',
+      is_own_submission INTEGER NOT NULL DEFAULT 0,
+      notes TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+      UNIQUE(user_id, source_entry_id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_user_saved_recipes_user ON user_saved_recipes(user_id, updated_at DESC);
+
+    CREATE TABLE IF NOT EXISTS user_game_saves (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL,
+      game_key TEXT NOT NULL,
+      game_title TEXT NOT NULL DEFAULT '',
+      category TEXT NOT NULL DEFAULT 'arcade',
+      current_level INTEGER NOT NULL DEFAULT 1,
+      max_level INTEGER NOT NULL DEFAULT 1,
+      high_score INTEGER NOT NULL DEFAULT 0,
+      last_score INTEGER NOT NULL DEFAULT 0,
+      play_count INTEGER NOT NULL DEFAULT 0,
+      resume_path TEXT NOT NULL DEFAULT '/play',
+      is_bookmarked INTEGER NOT NULL DEFAULT 0,
+      saved_state_json TEXT NOT NULL DEFAULT '{}',
+      last_played_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+      UNIQUE(user_id, game_key)
+    );
+    CREATE INDEX IF NOT EXISTS idx_user_game_saves_user ON user_game_saves(user_id, last_played_at DESC);
+  `);
+  memberVaultTablesReady = true;
+}
+
+function resolveGameDisplayMeta(gameKey: string): { titleVi: string; titleEn: string; category: string } {
+  const fromDb = db
+    .prepare('SELECT title_vi, title_en FROM game_configs WHERE game_key = ?')
+    .get(gameKey) as { title_vi?: string; title_en?: string } | undefined;
+  const fromDefaults = DEFAULT_GAME_CONFIGS.find((c) => c.game_key === gameKey);
+  const category = String((GAME_CATEGORY_MAP as Record<string, string>)[gameKey] || 'arcade');
+  return {
+    titleVi: String(fromDb?.title_vi || fromDefaults?.title_vi || gameKey),
+    titleEn: String(fromDb?.title_en || fromDefaults?.title_en || gameKey),
+    category,
+  };
+}
+
+function upsertUserGameSave(
+  userId: number,
+  input: {
+    gameKey: string;
+    gameTitle?: string;
+    category?: string;
+    currentLevel?: number;
+    maxLevel?: number;
+    highScore?: number;
+    lastScore?: number;
+    incrementPlay?: boolean;
+    resumePath?: string;
+    isBookmarked?: boolean;
+    savedStateJson?: string;
+  }
+) {
+  ensureMemberVaultTables();
+  const cleanKey = String(input.gameKey || '').trim().slice(0, 80);
+  if (!cleanKey) return null;
+  const meta = resolveGameDisplayMeta(cleanKey);
+  const existing = db
+    .prepare('SELECT * FROM user_game_saves WHERE user_id = ? AND game_key = ?')
+    .get(userId, cleanKey) as any;
+
+  const title = String(input.gameTitle || existing?.game_title || meta.titleVi).trim().slice(0, 140);
+  const category = String(input.category || existing?.category || meta.category).trim().slice(0, 60);
+  const currentLevel = Math.max(1, Math.min(999, Math.floor(Number(input.currentLevel ?? existing?.current_level ?? 1) || 1)));
+  const maxLevel = Math.max(
+    currentLevel,
+    Math.min(999, Math.floor(Number(input.maxLevel ?? existing?.max_level ?? 1) || 1)),
+    Number(existing?.max_level || 1)
+  );
+  const lastScore = Math.max(0, Math.floor(Number(input.lastScore ?? input.highScore ?? existing?.last_score ?? 0) || 0));
+  const highScore = Math.max(
+    Number(existing?.high_score || 0),
+    Math.max(0, Math.floor(Number(input.highScore ?? 0) || 0)),
+    lastScore
+  );
+  const playCount = Math.max(
+    input.incrementPlay ? 1 : 0,
+    Number(existing?.play_count || 0) + (input.incrementPlay ? 1 : 0)
+  );
+  const resumePath =
+    String(input.resumePath || existing?.resume_path || `/play?game=${encodeURIComponent(cleanKey)}`)
+      .trim()
+      .slice(0, 220);
+  const safeResumePath = resumePath.startsWith('/') ? resumePath : `/play?game=${encodeURIComponent(cleanKey)}`;
+  const isBookmarked =
+    typeof input.isBookmarked === 'boolean'
+      ? input.isBookmarked
+        ? 1
+        : 0
+      : Number(existing?.is_bookmarked || 0);
+  const savedStateJson = String(input.savedStateJson || existing?.saved_state_json || '{}').slice(0, 4000);
+  const nowIso = new Date().toISOString();
+
+  if (existing) {
+    db.prepare(`
+      UPDATE user_game_saves
+      SET game_title = ?, category = ?, current_level = ?, max_level = ?, high_score = ?, last_score = ?,
+          play_count = ?, resume_path = ?, is_bookmarked = ?, saved_state_json = ?,
+          last_played_at = ?, updated_at = ?
+      WHERE id = ? AND user_id = ?
+    `).run(
+      title,
+      category,
+      currentLevel,
+      maxLevel,
+      highScore,
+      lastScore,
+      playCount,
+      safeResumePath,
+      isBookmarked,
+      savedStateJson,
+      nowIso,
+      nowIso,
+      existing.id,
+      userId
+    );
+  } else {
+    db.prepare(`
+      INSERT INTO user_game_saves (
+        user_id, game_key, game_title, category, current_level, max_level,
+        high_score, last_score, play_count, resume_path, is_bookmarked, saved_state_json,
+        last_played_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      userId,
+      cleanKey,
+      title,
+      category,
+      currentLevel,
+      maxLevel,
+      highScore,
+      lastScore,
+      playCount,
+      safeResumePath,
+      isBookmarked,
+      savedStateJson,
+      nowIso,
+      nowIso
+    );
+  }
+  return db.prepare('SELECT * FROM user_game_saves WHERE user_id = ? AND game_key = ?').get(userId, cleanKey);
+}
+
+function getMergedUserSavedGames(userId: number) {
+  ensureMemberVaultTables();
+  const savedRows = db
+    .prepare('SELECT * FROM user_game_saves WHERE user_id = ? ORDER BY last_played_at DESC, updated_at DESC')
+    .all(userId) as any[];
+
+  const legacyRows = db
+    .prepare(
+      `SELECT game_key, COUNT(*) as play_count, MAX(score) as high_score, MAX(created_at) as last_played_at
+       FROM game_plays
+       WHERE user_id = ?
+       GROUP BY game_key`
+    )
+    .all(userId) as any[];
+
+  const map = new Map<string, any>();
+  for (const row of savedRows) {
+    const meta = resolveGameDisplayMeta(row.game_key);
+    map.set(row.game_key, {
+      id: row.id,
+      user_id: row.user_id,
+      game_key: row.game_key,
+      game_title: row.game_title || meta.titleVi,
+      game_title_en: meta.titleEn,
+      category: row.category || meta.category,
+      current_level: Number(row.current_level || 1),
+      max_level: Number(row.max_level || 1),
+      high_score: Number(row.high_score || 0),
+      last_score: Number(row.last_score || 0),
+      play_count: Number(row.play_count || 0),
+      resume_path: row.resume_path || `/play?game=${encodeURIComponent(row.game_key)}`,
+      is_bookmarked: Boolean(row.is_bookmarked),
+      last_played_at: row.last_played_at || row.updated_at,
+    });
+  }
+
+  for (const leg of legacyRows) {
+    const key = String(leg.game_key || '').trim();
+    if (!key) continue;
+    const meta = resolveGameDisplayMeta(key);
+    const existing = map.get(key);
+    if (existing) {
+      existing.high_score = Math.max(existing.high_score, Number(leg.high_score || 0));
+      existing.play_count = Math.max(existing.play_count, Number(leg.play_count || 0));
+    } else {
+      map.set(key, {
+        id: 0,
+        user_id: userId,
+        game_key: key,
+        game_title: meta.titleVi,
+        game_title_en: meta.titleEn,
+        category: meta.category,
+        current_level: 1,
+        max_level: 1,
+        high_score: Number(leg.high_score || 0),
+        last_score: Number(leg.high_score || 0),
+        play_count: Number(leg.play_count || 0),
+        resume_path: `/play?game=${encodeURIComponent(key)}`,
+        is_bookmarked: false,
+        last_played_at: leg.last_played_at || new Date().toISOString(),
+      });
+    }
+  }
+
+  return Array.from(map.values()).sort((a, b) =>
+    String(b.last_played_at || '').localeCompare(String(a.last_played_at || ''))
+  );
+}
+
+// Game Progress Sync (used by PlayGamesPage.tsx)
+app.get('/api/games/progress', requireAuth, (req: AuthedRequest, res) => {
+  const games = getMergedUserSavedGames(req.authUser!.userId);
+  const progressByGame: Record<string, any> = {};
+  for (const g of games) {
+    progressByGame[g.game_key] = {
+      current_level: g.current_level,
+      max_level: g.max_level,
+      best_score: g.high_score,
+      plays_count: g.play_count,
+      last_played_at: Date.parse(String(g.last_played_at || '')) || Date.now(),
+    };
+  }
+  res.json({
+    ok: true,
+    lastPlayedGame: games[0]?.game_key || null,
+    progressByGame,
+  });
+});
+
+app.put('/api/games/progress', requireAuth, (req: AuthedRequest, res) => {
+  const gameKey = String(req.body?.gameKey || '').trim();
+  if (!gameKey) {
+    res.status(400).json({ error: 'Thiếu mã trò chơi (gameKey).' });
+    return;
+  }
+  const saved = upsertUserGameSave(req.authUser!.userId, {
+    gameKey,
+    currentLevel: Number(req.body?.currentLevel || 1),
+    maxLevel: Number(req.body?.maxLevel || 1),
+    highScore: Number(req.body?.bestScore || 0),
+    lastScore: Number(req.body?.bestScore || 0),
+    incrementPlay: Boolean(req.body?.incrementPlay),
+    resumePath: `/play?game=${encodeURIComponent(gameKey)}`,
+  });
+  res.json({ ok: true, game: saved });
+});
+
+// Account Saved Recipes (Thi Công Thức → Member Account)
+app.get('/api/account/saved-recipes', requireAuth, (req: AuthedRequest, res) => {
+  ensureMemberVaultTables();
+  const rows = db
+    .prepare('SELECT * FROM user_saved_recipes WHERE user_id = ? ORDER BY updated_at DESC, id DESC')
+    .all(req.authUser!.userId);
+  res.json({ ok: true, recipes: rows });
+});
+
+app.post('/api/account/saved-recipes', requireAuth, (req: AuthedRequest, res) => {
+  ensureMemberVaultTables();
+  const userId = req.authUser!.userId;
+  const title = String(req.body?.title || '').trim().slice(0, 140);
+  if (title.length < 2) {
+    res.status(400).json({ error: 'Tên công thức tối thiểu 2 ký tự.' });
+    return;
+  }
+  const sourceEntryId =
+    String(req.body?.sourceEntryId || req.body?.entryId || `custom-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`)
+      .trim()
+      .slice(0, 120);
+  const authorName = String(req.body?.authorName || '').trim().slice(0, 100);
+  const category = String(req.body?.category || 'phin').trim().slice(0, 40);
+  const productSlug = String(req.body?.productSlug || 'robusta-house-blend').trim().slice(0, 100);
+  const ratio = String(req.body?.ratio || '').trim().slice(0, 140);
+  const ingredients = String(req.body?.ingredients || '').trim().slice(0, 1200);
+  const steps = String(req.body?.steps || '').trim().slice(0, 2400);
+  const isOwnSubmission = req.body?.isOwnSubmission ? 1 : 0;
+  const notes = String(req.body?.notes || '').trim().slice(0, 500);
+  const nowIso = new Date().toISOString();
+
+  db.prepare(`
+    INSERT INTO user_saved_recipes (
+      user_id, source_entry_id, title, author_name, category, product_slug,
+      ratio, ingredients, steps, is_own_submission, notes, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(user_id, source_entry_id) DO UPDATE SET
+      title = excluded.title,
+      author_name = excluded.author_name,
+      category = excluded.category,
+      product_slug = excluded.product_slug,
+      ratio = excluded.ratio,
+      ingredients = excluded.ingredients,
+      steps = excluded.steps,
+      is_own_submission = MAX(user_saved_recipes.is_own_submission, excluded.is_own_submission),
+      notes = excluded.notes,
+      updated_at = excluded.updated_at
+  `).run(
+    userId,
+    sourceEntryId,
+    title,
+    authorName,
+    category,
+    productSlug,
+    ratio,
+    ingredients,
+    steps,
+    isOwnSubmission,
+    notes,
+    nowIso,
+    nowIso
+  );
+
+  const saved = db
+    .prepare('SELECT * FROM user_saved_recipes WHERE user_id = ? AND source_entry_id = ?')
+    .get(userId, sourceEntryId);
+  res.json({ ok: true, recipe: saved });
+});
+
+app.delete('/api/account/saved-recipes/:id', requireAuth, (req: AuthedRequest, res) => {
+  ensureMemberVaultTables();
+  const userId = req.authUser!.userId;
+  const rawParam = String(req.params.id || '').trim();
+  const numericId = Number(rawParam);
+  const info = Number.isInteger(numericId) && numericId > 0
+    ? db.prepare('DELETE FROM user_saved_recipes WHERE (id = ? OR source_entry_id = ?) AND user_id = ?').run(numericId, rawParam, userId)
+    : db.prepare('DELETE FROM user_saved_recipes WHERE source_entry_id = ? AND user_id = ?').run(rawParam, userId);
+  res.json({ ok: true, deleted: info.changes > 0 });
+});
+
+// Account Saved & Played Games Archive
+app.get('/api/account/saved-games', requireAuth, (req: AuthedRequest, res) => {
+  const games = getMergedUserSavedGames(req.authUser!.userId);
+  res.json({ ok: true, games });
+});
+
+app.post('/api/account/saved-games', requireAuth, (req: AuthedRequest, res) => {
+  const gameKey = String(req.body?.gameKey || '').trim();
+  if (!gameKey) {
+    res.status(400).json({ error: 'Thiếu mã trò chơi (gameKey).' });
+    return;
+  }
+  const saved = upsertUserGameSave(req.authUser!.userId, {
+    gameKey,
+    gameTitle: req.body?.gameTitle ? String(req.body.gameTitle) : undefined,
+    category: req.body?.category ? String(req.body.category) : undefined,
+    currentLevel: req.body?.currentLevel !== undefined ? Number(req.body.currentLevel) : undefined,
+    maxLevel: req.body?.maxLevel !== undefined ? Number(req.body.maxLevel) : undefined,
+    highScore: req.body?.highScore !== undefined ? Number(req.body.highScore) : undefined,
+    lastScore: req.body?.lastScore !== undefined ? Number(req.body.lastScore) : undefined,
+    incrementPlay: Boolean(req.body?.incrementPlay),
+    resumePath: req.body?.resumePath ? String(req.body.resumePath) : `/play?game=${encodeURIComponent(gameKey)}`,
+    isBookmarked: typeof req.body?.isBookmarked === 'boolean' ? req.body.isBookmarked : undefined,
+  });
+  res.json({ ok: true, game: saved });
+});
+
+app.delete('/api/account/saved-games/:gameKey', requireAuth, (req: AuthedRequest, res) => {
+  ensureMemberVaultTables();
+  const gameKey = String(req.params.gameKey || '').trim();
+  const info = db
+    .prepare('DELETE FROM user_game_saves WHERE user_id = ? AND game_key = ?')
+    .run(req.authUser!.userId, gameKey);
+  res.json({ ok: true, deleted: info.changes > 0 });
+});
+
+// Admin CMS: Member Activity Drawer (Saved Recipes & Played Games per member)
+app.get('/api/admin/users/:id/activity', requirePermission('customers'), (req: AuthedRequest, res) => {
+  ensureMemberVaultTables();
+  const targetId = Number(req.params.id);
+  if (!Number.isInteger(targetId) || targetId <= 0) {
+    res.status(400).json({ error: 'ID thành viên không hợp lệ.' });
+    return;
+  }
+  const member = db
+    .prepare('SELECT id, full_name, email, phone, member_code, role, admin_role, tier, wallet_balance_vnd, created_at FROM users WHERE id = ?')
+    .get(targetId) as any;
+  if (!member) {
+    res.status(404).json({ error: 'Không tìm thấy thành viên.' });
+    return;
+  }
+  const savedRecipes = db
+    .prepare('SELECT * FROM user_saved_recipes WHERE user_id = ? ORDER BY updated_at DESC, id DESC')
+    .all(targetId);
+  const savedGames = getMergedUserSavedGames(targetId);
+  res.json({ ok: true, member, savedRecipes, savedGames });
+});
+
+// Admin CMS: Global Searchable Member Hub (All saved recipes + played games across members)
+app.get('/api/admin/member-hub', requirePermission('customers'), (_req: AuthedRequest, res) => {
+  ensureMemberVaultTables();
+  const recipes = db
+    .prepare(`
+      SELECT r.*, u.full_name as member_name, u.email as member_email, u.member_code
+      FROM user_saved_recipes r
+      JOIN users u ON u.id = r.user_id
+      ORDER BY r.updated_at DESC, r.id DESC
+      LIMIT 300
+    `)
+    .all();
+
+  const savedGameRows = db
+    .prepare(`
+      SELECT g.*, u.full_name as member_name, u.email as member_email, u.member_code
+      FROM user_game_saves g
+      JOIN users u ON u.id = g.user_id
+      ORDER BY g.last_played_at DESC, g.updated_at DESC
+      LIMIT 400
+    `)
+    .all() as any[];
+
+  const legacyGameRows = db
+    .prepare(`
+      SELECT gp.user_id, gp.game_key, COUNT(*) as play_count, MAX(gp.score) as high_score,
+             MAX(gp.created_at) as last_played_at,
+             u.full_name as member_name, u.email as member_email, u.member_code
+      FROM game_plays gp
+      JOIN users u ON u.id = gp.user_id
+      GROUP BY gp.user_id, gp.game_key
+      ORDER BY last_played_at DESC
+      LIMIT 400
+    `)
+    .all() as any[];
+
+  const gameMap = new Map<string, any>();
+  for (const row of savedGameRows) {
+    const meta = resolveGameDisplayMeta(row.game_key);
+    gameMap.set(`${row.user_id}:${row.game_key}`, {
+      ...row,
+      game_title: row.game_title || meta.titleVi,
+      game_title_en: meta.titleEn,
+      category: row.category || meta.category,
+      is_bookmarked: Boolean(row.is_bookmarked),
+      resume_path: row.resume_path || `/play?game=${encodeURIComponent(row.game_key)}`,
+    });
+  }
+  for (const leg of legacyGameRows) {
+    const k = `${leg.user_id}:${leg.game_key}`;
+    const meta = resolveGameDisplayMeta(leg.game_key);
+    const ex = gameMap.get(k);
+    if (ex) {
+      ex.high_score = Math.max(Number(ex.high_score || 0), Number(leg.high_score || 0));
+      ex.play_count = Math.max(Number(ex.play_count || 0), Number(leg.play_count || 0));
+    } else {
+      gameMap.set(k, {
+        id: 0,
+        user_id: leg.user_id,
+        member_name: leg.member_name,
+        member_email: leg.member_email,
+        member_code: leg.member_code,
+        game_key: leg.game_key,
+        game_title: meta.titleVi,
+        game_title_en: meta.titleEn,
+        category: meta.category,
+        current_level: 1,
+        max_level: 1,
+        high_score: Number(leg.high_score || 0),
+        last_score: Number(leg.high_score || 0),
+        play_count: Number(leg.play_count || 0),
+        resume_path: `/play?game=${encodeURIComponent(leg.game_key)}`,
+        is_bookmarked: false,
+        last_played_at: leg.last_played_at,
+      });
+    }
+  }
+
+  const games = Array.from(gameMap.values()).sort((a, b) =>
+    String(b.last_played_at || '').localeCompare(String(a.last_played_at || ''))
+  );
+
+  res.json({ ok: true, recipes, games });
+});
 
 app.get('/api/b2b/roast-coop', (_req, res) => {
   try {

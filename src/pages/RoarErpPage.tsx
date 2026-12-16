@@ -551,7 +551,7 @@ export function RoarErpPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h2 className="text-lg font-bold text-slate-900 dark:text-white">
-            Bàn làm việc 34 Tài khoản Công ty ROAR COFFEE®
+            Bàn làm việc 34 Tài khoản ROAR ERP
           </h2>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
             Chọn bất kỳ tài khoản phòng ban nào để mở ngay Bàn làm việc riêng (KPI, phân hệ được cấp quyền, hạn mức duyệt &amp; sơ đồ tổ chức).

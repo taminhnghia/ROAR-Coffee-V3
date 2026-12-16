@@ -5,6 +5,8 @@ import {
   ArrowRight,
   Award,
   Bird,
+  Bookmark,
+  BookmarkCheck,
   Box,
   Brain,
   Candy,
@@ -792,6 +794,94 @@ export const PlayGamesPage: React.FC = () => {
   const [armoryState, setArmoryState] = useState<ArmoryState>(() => loadArmoryState());
   const [armoryOpen, setArmoryOpen] = useState(false);
   const [armoryCloudSynced, setArmoryCloudSynced] = useState(false);
+
+  const [bookmarkedGameKeys, setBookmarkedGameKeys] = useState<string[]>([]);
+  const [bookmarkSaving, setBookmarkSaving] = useState(false);
+
+  useEffect(() => {
+    if (!user) {
+      setBookmarkedGameKeys([]);
+      return;
+    }
+    apiFetch('/api/account/saved-games')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d?.games && Array.isArray(d.games)) {
+          setBookmarkedGameKeys(
+            d.games.filter((g: any) => Boolean(g.is_bookmarked)).map((g: any) => String(g.game_key))
+          );
+        }
+      })
+      .catch(() => {});
+  }, [user?.id, apiFetch]);
+
+  useEffect(() => {
+    if (!user || startedGameSession !== activeGame) return;
+    const cfg = configs.find((c) => c.game_key === activeGame);
+    const prog = gameProgressMap[activeGame];
+    apiFetch('/api/account/saved-games', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        gameKey: activeGame,
+        gameTitle: cfg?.title_vi || activeGame,
+        currentLevel: prog?.current_level || 1,
+        maxLevel: prog?.max_level || 1,
+        highScore: prog?.best_score || 0,
+        resumePath: `/play/${GAME_URL_SLUGS[activeGame] || ''}?game=${encodeURIComponent(activeGame)}`,
+      }),
+    }).catch(() => {});
+  }, [user?.id, startedGameSession, activeGame]);
+
+  const handleToggleBookmarkGame = useCallback(async () => {
+    if (!user) {
+      showToast(
+        t(
+          'Vui lòng đăng nhập tài khoản thành viên để lưu game vào hồ sơ chơi tiếp!',
+          'Please sign in to save games to your member account!'
+        )
+      );
+      navigate(localePath('/account'));
+      return;
+    }
+    const isBookmarked = bookmarkedGameKeys.includes(activeGame);
+    const cfg = configs.find((c) => c.game_key === activeGame);
+    const prog = gameProgressMap[activeGame];
+    setBookmarkSaving(true);
+    try {
+      const res = await apiFetch('/api/account/saved-games', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          gameKey: activeGame,
+          gameTitle: cfg?.title_vi || activeGame,
+          currentLevel: prog?.current_level || 1,
+          maxLevel: prog?.max_level || 1,
+          highScore: prog?.best_score || 0,
+          resumePath: `/play/${GAME_URL_SLUGS[activeGame] || ''}?game=${encodeURIComponent(activeGame)}`,
+          isBookmarked: !isBookmarked,
+        }),
+      });
+      if (res.ok) {
+        setBookmarkedGameKeys((prev) =>
+          !isBookmarked ? (prev.includes(activeGame) ? prev : [...prev, activeGame]) : prev.filter((k) => k !== activeGame)
+        );
+        gameSound.tick();
+        showToast(
+          !isBookmarked
+            ? t(
+                `Đã lưu "${cfg?.title_vi || activeGame}" vào Tài khoản để tìm kiếm & chơi tiếp nhanh!`,
+                `Saved "${cfg?.title_en || activeGame}" to your Account for quick resume!`
+              )
+            : t('Đã bỏ ghim game khỏi danh sách yêu thích.', 'Removed game bookmark.')
+        );
+      }
+    } catch {
+      showToast(t('Không thể lưu game lúc này.', 'Unable to save game right now.'));
+    } finally {
+      setBookmarkSaving(false);
+    }
+  }, [user, bookmarkedGameKeys, activeGame, configs, gameProgressMap, apiFetch, showToast, t, navigate, localePath]);
 
   const updateArmoryState = useCallback((updater: (prev: ArmoryState) => ArmoryState) => {
     setArmoryState((prev) => {
@@ -2949,6 +3039,33 @@ export const PlayGamesPage: React.FC = () => {
                       </button>
                     </>
                   )}
+                  <button
+                    type="button"
+                    disabled={bookmarkSaving}
+                    onClick={handleToggleBookmarkGame}
+                    title={
+                      bookmarkedGameKeys.includes(activeGame)
+                        ? t('Đã lưu vào Tài khoản Thành viên (nhấn để bỏ ghim)', 'Saved to Member Account (click to unpin)')
+                        : t('Lưu game này vào Tài khoản để tìm & chơi tiếp', 'Save game to Member Account to resume later')
+                    }
+                    aria-label={t('Lưu game vào tài khoản', 'Save game to account')}
+                    className={`inline-flex items-center justify-center gap-1 h-7 px-2 rounded-md border text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap disabled:opacity-50 ${
+                      bookmarkedGameKeys.includes(activeGame)
+                        ? 'border-[#C6A667] bg-[#C6A667]/20 text-[#8C6D32] dark:text-[#FDE68A]'
+                        : isGameFullscreen
+                          ? 'border-white/15 bg-white/5 text-white/85 hover:border-[#C6A667]'
+                          : 'border-[#202020]/12 dark:border-white/12 bg-[#F8F5EF] dark:bg-[#0E1512] text-[#00552B] dark:text-[#C6A667] hover:border-[#00552B] dark:hover:border-[#C6A667]'
+                    }`}
+                  >
+                    {bookmarkedGameKeys.includes(activeGame) ? (
+                      <BookmarkCheck className="w-3.5 h-3.5 shrink-0" />
+                    ) : (
+                      <Bookmark className="w-3.5 h-3.5 shrink-0" />
+                    )}
+                    <span className="hidden lg:inline">
+                      {bookmarkedGameKeys.includes(activeGame) ? t('Đã lưu', 'Saved') : t('Lưu game', 'Save')}
+                    </span>
+                  </button>
                   <button
                     type="button"
                     onClick={handleToggleGlobalSfx}

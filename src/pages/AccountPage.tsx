@@ -54,6 +54,7 @@ import { SubscriptionSelfServicePanel } from '../components/SubscriptionSelfServ
 import { MemberAvatarUploader } from '../components/MemberAvatar';
 import { MemberBirthdayAutoGiftCard } from '../components/gift/RoarGiftPhase5Panels';
 import { AccountGiftCardManager } from '../components/gift/AccountGiftCardManager';
+import { MemberVaultTab } from '../components/account/MemberVaultTab';
 import { OtpVerificationBox, type ActiveOtpChallenge } from '../components/auth/OtpVerificationBox';
 import { emitInvisibleMemberActivated, executeInvisibleOnboarding } from '../lib/invisibleOnboarding';
 
@@ -129,11 +130,12 @@ export const AccountPage: React.FC = () => {
   const [regOtpError, setRegOtpError] = useState('');
 
   const initialTab = (searchParams.get('tab') as any) || 'dashboard';
-  const [tab, setTab] = useState<'dashboard' | 'gift_cards' | 'wallet' | 'subscriptions' | 'affiliate' | 'achievements' | 'rma' | 'wishlist' | 'notifications' | 'vouchers' | 'orders' | 'rewards' | 'profile'>(
-    ['dashboard', 'gift_cards', 'wallet', 'subscriptions', 'affiliate', 'achievements', 'rma', 'wishlist', 'notifications', 'vouchers', 'orders', 'rewards', 'profile'].includes(initialTab) ? initialTab : 'dashboard'
+  const [tab, setTab] = useState<'dashboard' | 'recipes_games' | 'gift_cards' | 'wallet' | 'subscriptions' | 'affiliate' | 'achievements' | 'rma' | 'wishlist' | 'notifications' | 'vouchers' | 'orders' | 'rewards' | 'profile'>(
+    ['dashboard', 'recipes_games', 'gift_cards', 'wallet', 'subscriptions', 'affiliate', 'achievements', 'rma', 'wishlist', 'notifications', 'vouchers', 'orders', 'rewards', 'profile'].includes(initialTab) ? initialTab : 'dashboard'
   );
   const [activeSubCount, setActiveSubCount] = useState<number>(0);
   const [savedGiftCardsCount, setSavedGiftCardsCount] = useState<number>(0);
+  const [memberVaultCount, setMemberVaultCount] = useState<number>(0);
   const [notifFilter, setNotifFilter] = useState<'all' | 'unread' | 'order' | 'promo' | 'event' | 'system'>('all');
   const [confirmClearAllNotifs, setConfirmClearAllNotifs] = useState(false);
   const [notifBusy, setNotifBusy] = useState(false);
@@ -614,10 +616,25 @@ export const AccountPage: React.FC = () => {
 
   useEffect(() => {
     const qTab = searchParams.get('tab');
-    if (qTab && ['dashboard', 'gift_cards', 'wallet', 'subscriptions', 'affiliate', 'achievements', 'rma', 'wishlist', 'notifications', 'vouchers', 'orders', 'rewards', 'profile'].includes(qTab)) {
+    if (qTab && ['dashboard', 'recipes_games', 'gift_cards', 'wallet', 'subscriptions', 'affiliate', 'achievements', 'rma', 'wishlist', 'notifications', 'vouchers', 'orders', 'rewards', 'profile'].includes(qTab)) {
       setTab(qTab as any);
     }
   }, [searchParams]);
+
+  useEffect(() => {
+    if (!user) {
+      setMemberVaultCount(0);
+      return;
+    }
+    Promise.all([
+      apiFetch('/api/account/saved-games').then((r) => (r.ok ? r.json() : null)).catch(() => null),
+      apiFetch('/api/account/saved-recipes').then((r) => (r.ok ? r.json() : null)).catch(() => null),
+    ]).then(([gData, rData]) => {
+      const gCnt = Array.isArray(gData?.games) ? gData.games.length : 0;
+      const rCnt = Array.isArray(rData?.recipes) ? rData.recipes.length : 0;
+      setMemberVaultCount(gCnt + rCnt);
+    });
+  }, [user?.id, apiFetch]);
 
   const switchTab = (next: typeof tab) => {
     setTab(next);
@@ -1715,6 +1732,7 @@ export const AccountPage: React.FC = () => {
       <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar snap-x -mx-4 px-4 sm:mx-0 sm:px-0 sm:flex-wrap border-b border-[#202020]/10 dark:border-white/10 pb-2.5">
         {[
           { id: 'dashboard', vi: 'Tổng quan', en: 'Dashboard' },
+          { id: 'recipes_games', vi: 'Công thức & Games', en: 'Recipes & Games', badge: memberVaultCount },
           { id: 'gift_cards', vi: 'Thiệp & Quà Tặng', en: 'Gift Cards', badge: savedGiftCardsCount },
           { id: 'wallet', vi: 'Ví ROAR & Nạp tiền', en: 'ROAR Wallet' },
           { id: 'subscriptions', vi: 'Giao định kỳ', en: 'Subscriptions', badge: activeSubCount },
@@ -1751,6 +1769,12 @@ export const AccountPage: React.FC = () => {
           </button>
         ))}
       </div>
+
+      {tab === 'recipes_games' && (
+        <MemberVaultTab
+          onCountsChange={({ recipes, games }) => setMemberVaultCount(recipes + games)}
+        />
+      )}
 
       {tab === 'gift_cards' && (
         <AccountGiftCardManager onCountChange={setSavedGiftCardsCount} />
