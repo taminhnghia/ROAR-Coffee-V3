@@ -10,6 +10,7 @@ import {
   CloudOff,
   Download,
   FileScan,
+  Flame,
   Loader2,
   Maximize2,
   Monitor,
@@ -24,7 +25,7 @@ import {
   Users,
   Wallet,
 } from 'lucide-react';
-import type { ErpSubModuleId, ErpSuiteState } from '../../types/erpTypes';
+import type { ErpManufacturingOrder, ErpSubModuleId, ErpSuiteState } from '../../types/erpTypes';
 import { COMPANY_DEMO_ACCOUNTS } from '../../data/erpCompanyOrgMatrix';
 import { memberAuthFetch } from '../../utils/memberAuth';
 import { safeReadApiJson } from '../../utils/safeApiJson';
@@ -178,9 +179,12 @@ export const ErpExecutiveProSuitePanel: React.FC<ErpExecutiveProSuitePanelProps>
   const [savingScan, setSavingScan] = useState(false);
   const [scanForm, setScanForm] = useState<AiScanResult | null>(null);
 
-  // Tab 2: Inventory Forecast state
+  // Tab 2: Smart MRP Seasonal Roast & Green Bean Forecast state
   const [forecastFilter, setForecastFilter] = useState<'all' | 'critical' | 'slow'>('all');
   const [creatingRfqSku, setCreatingRfqSku] = useState<string | null>(null);
+  const [velocityWindowDays, setVelocityWindowDays] = useState<30 | 60 | 90>(30);
+  const [seasonalFactor, setSeasonalFactor] = useState<number>(1.0);
+  const [roastShrinkagePct, setRoastShrinkagePct] = useState<number>(15);
 
   // Tab 3: Aging AR/AP state
   const [agingSide, setAgingSide] = useState<'receivable' | 'payable'>('receivable');
@@ -384,27 +388,47 @@ export const ErpExecutiveProSuitePanel: React.FC<ErpExecutiveProSuitePanelProps>
       lotMap.set(lot.sku, prev);
     }
 
-    // Estimate 30-day sales velocity from salesOrders
+    // Real SO + POS sales velocity within velocityWindowDays
+    const cutoffMs = nowMs - velocityWindowDays * 86400_000;
     const soldQtyBySku = new Map<string, number>();
     for (const so of state.salesOrders || []) {
       if (so.status === 'cancelled') continue;
+      const t = new Date(so.createdAt).getTime();
+      if (!Number.isNaN(t) && t < cutoffMs) continue;
       for (const line of so.lines || []) {
         soldQtyBySku.set(line.sku, (soldQtyBySku.get(line.sku) || 0) + Number(line.qty || 0));
       }
     }
+    for (const r of state.retailReceipts || []) {
+      if (r.status === 'returned') continue;
+      const t = new Date(r.date || r.createdAt).getTime();
+      if (!Number.isNaN(t) && t < cutoffMs) continue;
+      for (const it of r.lines || []) {
+        soldQtyBySku.set(it.sku, (soldQtyBySku.get(it.sku) || 0) + Number(it.qty || 0));
+      }
+    }
+
+    const yieldRatio = Math.max(0.5, 1 - roastShrinkagePct / 100);
 
     return Array.from(lotMap.values())
       .map((item) => {
-        const sold30d = soldQtyBySku.get(item.sku) || 0;
-        const dailyRate = sold30d > 0 ? sold30d / 30 : Math.max(0.4, item.minStock / 14);
+        const soldWindow = soldQtyBySku.get(item.sku) || 0;
+        const baseDailyRate = soldWindow > 0 ? soldWindow / velocityWindowDays : Math.max(0.4, item.minStock / 14);
+        const dailyRate = baseDailyRate * seasonalFactor;
         const daysOfCover =
           item.qtyOnHand <= 0 ? 0 : Math.min(999, Math.round(item.qtyOnHand / dailyRate));
         const stockValueVnd = item.qtyOnHand * item.unitCost;
-        const isCritical = item.qtyOnHand <= item.minStock || daysOfCover < 14;
+        const isCritical = item.qtyOnHand <= item.minStock * seasonalFactor || daysOfCover < 14;
         const isSlow = daysOfCover > 90 && item.qtyOnHand > item.minStock * 2;
+        const targetCoverQty = Math.ceil(dailyRate * 21); // 21-day target buffer
         const suggestedOrderQty = isCritical
-          ? Math.max(item.minStock * 2 - item.qtyOnHand, item.minStock)
+          ? Math.max(targetCoverQty - item.qtyOnHand, Math.ceil(item.minStock * seasonalFactor))
           : 0;
+        // Convert bags/units to kg estimate (0.5kg default for bags/packs, 1kg for kg unit)
+        const unitLower = item.unit.toLowerCase();
+        const kgFactor = unitLower.includes('kg') ? 1 : unitLower.includes('g') && !unitLower.includes('gói') ? 0.25 : 0.5;
+        const suggestedRoastKg = Number((suggestedOrderQty * kgFactor).toFixed(1));
+        const suggestedGreenBeanKg = Number((suggestedRoastKg / yieldRatio).toFixed(1));
         return {
           ...item,
           dailyRate: Number(dailyRate.toFixed(1)),
@@ -413,11 +437,13 @@ export const ErpExecutiveProSuitePanel: React.FC<ErpExecutiveProSuitePanelProps>
           isCritical,
           isSlow,
           suggestedOrderQty,
+          suggestedRoastKg,
+          suggestedGreenBeanKg,
           suggestedOrderVnd: suggestedOrderQty * item.unitCost,
         };
       })
       .sort((a, b) => a.daysOfCover - b.daysOfCover);
-  }, [state.productCatalog, state.stockLots, state.salesOrders]);
+  }, [state.productCatalog, state.stockLots, state.salesOrders, state.retailReceipts, velocityWindowDays, seasonalFactor, roastShrinkagePct]);
 
   const forecastSummary = useMemo(() => {
     const totalCapital = forecastRows.reduce((s, r) => s + r.stockValueVnd, 0);
@@ -426,7 +452,9 @@ export const ErpExecutiveProSuitePanel: React.FC<ErpExecutiveProSuitePanelProps>
       .filter((r) => r.isSlow)
       .reduce((s, r) => s + r.stockValueVnd, 0);
     const suggestedBuyVnd = forecastRows.reduce((s, r) => s + r.suggestedOrderVnd, 0);
-    return { totalCapital, criticalCount, slowCapital, suggestedBuyVnd };
+    const totalRoastKg = Number(forecastRows.reduce((s, r) => s + r.suggestedRoastKg, 0).toFixed(1));
+    const totalGreenBeanKg = Number(forecastRows.reduce((s, r) => s + r.suggestedGreenBeanKg, 0).toFixed(1));
+    return { totalCapital, criticalCount, slowCapital, suggestedBuyVnd, totalRoastKg, totalGreenBeanKg };
   }, [forecastRows]);
 
   const filteredForecastRows = useMemo(() => {
@@ -434,6 +462,37 @@ export const ErpExecutiveProSuitePanel: React.FC<ErpExecutiveProSuitePanelProps>
     if (forecastFilter === 'slow') return forecastRows.filter((r) => r.isSlow);
     return forecastRows.slice(0, 40);
   }, [forecastRows, forecastFilter]);
+
+  const handleQuickCreateRoastMo = (row: (typeof forecastRows)[number]) => {
+    const qty = Math.max(10, row.suggestedOrderQty || row.minStock);
+    const nowIso = new Date().toISOString();
+    const dueDate = new Date(Date.now() + 3 * 86400_000).toISOString().slice(0, 10);
+    const moCode = `MO-MRP-${Date.now().toString().slice(-5)}`;
+    const newMo: ErpManufacturingOrder = {
+      id: `mo-mrp-${Date.now()}`,
+      code: moCode,
+      bomId: `bom-${row.sku}`,
+      productName: `${row.name} (Nhân xanh ~${row.suggestedGreenBeanKg}kg · Hao hụt ${roastShrinkagePct}%)`,
+      productSku: row.sku,
+      plannedQty: qty,
+      producedQty: 0,
+      scrapQty: 0,
+      status: 'in_progress',
+      unitCostVnd: row.unitCost,
+      totalCostVnd: qty * row.unitCost,
+      assignee: 'Trưởng Xưởng Rang ROAR',
+      dueDate,
+      createdAt: nowIso,
+    };
+    onStateChange({
+      ...state,
+      manufacturingOrders: [newMo, ...(state.manufacturingOrders || [])],
+    });
+    setFeedback({
+      kind: 'ok',
+      text: `Đã tạo Lệnh Rang ${moCode} cho ${row.sku}: ${qty} ${row.unit} (Cần ~${row.suggestedGreenBeanKg}kg cà phê nhân xanh).`,
+    });
+  };
 
   const handleQuickReorderRfq = async (row: (typeof forecastRows)[number]) => {
     setCreatingRfqSku(row.sku);
@@ -449,7 +508,7 @@ export const ErpExecutiveProSuitePanel: React.FC<ErpExecutiveProSuitePanelProps>
           qty: Math.max(10, row.suggestedOrderQty || row.minStock),
           unitPriceVnd: row.unitCost,
           vendorName: 'Xưởng Rang & Cung Ứng ROAR',
-          note: `Đề xuất tự động từ Dự báo Đứt hàng (DOC: ${row.daysOfCover} ngày)`,
+          note: `Smart MRP Mùa vụ (${seasonalFactor}x · ${velocityWindowDays}N · Nhân xanh ~${row.suggestedGreenBeanKg}kg · DOC: ${row.daysOfCover} ngày)`,
         }),
       });
       const { data, errorText } = await safeReadApiJson<{ state?: ErpSuiteState; error?: string }>(res);
@@ -458,7 +517,7 @@ export const ErpExecutiveProSuitePanel: React.FC<ErpExecutiveProSuitePanelProps>
         return;
       }
       onStateChange(data.state);
-      setFeedback({ kind: 'ok', text: `Đã tạo yêu cầu mua hàng (RFQ) cho SKU ${row.sku}.` });
+      setFeedback({ kind: 'ok', text: `Đã tạo yêu cầu mua hàng (RFQ) cho SKU ${row.sku} (hệ số mùa vụ ${seasonalFactor}x).` });
     } catch {
       setFeedback({ kind: 'err', text: 'Lỗi kết nối khi tạo RFQ.' });
     } finally {
@@ -1137,10 +1196,66 @@ export const ErpExecutiveProSuitePanel: React.FC<ErpExecutiveProSuitePanelProps>
         </div>
       )}
 
-      {/* TAB 2: STOCKOUT FORECAST & SLOW STOCK CAPITAL */}
+      {/* TAB 2: SMART MRP SEASONAL ROAST & GREEN BEAN FORECAST */}
       {activeTab === 'inventory_forecast' && (
         <div className="space-y-4">
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          {/* Seasonal & Roast Shrinkage Control Bar */}
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3.5 dark:border-slate-800 dark:bg-slate-900">
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <span className="font-bold text-slate-800 dark:text-slate-100">
+                Tham số Smart MRP Xưởng Rang:
+              </span>
+              <div className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5 dark:border-slate-700 dark:bg-slate-950">
+                {([30, 60, 90] as const).map((d) => (
+                  <button
+                    key={d}
+                    type="button"
+                    onClick={() => setVelocityWindowDays(d)}
+                    className={`rounded-md px-2 py-1 text-[11px] font-semibold cursor-pointer ${
+                      velocityWindowDays === d
+                        ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900'
+                        : 'text-slate-600 dark:text-slate-400'
+                    }`}
+                  >
+                    Tốc độ {d}N
+                  </button>
+                ))}
+              </div>
+              <select
+                aria-label="Hệ số mùa vụ"
+                value={seasonalFactor}
+                onChange={(e) => setSeasonalFactor(Number(e.target.value))}
+                className="h-8 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs font-semibold text-slate-800 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+              >
+                <option value={0.85}>Mùa thấp điểm (0.85x)</option>
+                <option value={1.0}>Bình thường (1.0x)</option>
+                <option value={1.25}>Cao điểm Mùa lạnh / Q4 (1.25x)</option>
+                <option value={1.5}>Siêu cao điểm Tết / Lễ (1.5x)</option>
+              </select>
+              <label className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs dark:border-slate-700 dark:bg-slate-950">
+                <span className="text-slate-500">Hao hụt rang:</span>
+                <input
+                  type="number"
+                  min={5}
+                  max={28}
+                  value={roastShrinkagePct}
+                  onChange={(e) => setRoastShrinkagePct(Math.max(5, Math.min(28, Number(e.target.value) || 15)))}
+                  className="w-11 bg-transparent font-mono font-bold text-slate-900 dark:text-white focus:outline-none text-right"
+                />
+                <span className="text-slate-500">%</span>
+              </label>
+            </div>
+            <button
+              type="button"
+              onClick={() => onNavigateModule('mrp_qc')}
+              className="inline-flex items-center gap-1 text-xs font-semibold text-[#00552B] hover:underline cursor-pointer dark:text-emerald-400"
+            >
+              <span>Mở Xưởng Sản xuất / MO</span>
+              <ArrowUpRight className="h-3.5 w-3.5" />
+            </button>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
             <div className="rounded-xl border border-slate-200 bg-white p-3.5 dark:border-slate-800 dark:bg-slate-900">
               <div className="text-[11px] font-medium text-slate-500">Tổng vốn tồn kho</div>
               <div className="mt-1 text-lg font-bold text-slate-900 dark:text-white tabular-nums">
@@ -1148,15 +1263,21 @@ export const ErpExecutiveProSuitePanel: React.FC<ErpExecutiveProSuitePanelProps>
               </div>
             </div>
             <div className="rounded-xl border border-slate-200 bg-white p-3.5 dark:border-slate-800 dark:bg-slate-900">
-              <div className="text-[11px] font-medium text-slate-500">SKU nguy cơ đứt hàng (&lt;14 ngày)</div>
+              <div className="text-[11px] font-medium text-slate-500">SKU sắp đứt hàng (&lt;14N)</div>
               <div className="mt-1 text-lg font-bold text-rose-600 dark:text-rose-400 tabular-nums">
                 {forecastSummary.criticalCount} SKU
               </div>
             </div>
             <div className="rounded-xl border border-slate-200 bg-white p-3.5 dark:border-slate-800 dark:bg-slate-900">
-              <div className="text-[11px] font-medium text-slate-500">Vốn đọng tồn chậm (&gt;90 ngày)</div>
+              <div className="text-[11px] font-medium text-slate-500">Cần Rang bổ sung (21N)</div>
               <div className="mt-1 text-lg font-bold text-amber-600 dark:text-amber-400 tabular-nums">
-                {fmtVnd(forecastSummary.slowCapital)}
+                {forecastSummary.totalRoastKg.toLocaleString('vi-VN')} kg
+              </div>
+            </div>
+            <div className="rounded-xl border border-slate-200 bg-white p-3.5 dark:border-slate-800 dark:bg-slate-900">
+              <div className="text-[11px] font-medium text-slate-500">Nhân xanh cần mua ({roastShrinkagePct}% hh)</div>
+              <div className="mt-1 text-lg font-bold text-[#00552B] dark:text-emerald-400 tabular-nums">
+                {forecastSummary.totalGreenBeanKg.toLocaleString('vi-VN')} kg
               </div>
             </div>
             <div className="rounded-xl border border-slate-200 bg-white p-3.5 dark:border-slate-800 dark:bg-slate-900">
@@ -1171,7 +1292,7 @@ export const ErpExecutiveProSuitePanel: React.FC<ErpExecutiveProSuitePanelProps>
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-4 py-3 dark:border-slate-800">
               <div className="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-white">
                 <TrendingDown className="h-4 w-4 text-rose-500" />
-                <span>Radar Dự báo Hết hàng (Days of Cover) & Vốn tồn</span>
+                <span>Radar Smart MRP — Dự báo Rang &amp; Mua Nhân xanh theo Mùa vụ ({seasonalFactor}x)</span>
               </div>
               <div className="flex items-center gap-1.5">
                 {(
@@ -1185,7 +1306,7 @@ export const ErpExecutiveProSuitePanel: React.FC<ErpExecutiveProSuitePanelProps>
                     key={k}
                     type="button"
                     onClick={() => setForecastFilter(k)}
-                    className={`rounded-lg px-2.5 py-1 text-xs font-semibold ${
+                    className={`rounded-lg px-2.5 py-1 text-xs font-semibold cursor-pointer ${
                       forecastFilter === k
                         ? 'bg-slate-900 text-white dark:bg-indigo-600'
                         : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300'
@@ -1202,11 +1323,11 @@ export const ErpExecutiveProSuitePanel: React.FC<ErpExecutiveProSuitePanelProps>
                   <tr>
                     <th className="px-4 py-2.5">SKU / Sản phẩm</th>
                     <th className="px-3 py-2.5 text-right">Tồn kho</th>
-                    <th className="px-3 py-2.5 text-right">Định mức tối thiểu</th>
-                    <th className="px-3 py-2.5 text-right">Tiêu thụ/ngày</th>
-                    <th className="px-3 py-2.5 text-right">Số ngày đủ bán</th>
+                    <th className="px-3 py-2.5 text-right">Tiêu thụ/ngày ({seasonalFactor}x)</th>
+                    <th className="px-3 py-2.5 text-right">Đủ bán</th>
+                    <th className="px-3 py-2.5 text-right">Quy đổi Nhân xanh</th>
                     <th className="px-3 py-2.5 text-right">Vốn tồn (VND)</th>
-                    <th className="px-4 py-2.5 text-right">Hành động</th>
+                    <th className="px-4 py-2.5 text-right">Hành động MRP (1 chạm)</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -1216,16 +1337,13 @@ export const ErpExecutiveProSuitePanel: React.FC<ErpExecutiveProSuitePanelProps>
                         <div className="font-semibold text-slate-900 dark:text-slate-100">{row.name}</div>
                         <div className="text-[11px] text-slate-500 font-mono">{row.sku}</div>
                       </td>
-                      <td className="px-3 py-2.5 text-right font-semibold tabular-nums">
+                      <td className="px-3 py-2.5 text-right font-semibold tabular-nums whitespace-nowrap">
                         {row.qtyOnHand.toLocaleString('vi-VN')} {row.unit}
                       </td>
-                      <td className="px-3 py-2.5 text-right text-slate-500 tabular-nums">
-                        {row.minStock.toLocaleString('vi-VN')}
-                      </td>
-                      <td className="px-3 py-2.5 text-right text-slate-600 dark:text-slate-300 tabular-nums">
+                      <td className="px-3 py-2.5 text-right text-slate-600 dark:text-slate-300 tabular-nums whitespace-nowrap">
                         {row.dailyRate} / ngày
                       </td>
-                      <td className="px-3 py-2.5 text-right font-bold tabular-nums">
+                      <td className="px-3 py-2.5 text-right font-bold tabular-nums whitespace-nowrap">
                         <span
                           className={
                             row.daysOfCover < 7
@@ -1240,24 +1358,43 @@ export const ErpExecutiveProSuitePanel: React.FC<ErpExecutiveProSuitePanelProps>
                           {row.daysOfCover >= 999 ? '>365 ngày' : `${row.daysOfCover} ngày`}
                         </span>
                       </td>
-                      <td className="px-3 py-2.5 text-right font-medium tabular-nums">
+                      <td className="px-3 py-2.5 text-right font-mono tabular-nums whitespace-nowrap">
+                        {row.suggestedGreenBeanKg > 0 ? (
+                          <span className="font-semibold text-[#00552B] dark:text-emerald-400">
+                            {row.suggestedGreenBeanKg} kg nhân
+                          </span>
+                        ) : (
+                          <span className="text-slate-400">—</span>
+                        )}
+                      </td>
+                      <td className="px-3 py-2.5 text-right font-medium tabular-nums whitespace-nowrap">
                         {fmtVnd(row.stockValueVnd)}
                       </td>
                       <td className="px-4 py-2.5 text-right">
                         {row.isCritical ? (
-                          <button
-                            type="button"
-                            disabled={creatingRfqSku === row.sku}
-                            onClick={() => handleQuickReorderRfq(row)}
-                            className="inline-flex items-center gap-1 whitespace-nowrap rounded-md bg-rose-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-rose-700 disabled:opacity-50"
-                          >
-                            {creatingRfqSku === row.sku ? (
-                              <Loader2 className="h-3 w-3 animate-spin" />
-                            ) : (
-                              <Plus className="h-3 w-3" />
-                            )}
-                            <span>Đặt bù ({row.suggestedOrderQty})</span>
-                          </button>
+                          <div className="inline-flex items-center justify-end gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => handleQuickCreateRoastMo(row)}
+                              className="inline-flex items-center gap-1 whitespace-nowrap rounded-md bg-amber-600 px-2 py-1 text-[11px] font-semibold text-white hover:bg-amber-700 cursor-pointer"
+                            >
+                              <Flame className="h-3 w-3" />
+                              <span>Tạo Lệnh Rang</span>
+                            </button>
+                            <button
+                              type="button"
+                              disabled={creatingRfqSku === row.sku}
+                              onClick={() => handleQuickReorderRfq(row)}
+                              className="inline-flex items-center gap-1 whitespace-nowrap rounded-md bg-rose-600 px-2 py-1 text-[11px] font-semibold text-white hover:bg-rose-700 disabled:opacity-50 cursor-pointer"
+                            >
+                              {creatingRfqSku === row.sku ? (
+                                <Loader2 className="h-3 w-3 animate-spin" />
+                              ) : (
+                                <Plus className="h-3 w-3" />
+                              )}
+                              <span>Đặt PO ({row.suggestedOrderQty})</span>
+                            </button>
+                          </div>
                         ) : (
                           <span className="text-[11px] font-medium text-slate-400">
                             {row.isSlow ? 'Cần xả tồn / KM' : 'Ổn định'}

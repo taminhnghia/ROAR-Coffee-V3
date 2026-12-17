@@ -196,6 +196,7 @@ const ErpQrGpsAttendancePanel = lazyNamedWithRetry(() => import('./erp/ErpQrGpsA
 const ErpExecutiveProSuitePanel = lazyNamedWithRetry(() => import('./erp/ErpExecutiveProSuitePanel'), 'ErpExecutiveProSuitePanel');
 const ErpUnifiedReportsHubPanel = lazyNamedWithRetry(() => import('./erp/ErpUnifiedReportsHubPanel'), 'ErpUnifiedReportsHubPanel');
 const ErpRoasteryAndTreasuryProPanel = lazyNamedWithRetry(() => import('./erp/ErpRoasteryAndTreasuryProPanel'), 'ErpRoasteryAndTreasuryProPanel');
+const ErpHrmManagementPanel = lazyNamedWithRetry(() => import('./erp/ErpHrmManagementPanel'), 'ErpHrmManagementPanel');
 import type { ExecutiveProTabId } from './erp/ErpExecutiveProSuitePanel';
 import { ErpCommandPaletteModal } from './erp/ErpCommandPaletteModal';
 import { ErpTvWarRoomOverlay } from './erp/ErpTvWarRoomOverlay';
@@ -423,7 +424,7 @@ const ERP_MODULE_ACCENT: Record<ErpSubModuleId, ToolbarAccentKey> = {
   roastery_pro_ops: 'amber',
 };
 
-type CompactRoleWorkspaceId = 'all' | 'ceo' | 'accounting' | 'roastery_wms' | 'sales_b2b';
+type CompactRoleWorkspaceId = 'all' | 'ceo' | 'accounting' | 'roastery_wms' | 'sales_b2b' | 'hrm';
 
 const COMPACT_ROLE_WORKSPACES: Array<{
   id: CompactRoleWorkspaceId;
@@ -434,7 +435,12 @@ const COMPACT_ROLE_WORKSPACES: Array<{
   {
     id: 'ceo',
     label: 'CEO',
-    modules: ['roastery_pro_ops', 'reports_hub', 'executive_pro', 'enterprise_suite', 'approvals', 'cash_treasury'],
+    modules: ['reports_hub', 'hrm_suite', 'roastery_pro_ops', 'executive_pro', 'approvals', 'cash_treasury'],
+  },
+  {
+    id: 'hrm',
+    label: 'Nhân sự HRM',
+    modules: ['hrm_suite', 'timesheet_budget', 'approvals', 'esign', 'knowledge_lms', 'reports_hub'],
   },
   {
     id: 'accounting',
@@ -455,11 +461,12 @@ const COMPACT_ROLE_WORKSPACES: Array<{
 
 const ERP_PINNED_STORAGE_KEY = 'roar_erp_pinned_modules_v1';
 const DEFAULT_PINNED_MODULES: ErpSubModuleId[] = [
+  'reports_hub',
+  'hrm_suite',
   'roastery_pro_ops',
   'sales_fmcg',
   'warehouse_wms',
   'accounting_gl',
-  'reports_hub',
 ];
 
 const ERP_MODULES: ErpModuleTabDef[] = [
@@ -674,9 +681,9 @@ const ERP_MODULES: ErpModuleTabDef[] = [
   {
     id: 'hrm_suite',
     group: 'core',
-    label: 'Ngày nghỉ & Nhân sự (HRM)',
-    shortLabel: 'Ngày nghỉ & NS',
-    subtitle: 'Đơn nghỉ phép, hồ sơ 34 nhân sự, sơ đồ tổ chức, hợp đồng lao động & đánh giá 360°',
+    label: 'Quản lý Nhân sự (HRM) Toàn diện',
+    shortLabel: 'Nhân sự HRM',
+    subtitle: 'Hồ sơ nhân viên, Sơ đồ phòng ban, Hợp đồng lao động, Chấm công, Nghỉ phép, Bảng lương BHXH/TNCN, Tuyển dụng & KPI',
     icon: Users,
   },
   {
@@ -3208,6 +3215,7 @@ export const ErpSuiteWorkspaceView: React.FC<ErpSuiteWorkspaceViewProps> = ({
             <ErpUnifiedReportsHubPanel
               state={state}
               onNavigateModule={handleOpenErpModule}
+              onOpenDetail={handleOpenDetailGuarded}
               onRefreshState={() => {
                 void loadState(true);
               }}
@@ -3259,8 +3267,7 @@ export const ErpSuiteWorkspaceView: React.FC<ErpSuiteWorkspaceViewProps> = ({
 
           {(effectiveActive === 'mrp_qc' ||
             effectiveActive === 'accounting_gl' ||
-            effectiveActive === 'procurement_rfq' ||
-            effectiveActive === 'hrm_suite') && (
+            effectiveActive === 'procurement_rfq') && (
             <ErpCoreModulesPanel
               activeSubModule={effectiveActive}
               state={state}
@@ -3268,6 +3275,16 @@ export const ErpSuiteWorkspaceView: React.FC<ErpSuiteWorkspaceViewProps> = ({
               onNavigateModule={handleOpenErpModule}
               isManager={isManager}
               onOpenDetail={handleOpenDetailGuarded}
+            />
+          )}
+
+          {effectiveActive === 'hrm_suite' && (
+            <ErpHrmManagementPanel
+              state={state}
+              onStateChange={mergeErpState}
+              onNavigateModule={handleOpenErpModule}
+              isManager={effectiveIsManager}
+              currentUserName={currentUserName}
             />
           )}
 

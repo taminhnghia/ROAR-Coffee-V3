@@ -21,6 +21,8 @@ import {
   Upload,
 } from 'lucide-react';
 import type {
+  ErpBankReconLine,
+  ErpCashTransaction,
   ErpDebtEntry,
   ErpJournalEntry,
   ErpSalesOrder,
@@ -99,9 +101,12 @@ interface BankStatementLine {
   date: string;
   description: string;
   amountVnd: number;
+  sourceChannel?: ErpBankReconLine['sourceChannel'];
   matchedDebtId?: string;
+  matchedSoId?: string;
   matchedCode?: string;
   matchedCustomer?: string;
+  matchConfidence?: 'exact_code' | 'exact_amount' | 'none';
   reconciled: boolean;
 }
 
@@ -178,8 +183,9 @@ export const ErpRoasteryAndTreasuryProPanel: React.FC<ErpRoasteryAndTreasuryProP
   const [capexVnd, setCapexVnd] = useState<number>(0);
   const [selectedVietQrDebt, setSelectedVietQrDebt] = useState<ErpDebtEntry | null>(null);
 
-  // Tab 5: Bank Statement Excel Reconciliation + Period Lock + Diff Audit
+  // Tab 5: Bank Statement Excel + SMS/VietQR Webhook Reconciliation + Period Lock + Diff Audit
   const [bankLines, setBankLines] = useState<BankStatementLine[]>([]);
+  const [smsWebhookText, setSmsWebhookText] = useState<string>('');
   const [periodLocks, setPeriodLocks] = useState<PeriodLockRow[]>([
     {
       period_ym: new Date(Date.now() - 32 * 86400000).toISOString().slice(0, 7),
@@ -641,45 +647,124 @@ export const ErpRoasteryAndTreasuryProPanel: React.FC<ErpRoasteryAndTreasuryProP
 
   const bankCfg = useMemo(() => getRoarBankConfig(), []);
 
-  // ==================== TAB 5: BANK EXCEL RECONCILIATION + PERIOD LOCK ====================
+  // ==================== TAB 5: BANK EXCEL & SMS/VIETQR AUTO-RECONCILIATION + PERIOD LOCK ====================
   const matchBankRowsToDebts = useCallback(
-    (rows: Array<{ date: string; description: string; amountVnd: number }>): BankStatementLine[] => {
+    (
+      rows: Array<{
+        date: string;
+        description: string;
+        amountVnd: number;
+        sourceChannel?: ErpBankReconLine['sourceChannel'];
+      }>
+    ): BankStatementLine[] => {
+      const unpaidSos = (state.salesOrders || []).filter(
+        (so) => so.status !== 'cancelled' && so.paymentStatus !== 'paid'
+      );
       return rows.map((row, idx) => {
         const upperDesc = row.description.toUpperCase();
-        const found = openArDebts.find(
+        const foundDebtByCode = openArDebts.find(
           (d) =>
-            upperDesc.includes(d.code.toUpperCase()) ||
-            upperDesc.includes(d.sourceDocCode.toUpperCase()) ||
-            Math.abs(d.remainingAmountVnd - row.amountVnd) <= 1000
+            (d.code && upperDesc.includes(d.code.toUpperCase())) ||
+            (d.sourceDocCode && upperDesc.includes(d.sourceDocCode.toUpperCase()))
         );
+        const foundDebtByAmt = !foundDebtByCode
+          ? openArDebts.find((d) => Math.abs(d.remainingAmountVnd - row.amountVnd) <= 1000)
+          : undefined;
+        const foundDebt = foundDebtByCode || foundDebtByAmt;
+
+        const foundSo =
+          !foundDebt
+            ? unpaidSos.find(
+                (so) =>
+                  upperDesc.includes(so.code.toUpperCase()) ||
+                  (so.customerPhone && upperDesc.includes(so.customerPhone.replace(/\D/g, ''))) ||
+                  Math.abs((so.totalVnd || 0) - row.amountVnd) <= 1000
+              )
+            : unpaidSos.find((so) => so.code === foundDebt.sourceDocCode);
+
+        const inferredChannel: ErpBankReconLine['sourceChannel'] =
+          row.sourceChannel ||
+          (upperDesc.includes('VIETQR') || upperDesc.includes('QR')
+            ? 'vietqr'
+            : upperDesc.includes('TCB') || upperDesc.includes('TECHCOM')
+              ? 'bank_tcb'
+              : 'bank_vcb');
+
         return {
           id: `bk-${Date.now()}-${idx}`,
           date: row.date,
           description: row.description,
           amountVnd: row.amountVnd,
-          matchedDebtId: found?.id,
-          matchedCode: found?.sourceDocCode || found?.code,
-          matchedCustomer: found?.partnerName,
+          sourceChannel: inferredChannel,
+          matchedDebtId: foundDebt?.id,
+          matchedSoId: foundSo?.id,
+          matchedCode: foundDebt?.sourceDocCode || foundDebt?.code || foundSo?.code,
+          matchedCustomer: foundDebt?.partnerName || foundSo?.customerName,
+          matchConfidence: foundDebtByCode || (foundSo && upperDesc.includes(foundSo.code.toUpperCase()))
+            ? 'exact_code'
+            : foundDebt || foundSo
+              ? 'exact_amount'
+              : 'none',
           reconciled: false,
         };
       });
     },
-    [openArDebts]
+    [openArDebts, state.salesOrders]
   );
+
+  const handleParseSmsWebhook = () => {
+    const rawLines = smsWebhookText
+      .split(/\n+/)
+      .map((l) => l.trim())
+      .filter((l) => l.length > 5);
+    if (rawLines.length === 0) {
+      notify('Vui lòng dán ít nhất 1 dòng tin nhắn SMS / Biến động số dư VietQR.');
+      return;
+    }
+    const today = new Date().toISOString().slice(0, 10);
+    const parsed: Array<{ date: string; description: string; amountVnd: number; sourceChannel?: ErpBankReconLine['sourceChannel'] }> = [];
+    for (const line of rawLines) {
+      // Match +12,500,000 or +12.500.000 or 12,500,000 VND
+      const amtMatch =
+        line.match(/\+\s*([0-9][0-9.,]{3,})/) ||
+        line.match(/([0-9][0-9.,]{3,})\s*(?:VND|VNĐ|Đ|D)\b/i);
+      const amountVnd = amtMatch ? Number(amtMatch[1].replace(/[.,]/g, '')) : 0;
+      const dateMatch = line.match(/(\d{4}-\d{2}-\d{2})/) || line.match(/(\d{2})\/(\d{2})\/(\d{4})/);
+      const date = dateMatch
+        ? dateMatch[1].length === 10
+          ? dateMatch[1]
+          : `${dateMatch[3]}-${dateMatch[2]}-${dateMatch[1]}`
+        : today;
+      if (amountVnd > 0) {
+        parsed.push({ date, description: line, amountVnd });
+      }
+    }
+    if (parsed.length === 0) {
+      notify('Không tách được số tiền (+số tiền VND) từ nội dung SMS đã dán.');
+      return;
+    }
+    const matchedRows = matchBankRowsToDebts(parsed);
+    setBankLines((prev) => [...matchedRows, ...prev]);
+    setSmsWebhookText('');
+    const hitCount = matchedRows.filter((r) => r.matchedDebtId || r.matchedSoId).length;
+    notify(`Đã tách ${matchedRows.length} giao dịch SMS/VietQR — khớp tự động ${hitCount} đơn hàng / công nợ!`);
+  };
 
   const handleLoadDemoBankExcel = () => {
     const sample = openArDebts.slice(0, 2).map((d, idx) => ({
       date: new Date().toISOString().slice(0, 10),
-      description: `FT2604${idx + 11} ${d.partnerName} TT ${d.sourceDocCode} ${d.code}`,
+      description: `FT2604${idx + 11} VIETQR ${d.partnerName} TT ${d.sourceDocCode} ${d.code}`,
       amountVnd: d.remainingAmountVnd,
+      sourceChannel: 'vietqr' as const,
     }));
     sample.push({
       date: new Date().toISOString().slice(0, 10),
       description: 'FT260499 KHACH LE CHUYEN KHOAN VIETQR CUA HANG',
       amountVnd: 920000,
+      sourceChannel: 'vietqr' as const,
     });
     setBankLines(matchBankRowsToDebts(sample));
-    notify(`Đã nạp & tự động đối soát ${sample.length} dòng sao kê ngân hàng!`);
+    notify(`Đã nạp & tự động đối soát ${sample.length} dòng sao kê VietQR / VCB!`);
   };
 
   const handleUploadBankExcel = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -715,50 +800,146 @@ export const ErpRoasteryAndTreasuryProPanel: React.FC<ErpRoasteryAndTreasuryProP
     }
   };
 
-  const handleBulkReconcileMatched = () => {
-    const matched = bankLines.filter((l) => l.matchedDebtId && !l.reconciled);
-    if (matched.length === 0) {
-      notify('Không có dòng sao kê khớp công nợ nào chờ gạch nợ.');
+  const reconcileLinesList = (targets: BankStatementLine[]) => {
+    const valid = targets.filter((l) => (l.matchedDebtId || l.matchedSoId) && !l.reconciled);
+    if (valid.length === 0) {
+      notify('Không có dòng sao kê khớp công nợ / đơn hàng nào chờ gạch nợ.');
       return;
     }
 
+    const nowIso = new Date().toISOString();
+    const today = nowIso.slice(0, 10);
+
     onStateChange((prev) => {
-      const matchedIds = new Map(matched.map((m) => [m.matchedDebtId!, m.amountVnd]));
+      const debtPaidMap = new Map<string, number>();
+      const paidSoIds = new Set<string>();
+      const paidSoCodes = new Set<string>();
+
+      valid.forEach((m) => {
+        if (m.matchedDebtId) {
+          debtPaidMap.set(m.matchedDebtId, (debtPaidMap.get(m.matchedDebtId) || 0) + m.amountVnd);
+        }
+        if (m.matchedSoId) paidSoIds.add(m.matchedSoId);
+        if (m.matchedCode) paidSoCodes.add(m.matchedCode);
+      });
+
       const nextDebts = (prev.debtEntries || []).map((d) => {
-        const paidAdd = matchedIds.get(d.id);
+        const paidAdd = debtPaidMap.get(d.id);
         if (!paidAdd) return d;
         const nextPaid = d.paidAmountVnd + paidAdd;
         const nextRem = Math.max(0, d.totalAmountVnd - nextPaid);
-        return { ...d, paidAmountVnd: nextPaid, remainingAmountVnd: nextRem, status: nextRem === 0 ? ('paid' as const) : d.status };
+        if (nextRem === 0 && d.sourceDocCode) paidSoCodes.add(d.sourceDocCode);
+        return {
+          ...d,
+          paidAmountVnd: nextPaid,
+          remainingAmountVnd: nextRem,
+          status: nextRem === 0 ? ('paid' as const) : ('partial' as const),
+        };
       });
-      const totalMatched = matched.reduce((s, m) => s + m.amountVnd, 0);
+
+      const nextSalesOrders = (prev.salesOrders || []).map((so) =>
+        paidSoIds.has(so.id) || paidSoCodes.has(so.code)
+          ? { ...so, paymentStatus: 'paid' as const }
+          : so
+      );
+
+      const totalMatched = valid.reduce((s, m) => s + m.amountVnd, 0);
+      const bankVault =
+        (prev.cashVaults || []).find((v) => v.accountCode === '112') || prev.cashVaults?.[0];
+      let runningBalance = bankVault ? bankVault.currentBalanceVnd : 0;
+
+      const jeCode = `BT-QR-${Date.now().toString().slice(-5)}`;
+      const newCashTxs: ErpCashTransaction[] = valid.map((m, i) => {
+        runningBalance += m.amountVnd;
+        return {
+          id: `pt-qr-${Date.now()}-${i}`,
+          code: `PT-NH-${Date.now().toString().slice(-4)}${i}`,
+          date: m.date || today,
+          vaultId: bankVault?.id || 'vault-112',
+          vaultName: bankVault?.name || 'TK Ngân hàng VietQR (112)',
+          direction: 'in',
+          category: m.matchedDebtId ? 'receipt_ar' : 'receipt_sales',
+          amountVnd: m.amountVnd,
+          balanceAfterVnd: runningBalance,
+          counterpartyName: m.matchedCustomer || 'Khách hàng VietQR',
+          linkedDebtCode: m.matchedDebtId ? m.matchedCode : undefined,
+          linkedDocCode: m.matchedCode,
+          journalCode: jeCode,
+          paymentMethod: 'bank',
+          description: `Đối soát tự động VietQR/NH: ${m.description}`,
+          actorName: 'Auto Bank Recon',
+          createdAt: nowIso,
+        };
+      });
+
+      const nextVaults = (prev.cashVaults || []).map((v) =>
+        bankVault && v.id === bankVault.id
+          ? { ...v, currentBalanceVnd: runningBalance, updatedAt: nowIso }
+          : v
+      );
+
+      const newReconLines: ErpBankReconLine[] = valid.map((m, i) => ({
+        id: `recon-${Date.now()}-${i}`,
+        code: `DS-${Date.now().toString().slice(-4)}${i}`,
+        date: m.date || today,
+        sourceChannel: m.sourceChannel || 'vietqr',
+        branchId: prev.warehouses?.[0]?.id || 'wh-main',
+        branchName: prev.warehouses?.[0]?.name || 'ROAR HQ',
+        referenceText: m.description,
+        grossAmountVnd: m.amountVnd,
+        platformFeeVnd: 0,
+        netAmountVnd: m.amountVnd,
+        status: 'matched',
+        matchedDocCode: m.matchedCode,
+        journalCode: jeCode,
+        reconciledBy: 'Auto Bank Recon',
+        reconciledAt: nowIso,
+        createdAt: nowIso,
+      }));
+
       const reconJe: ErpJournalEntry = {
         id: `je-recon-${Date.now()}`,
-        code: `BT-SK-${Date.now().toString().slice(-4)}`,
-        date: new Date().toISOString().slice(0, 10),
-        reference: `SAOKE-${matched.length}`,
+        code: jeCode,
+        date: today,
+        reference: `VIETQR-${valid.length}`,
         source: 'sales',
-        description: `Đối soát sao kê tự động ${matched.length} giao dịch thu nợ B2B`,
+        description: `Đối soát tự động VietQR/Sao kê ${valid.length} giao dịch (Sinh PT TK 112 & Gạch nợ AR/SO)`,
         lines: [
-          { accountCode: '1121', accountName: 'Tiền gửi ngân hàng', debitVnd: totalMatched, creditVnd: 0 },
-          { accountCode: '131', accountName: 'Phải thu khách hàng B2B', debitVnd: 0, creditVnd: totalMatched },
+          { accountCode: '1121', accountName: 'Tiền gửi ngân hàng / VietQR', debitVnd: totalMatched, creditVnd: 0 },
+          { accountCode: '131', accountName: 'Phải thu khách hàng', debitVnd: 0, creditVnd: totalMatched },
         ],
         totalVnd: totalMatched,
         createdBy: 'Auto Bank Recon',
-        createdAt: new Date().toISOString(),
+        createdAt: nowIso,
       };
+
       return {
         ...prev,
         debtEntries: nextDebts,
+        salesOrders: nextSalesOrders,
+        cashVaults: nextVaults,
+        cashTransactions: [...newCashTxs, ...(prev.cashTransactions || [])],
+        bankReconciliations: [...newReconLines, ...(prev.bankReconciliations || [])],
         journalEntries: [reconJe, ...(prev.journalEntries || [])],
       };
     });
 
-    setBankLines((prev) => prev.map((l) => (l.matchedDebtId ? { ...l, reconciled: true } : l)));
-    matched.forEach((m) => {
-      appendDiffAudit('Đối Soát Ngân Hàng', m.matchedCode || m.id, 'debt_status', 'Còn nợ', `Đã gạch nợ ${fmtVnd(m.amountVnd)}`);
+    const reconciledIdSet = new Set(valid.map((v) => v.id));
+    setBankLines((prev) => prev.map((l) => (reconciledIdSet.has(l.id) ? { ...l, reconciled: true } : l)));
+    valid.forEach((m) => {
+      appendDiffAudit(
+        'Đối Soát VietQR & NH',
+        m.matchedCode || m.id,
+        'reconciled',
+        'Chưa thu',
+        `Đã sinh PT 112 + Gạch nợ ${fmtVnd(m.amountVnd)}`
+      );
     });
-    notify(`Đã gạch nợ hàng loạt ${matched.length} giao dịch sao kê & hạch toán Nợ 1121 / Có 131!`);
+    notify(`Đã tự động gạch nợ ${valid.length} giao dịch, ghi Phiếu thu TK 112 & hạch toán Nợ 1121 / Có 131!`);
+  };
+
+  const handleBulkReconcileMatched = () => {
+    reconcileLinesList(bankLines);
   };
 
   const handleTogglePeriodLock = async (periodYm: string, nextLocked: boolean) => {
@@ -1393,10 +1574,10 @@ export const ErpRoasteryAndTreasuryProPanel: React.FC<ErpRoasteryAndTreasuryProP
               <div>
                 <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
                   <FileSpreadsheet className="h-4 w-4 text-[#00552B]" />
-                  Đối Soát Sao Kê Ngân Hàng Excel / CSV Tự Động Khớp Công Nợ
+                  Đối Soát Ngân Hàng &amp; VietQR Tự Động 100% (SMS · Webhook · Excel)
                 </h3>
                 <p className="text-xs text-slate-500">
-                  Tải lên file sao kê Excel (.xlsx/.csv) từ Vietcombank/Techcombank/MB — hệ thống tự tìm mã chứng từ & số tiền để gạch nợ hàng loạt.
+                  Dán tin nhắn biến động số dư / VietQR hoặc nhập file Excel sao kê — tự khớp mã SO/AR/SĐT, tự sinh Phiếu thu TK 112, gạch nợ công nợ &amp; hạch toán Nợ 1121 / Có 131.
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -1412,15 +1593,15 @@ export const ErpRoasteryAndTreasuryProPanel: React.FC<ErpRoasteryAndTreasuryProP
                   onClick={handleLoadDemoBankExcel}
                   className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800 cursor-pointer"
                 >
-                  Nạp mẫu sao kê VCB
+                  Mô phỏng Webhook VietQR
                 </button>
-                {bankLines.some((l) => l.matchedDebtId && !l.reconciled) && (
+                {bankLines.some((l) => (l.matchedDebtId || l.matchedSoId) && !l.reconciled) && (
                   <button
                     type="button"
                     onClick={handleBulkReconcileMatched}
                     className="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 cursor-pointer"
                   >
-                    Gạch nợ hàng loạt ({bankLines.filter((l) => l.matchedDebtId && !l.reconciled).length})
+                    Gạch nợ &amp; Sinh PT 112 ({bankLines.filter((l) => (l.matchedDebtId || l.matchedSoId) && !l.reconciled).length})
                   </button>
                 )}
                 <input
@@ -1433,40 +1614,72 @@ export const ErpRoasteryAndTreasuryProPanel: React.FC<ErpRoasteryAndTreasuryProP
               </div>
             </div>
 
+            {/* SMS / Bank App Notification / VietQR Webhook Auto-Parser */}
+            <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3 dark:border-slate-800 dark:bg-slate-950/60 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">
+                  Bóc tách tự động SMS Biến động số dư / Thông báo VietQR (mỗi dòng 1 giao dịch):
+                </span>
+                <button
+                  type="button"
+                  onClick={handleParseSmsWebhook}
+                  className="inline-flex items-center gap-1 rounded-md bg-slate-900 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-slate-800 cursor-pointer dark:bg-slate-100 dark:text-slate-900"
+                >
+                  Phân tích &amp; Khớp mã đơn ngay
+                </button>
+              </div>
+              <textarea
+                rows={2}
+                value={smsWebhookText}
+                onChange={(e) => setSmsWebhookText(e.target.value)}
+                placeholder="VD: VCB +12,500,000 VND luc 14:25 ND: TT SO-2026-019 CN-B2B-2601 VIETQR"
+                className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-mono text-xs text-slate-800 focus:border-[#00552B] focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+              />
+            </div>
+
             {bankLines.length > 0 && (
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
                   <thead>
                     <tr className="border-b border-slate-200 text-slate-500 dark:border-slate-800">
                       <th className="py-2 pr-3">Ngày</th>
-                      <th className="py-2 pr-3">Diễn giải sao kê ngân hàng</th>
+                      <th className="py-2 pr-3">Diễn giải sao kê / SMS VietQR</th>
                       <th className="py-2 pr-3 text-right">Phát sinh Có</th>
                       <th className="py-2 pr-3">Khớp tự động ERP</th>
-                      <th className="py-2 text-right">Trạng thái</th>
+                      <th className="py-2 text-right">Trạng thái / Thao tác</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                     {bankLines.map((ln) => (
                       <tr key={ln.id}>
-                        <td className="py-2 pr-3 font-mono">{ln.date}</td>
+                        <td className="py-2 pr-3 font-mono whitespace-nowrap">{ln.date}</td>
                         <td className="py-2 pr-3">{ln.description}</td>
-                        <td className="py-2 pr-3 text-right font-mono font-bold tabular-nums text-emerald-700 dark:text-emerald-400">
+                        <td className="py-2 pr-3 text-right font-mono font-bold tabular-nums text-emerald-700 dark:text-emerald-400 whitespace-nowrap">
                           +{fmtVnd(ln.amountVnd)}
                         </td>
                         <td className="py-2 pr-3">
                           {ln.matchedCode ? (
                             <span className="font-mono font-semibold text-indigo-700 dark:text-indigo-400">
-                              {ln.matchedCode} · {ln.matchedCustomer}
+                              {ln.matchedCode} · {ln.matchedCustomer}{' '}
+                              <span className="text-[10px] font-sans text-slate-500">
+                                ({ln.matchConfidence === 'exact_code' ? 'Khớp mã CT' : 'Khớp số tiền'})
+                              </span>
                             </span>
                           ) : (
                             <span className="text-slate-400">Chưa khớp mã đơn</span>
                           )}
                         </td>
-                        <td className="py-2 text-right font-semibold">
+                        <td className="py-2 text-right font-semibold whitespace-nowrap">
                           {ln.reconciled ? (
-                            <span className="text-emerald-700 dark:text-emerald-400">✓ Đã gạch nợ</span>
-                          ) : ln.matchedDebtId ? (
-                            <span className="text-amber-600">Sẵn sàng khớp</span>
+                            <span className="text-emerald-700 dark:text-emerald-400">✓ Đã sinh PT 112 &amp; Gạch nợ</span>
+                          ) : ln.matchedDebtId || ln.matchedSoId ? (
+                            <button
+                              type="button"
+                              onClick={() => reconcileLinesList([ln])}
+                              className="rounded-md bg-emerald-600 px-2 py-1 text-[11px] font-semibold text-white hover:bg-emerald-700 cursor-pointer"
+                            >
+                              Gạch nợ ngay
+                            </button>
                           ) : (
                             <span className="text-slate-400">Thu ngoài</span>
                           )}

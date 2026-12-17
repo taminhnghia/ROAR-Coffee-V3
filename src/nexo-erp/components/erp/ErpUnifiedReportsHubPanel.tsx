@@ -30,10 +30,13 @@ import {
   type UnifiedReportFilters,
   type UnifiedReportTabId,
 } from '../../utils/erpUnifiedReportEngine';
+import { ErpOdooDashboardsPanel } from './ErpOdooDashboardsPanel';
+import type { ErpDetailTarget } from './ErpRecordDetailDrawer';
 
 interface ErpUnifiedReportsHubPanelProps {
   state: ErpSuiteState;
   onNavigateModule?: (sub: ErpSubModuleId) => void;
+  onOpenDetail?: (target: ErpDetailTarget) => void;
   onRefreshState?: () => void;
 }
 
@@ -110,8 +113,10 @@ function fmtShortVnd(n: number): string {
 export const ErpUnifiedReportsHubPanel: React.FC<ErpUnifiedReportsHubPanelProps> = ({
   state,
   onNavigateModule,
+  onOpenDetail,
   onRefreshState,
 }) => {
+  const [hubMode, setHubMode] = useState<'odoo_bi' | 'pivot_360'>('odoo_bi');
   const [activeTab, setActiveTab] = useState<UnifiedReportTabId>('executive');
   const [salesDimension, setSalesDimension] = useState<SalesGroupingDimension>('branch');
   const [datePreset, setDatePreset] = useState<DatePresetId>('all');
@@ -214,6 +219,30 @@ export const ErpUnifiedReportsHubPanel: React.FC<ErpUnifiedReportsHubPanelProps>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5 dark:border-slate-700 dark:bg-slate-950">
+            <button
+              type="button"
+              onClick={() => setHubMode('odoo_bi')}
+              className={`rounded-md px-2.5 py-1.5 text-xs font-semibold whitespace-nowrap cursor-pointer transition-colors ${
+                hubMode === 'odoo_bi'
+                  ? 'bg-[#00552B] text-white dark:bg-emerald-600'
+                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-400'
+              }`}
+            >
+              Báo cáo Tổng quan Odoo (31 BI)
+            </button>
+            <button
+              type="button"
+              onClick={() => setHubMode('pivot_360')}
+              className={`rounded-md px-2.5 py-1.5 text-xs font-semibold whitespace-nowrap cursor-pointer transition-colors ${
+                hubMode === 'pivot_360'
+                  ? 'bg-[#00552B] text-white dark:bg-emerald-600'
+                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-400'
+              }`}
+            >
+              Pivot 10 Sheet &amp; In CIP
+            </button>
+          </div>
           {onRefreshState && (
             <button
               type="button"
@@ -244,6 +273,15 @@ export const ErpUnifiedReportsHubPanel: React.FC<ErpUnifiedReportsHubPanelProps>
         </div>
       </div>
 
+      {hubMode === 'odoo_bi' ? (
+        <ErpOdooDashboardsPanel
+          state={state}
+          onNavigateModule={onNavigateModule}
+          onOpenDetail={onOpenDetail}
+          onRefreshState={onRefreshState}
+        />
+      ) : (
+        <>
       {/* Unified Cross-Filter Bar */}
       <div className="rounded-xl border border-slate-200 bg-white p-3.5 dark:border-slate-800 dark:bg-slate-900">
         <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
@@ -1599,6 +1637,8 @@ export const ErpUnifiedReportsHubPanel: React.FC<ErpUnifiedReportsHubPanelProps>
           </button>
         )}
       </div>
+        </>
+      )}
     </div>
   );
 };

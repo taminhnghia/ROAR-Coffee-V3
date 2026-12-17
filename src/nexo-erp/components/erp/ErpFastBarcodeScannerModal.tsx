@@ -2,14 +2,47 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Camera,
   CheckCircle2,
+  CloudUpload,
   Keyboard,
   RefreshCw,
   ScanBarcode,
+  Trash2,
   Volume2,
   VolumeX,
+  Wifi,
+  WifiOff,
   X,
   AlertTriangle,
 } from 'lucide-react';
+
+interface OfflineBarcodeQueuedItem {
+  id: string;
+  code: string;
+  stepQty: number;
+  scannedAt: string;
+  contextTitle: string;
+}
+
+const OFFLINE_SCAN_QUEUE_KEY = 'roar_offline_barcode_queue_v1';
+
+function readOfflineBarcodeQueue(): OfflineBarcodeQueuedItem[] {
+  try {
+    const raw = window.localStorage.getItem(OFFLINE_SCAN_QUEUE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as OfflineBarcodeQueuedItem[];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeOfflineBarcodeQueue(items: OfflineBarcodeQueuedItem[]) {
+  try {
+    window.localStorage.setItem(OFFLINE_SCAN_QUEUE_KEY, JSON.stringify(items));
+  } catch {
+    // ignore storage quota
+  }
+}
 
 export interface ScanResultFeedback {
   ok: boolean;
@@ -76,6 +109,12 @@ export const ErpFastBarcodeScannerModal: React.FC<ErpFastBarcodeScannerModalProp
   const [facingMode, setFacingMode] = useState<'environment' | 'user'>('environment');
   const [history, setHistory] = useState<Array<ScanResultFeedback & { id: string; time: string }>>([]);
   const [lastFeedback, setLastFeedback] = useState<ScanResultFeedback | null>(null);
+  const [isOnline, setIsOnline] = useState<boolean>(() => (typeof navigator !== 'undefined' ? navigator.onLine : true));
+  const [forceOfflineMode, setForceOfflineMode] = useState<boolean>(false);
+  const [offlineQueue, setOfflineQueue] = useState<OfflineBarcodeQueuedItem[]>(() => readOfflineBarcodeQueue());
+  const [syncingQueue, setSyncingQueue] = useState<boolean>(false);
+
+  const effectiveOffline = !isOnline || forceOfflineMode;
 
   const gunInputRef = useRef<HTMLInputElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -96,12 +135,97 @@ export const ErpFastBarcodeScannerModal: React.FC<ErpFastBarcodeScannerModalProp
     setCameraActive(false);
   }, []);
 
+  const syncOfflineQueue = useCallback(async () => {
+    const current = readOfflineBarcodeQueue();
+    if (current.length === 0 || syncingQueue) return;
+    setSyncingQueue(true);
+    const remaining: OfflineBarcodeQueuedItem[] = [];
+    let syncedCount = 0;
+    try {
+      for (const item of [...current].reverse()) {
+        try {
+          const res = await onScanCode(item.code, item.stepQty);
+          if (res.ok) {
+            syncedCount += 1;
+          } else {
+            remaining.unshift(item);
+          }
+        } catch {
+          remaining.unshift(item);
+        }
+      }
+      writeOfflineBarcodeQueue(remaining);
+      setOfflineQueue(remaining);
+      if (syncedCount > 0) {
+        if (soundOn) playScannerBeep(true);
+        setLastFeedback({
+          ok: true,
+          code: `SYNC-${syncedCount}`,
+          label: `Đã đồng bộ thành công ${syncedCount} mã từ Hàng đợi Ngoại tuyến`,
+          detail: remaining.length > 0 ? `Còn ${remaining.length} mã chưa khớp.` : 'Tất cả mã quét kho ngoại tuyến đã ghi vào ERP.',
+        });
+      }
+    } finally {
+      setSyncingQueue(false);
+    }
+  }, [onScanCode, soundOn, syncingQueue]);
+
+  useEffect(() => {
+    const handleOnline = () => {
+      setIsOnline(true);
+      if (!forceOfflineMode && readOfflineBarcodeQueue().length > 0) {
+        void syncOfflineQueue();
+      }
+    };
+    const handleOffline = () => setIsOnline(false);
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, [forceOfflineMode, syncOfflineQueue]);
+
   const triggerScan = useCallback(
     async (raw: string) => {
       const cleaned = raw.trim();
       if (!cleaned || busyScanRef.current) return;
       busyScanRef.current = true;
       try {
+        if (effectiveOffline) {
+          const queuedItem: OfflineBarcodeQueuedItem = {
+            id: `off-${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+            code: cleaned,
+            stepQty,
+            scannedAt: new Date().toISOString(),
+            contextTitle: title,
+          };
+          const nextQ = [queuedItem, ...readOfflineBarcodeQueue()].slice(0, 120);
+          writeOfflineBarcodeQueue(nextQ);
+          setOfflineQueue(nextQ);
+          const fb: ScanResultFeedback = {
+            ok: true,
+            code: cleaned,
+            label: `Đã lưu Hàng đợi Ngoại tuyến (+${stepQty})`,
+            detail: 'Tự động đồng bộ vào Kho ERP ngay khi có mạng trở lại.',
+          };
+          if (soundOn) playScannerBeep(true);
+          setLastFeedback(fb);
+          setHistory((prev) => [
+            {
+              ...fb,
+              id: queuedItem.id,
+              time: new Date().toLocaleTimeString('vi-VN', {
+                hour: '2-digit',
+                minute: '2-digit',
+                second: '2-digit',
+              }),
+            },
+            ...prev.slice(0, 19),
+          ]);
+          return;
+        }
+
         const res = await onScanCode(cleaned, stepQty);
         if (soundOn) playScannerBeep(res.ok);
         setLastFeedback(res);
@@ -121,7 +245,7 @@ export const ErpFastBarcodeScannerModal: React.FC<ErpFastBarcodeScannerModalProp
         busyScanRef.current = false;
       }
     },
-    [onScanCode, stepQty, soundOn]
+    [effectiveOffline, onScanCode, stepQty, soundOn, title]
   );
 
   // Auto-focus USB/Bluetooth HID barcode input
@@ -245,6 +369,19 @@ export const ErpFastBarcodeScannerModal: React.FC<ErpFastBarcodeScannerModalProp
             )}
           </div>
           <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setForceOfflineMode((v) => !v)}
+              title="Bật/tắt chế độ quét Kho Ngoại tuyến (Offline PWA Queue)"
+              className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-semibold cursor-pointer whitespace-nowrap ${
+                effectiveOffline
+                  ? 'border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-300'
+                  : 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300'
+              }`}
+            >
+              {effectiveOffline ? <WifiOff className="h-3.5 w-3.5" /> : <Wifi className="h-3.5 w-3.5" />}
+              <span>{effectiveOffline ? 'Kho Offline' : 'Online'}</span>
+            </button>
             <button
               type="button"
               onClick={() => setSoundOn((v) => !v)}
@@ -378,6 +515,52 @@ export const ErpFastBarcodeScannerModal: React.FC<ErpFastBarcodeScannerModalProp
                   <span>{cameraError}</span>
                 </div>
               )}
+            </div>
+          )}
+
+          {/* Offline Warehouse Scan Queue Panel */}
+          {offlineQueue.length > 0 && (
+            <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-3 space-y-2 dark:border-amber-900/60 dark:bg-amber-950/30">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 text-xs font-bold text-amber-900 dark:text-amber-300">
+                  <WifiOff className="h-3.5 w-3.5 shrink-0" />
+                  <span>Hàng đợi Quét Kho Ngoại tuyến ({offlineQueue.length} mã chờ đồng bộ)</span>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={effectiveOffline || syncingQueue}
+                    onClick={() => void syncOfflineQueue()}
+                    className="inline-flex items-center gap-1 rounded-md bg-emerald-700 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-800 disabled:opacity-50 cursor-pointer"
+                  >
+                    <CloudUpload className="h-3.5 w-3.5" />
+                    <span>{syncingQueue ? 'Đang đồng bộ...' : `Đồng bộ ngay (${offlineQueue.length})`}</span>
+                  </button>
+                  <button
+                    type="button"
+                    title="Xóa hàng đợi ngoại tuyến"
+                    onClick={() => {
+                      writeOfflineBarcodeQueue([]);
+                      setOfflineQueue([]);
+                    }}
+                    className="rounded-md border border-amber-300 p-1 text-amber-800 hover:bg-amber-100 dark:border-amber-800 dark:text-amber-300 cursor-pointer"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
+              <div className="max-h-24 overflow-y-auto divide-y divide-amber-200/60 dark:divide-amber-900/40 text-[11px]">
+                {offlineQueue.slice(0, 8).map((q) => (
+                  <div key={q.id} className="flex items-center justify-between py-1">
+                    <span className="font-mono font-bold text-slate-900 dark:text-white">
+                      {q.code} <span className="text-amber-700 dark:text-amber-400">(+{q.stepQty})</span>
+                    </span>
+                    <span className="text-slate-500">
+                      {new Date(q.scannedAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
+                    </span>
+                  </div>
+                ))}
+              </div>
             </div>
           )}
 

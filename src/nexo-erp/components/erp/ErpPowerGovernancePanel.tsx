@@ -1,13 +1,19 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import * as XLSX from 'xlsx';
 import {
+  AlertTriangle,
+  ArrowUpRight,
+  Bell,
   CheckCircle2,
   CloudOff,
+  Copy,
   Download,
   FileSpreadsheet,
   Lock,
+  Mail,
   Plus,
   RefreshCw,
+  Send,
   Shield,
   Trash2,
   Unlock,
@@ -39,7 +45,50 @@ interface ErpPowerGovernancePanelProps {
   onNavigateModule: (sub: ErpSubModuleId) => void;
 }
 
-type GovTab = 'bulk_import' | 'offline_pos' | 'rbac_period';
+type GovTab = 'bulk_import' | 'offline_pos' | 'rbac_period' | 'smart_digest';
+
+interface SmartDigestConfig {
+  schedule: 'daily_0800' | 'daily_2100' | 'twice_daily' | 'weekly_mon';
+  zaloTarget: string;
+  emailTarget: string;
+  expiryWarningDays: number;
+}
+
+interface SmartDigestLog {
+  id: string;
+  sentAt: string;
+  channel: 'Zalo OA' | 'Email';
+  target: string;
+  alertCount: number;
+}
+
+const SMART_DIGEST_CFG_KEY = 'roar_smart_digest_cfg_v1';
+const SMART_DIGEST_LOG_KEY = 'roar_smart_digest_log_v1';
+
+function loadDigestCfg(): SmartDigestConfig {
+  try {
+    const raw = window.localStorage.getItem(SMART_DIGEST_CFG_KEY);
+    if (raw) return JSON.parse(raw) as SmartDigestConfig;
+  } catch {
+    // ignore
+  }
+  return {
+    schedule: 'daily_2100',
+    zaloTarget: 'Nhóm Ban Giám Đốc ROAR Coffee',
+    emailTarget: 'roarcoffee.vn@gmail.com',
+    expiryWarningDays: 30,
+  };
+}
+
+function loadDigestLogs(): SmartDigestLog[] {
+  try {
+    const raw = window.localStorage.getItem(SMART_DIGEST_LOG_KEY);
+    const parsed = raw ? (JSON.parse(raw) as SmartDigestLog[]) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
 type ImportTarget =
   | 'product_catalog'
   | 'stock_lots'
@@ -162,6 +211,206 @@ export const ErpPowerGovernancePanel: React.FC<ErpPowerGovernancePanelProps> = (
 
   const [newPeriod, setNewPeriod] = useState(new Date().toISOString().slice(0, 7));
   const [newPeriodNote, setNewPeriodNote] = useState('');
+
+  // Tab 4: Executive Zalo OA & Email Smart Digest Center
+  const [digestCfg, setDigestCfg] = useState<SmartDigestConfig>(() => loadDigestCfg());
+  const [digestLogs, setDigestLogs] = useState<SmartDigestLog[]>(() => loadDigestLogs());
+
+  const saveDigestCfg = (next: SmartDigestConfig) => {
+    setDigestCfg(next);
+    try {
+      window.localStorage.setItem(SMART_DIGEST_CFG_KEY, JSON.stringify(next));
+    } catch {
+      // ignore storage quota errors
+    }
+  };
+
+  const smartDigest = useMemo(() => {
+    const todayIso = new Date().toISOString().slice(0, 10);
+    const todayMs = Date.now();
+    const warnMs = digestCfg.expiryWarningDays * 24 * 60 * 60 * 1000;
+
+    const todaySalesOrders = (state.salesOrders || []).filter(
+      (so) => so.status !== 'cancelled' && (so.createdAt || '').slice(0, 10) === todayIso
+    );
+    const todayRetailReceipts = (state.retailReceipts || []).filter(
+      (rc) => rc.status === 'completed' && ((rc.date || rc.createdAt || '').slice(0, 10) === todayIso)
+    );
+    const todayRevVnd =
+      todaySalesOrders.reduce((s, so) => s + (so.totalVnd || 0), 0) +
+      todayRetailReceipts.reduce((s, rc) => s + (rc.totalVnd || 0), 0);
+    const todayOrderCount = todaySalesOrders.length + todayRetailReceipts.length;
+
+    const overdueArItems = (state.debtEntries || []).filter(
+      (d) =>
+        d.type === 'receivable' &&
+        d.remainingAmountVnd > 0 &&
+        (d.status === 'overdue' || (Boolean(d.dueDate) && d.dueDate < todayIso))
+    );
+    const overdueArVnd = overdueArItems.reduce((s, d) => s + (d.remainingAmountVnd || 0), 0);
+
+    const lowStockLots = (state.stockLots || []).filter(
+      (lot) => (lot.minStockQty || 0) > 0 && lot.qtyOnHand <= lot.minStockQty
+    );
+
+    const expiringLots = (state.stockLots || []).filter((lot) => {
+      if (!lot.expiryDate || lot.qtyOnHand <= 0) return false;
+      const expMs = new Date(lot.expiryDate).getTime();
+      if (Number.isNaN(expMs)) return false;
+      return expMs - todayMs <= warnMs;
+    });
+
+    const pendingApprovals = (state.approvals || []).filter(
+      (a) => a.status === 'pending_l1' || a.status === 'pending_l2' || a.status === 'pending_l3'
+    );
+
+    const urgentMaint = (state.maintenanceRequests || []).filter(
+      (m) => m.stage !== 'done' && m.priority === 'urgent'
+    );
+
+    const alerts: Array<{
+      id: string;
+      severity: 'high' | 'medium';
+      title: string;
+      detail: string;
+      targetModule: ErpSubModuleId;
+    }> = [];
+
+    overdueArItems.slice(0, 4).forEach((d) => {
+      alerts.push({
+        id: `ar_${d.id}`,
+        severity: 'high',
+        title: `Công nợ quá hạn: ${d.partnerName} (${d.sourceDocCode || d.code})`,
+        detail: `Còn phải thu ${fmtVnd(d.remainingAmountVnd)} · Hạn TT ${d.dueDate}`,
+        targetModule: 'cash_treasury',
+      });
+    });
+
+    lowStockLots.slice(0, 4).forEach((lot) => {
+      alerts.push({
+        id: `low_${lot.id}`,
+        severity: lot.qtyOnHand <= 0 ? 'high' : 'medium',
+        title: `Tồn kho dưới định mức: ${lot.productName} (${lot.sku})`,
+        detail: `Kho ${lot.warehouseName} còn ${lot.qtyOnHand} / Min ${lot.minStockQty} ${lot.unit}`,
+        targetModule: 'warehouse_wms',
+      });
+    });
+
+    expiringLots.slice(0, 4).forEach((lot) => {
+      alerts.push({
+        id: `exp_${lot.id}`,
+        severity: 'high',
+        title: `Lô cận HSD FEFO: ${lot.productName} · Lô ${lot.lotNumber}`,
+        detail: `HSD ${lot.expiryDate} · Tồn ${lot.qtyOnHand} ${lot.unit} tại ${lot.warehouseName}`,
+        targetModule: 'warehouse_wms',
+      });
+    });
+
+    pendingApprovals.slice(0, 3).forEach((a) => {
+      alerts.push({
+        id: `appr_${a.id}`,
+        severity: 'medium',
+        title: `Tờ trình chờ duyệt: ${a.title} (${a.code})`,
+        detail: `${a.requesterName} (${a.department}) · Giá trị ${fmtVnd(a.amountVnd)}`,
+        targetModule: 'approvals',
+      });
+    });
+
+    urgentMaint.slice(0, 3).forEach((m) => {
+      alerts.push({
+        id: `maint_${m.id}`,
+        severity: 'high',
+        title: `Bảo trì khẩn thiết bị: ${m.equipmentName} (${m.code})`,
+        detail: `${m.issueSummary} · KTV: ${m.technician}`,
+        targetModule: 'maintenance',
+      });
+    });
+
+    const totalCashBankVnd = (state.cashVaults || []).reduce((s, v) => s + (v.currentBalanceVnd || 0), 0);
+    const scheduleLabelMap: Record<SmartDigestConfig['schedule'], string> = {
+      daily_0800: 'Giao ban sáng (08:00)',
+      daily_2100: 'Chốt ca tối (21:00)',
+      twice_daily: '2 lần/ngày (08:00 & 21:00)',
+      weekly_mon: 'Tổng kết tuần (Thứ 2 08:30)',
+    };
+
+    const alertLines =
+      alerts.length === 0
+        ? ['• Không có cảnh báo bất thường — Toàn hệ thống vận hành ổn định.']
+        : alerts.slice(0, 8).map((a, idx) => `${idx + 1}. [${a.severity === 'high' ? 'KHẨN' : 'LƯU Ý'}] ${a.title}\n   → ${a.detail}`);
+
+    const formattedText = [
+      `📊 BẢN TIN ĐIỀU HÀNH ROAR COFFEE ERP — ${todayIso}`,
+      `⏰ Lịch gửi: ${scheduleLabelMap[digestCfg.schedule]}`,
+      `──────────────────────────────`,
+      `• Doanh thu hôm nay (SO + POS): ${fmtVnd(todayRevVnd)} (${todayOrderCount} chứng từ)`,
+      `• Tổng tiền mặt & ngân hàng (111/112): ${fmtVnd(totalCashBankVnd)}`,
+      `• Công nợ phải thu quá hạn (131): ${fmtVnd(overdueArVnd)} (${overdueArItems.length} khoản)`,
+      `• Cảnh báo kho & HSD: ${lowStockLots.length} lô dưới Min · ${expiringLots.length} lô cận HSD (${digestCfg.expiryWarningDays} ngày)`,
+      `• Tác vụ chờ xử lý: ${pendingApprovals.length} tờ trình duyệt · ${urgentMaint.length} sự cố thiết bị khẩn`,
+      `──────────────────────────────`,
+      `🚨 DANH SÁCH CẦN XỬ LÝ NGAY (${alerts.length}):`,
+      ...alertLines,
+      `──────────────────────────────`,
+      `🔗 Truy cập ERP ROAR Coffee để xem chi tiết & phê duyệt trực tiếp.`,
+    ].join('\n');
+
+    return {
+      todayRevVnd,
+      todayOrderCount,
+      overdueArVnd,
+      overdueArCount: overdueArItems.length,
+      lowStockCount: lowStockLots.length,
+      expiringCount: expiringLots.length,
+      pendingApprovalCount: pendingApprovals.length,
+      urgentMaintCount: urgentMaint.length,
+      alerts,
+      formattedText,
+    };
+  }, [state, digestCfg.expiryWarningDays, digestCfg.schedule]);
+
+  const handleDispatchDigest = async (channel: 'Zalo OA' | 'Email') => {
+    const target = channel === 'Zalo OA' ? digestCfg.zaloTarget : digestCfg.emailTarget;
+    if (channel === 'Zalo OA') {
+      try {
+        await navigator.clipboard.writeText(smartDigest.formattedText);
+        setFeedback({
+          kind: 'ok',
+          text: `Đã sao chép Bản tin Điều hành (${smartDigest.alerts.length} cảnh báo) — Sẵn sàng dán vào Zalo OA: ${target}.`,
+        });
+      } catch {
+        setFeedback({
+          kind: 'ok',
+          text: `Đã tạo Bản tin Điều hành gửi Zalo OA (${target}). Bạn có thể bôi đen và copy trực tiếp khung xem trước.`,
+        });
+      }
+    } else {
+      const todayIso = new Date().toISOString().slice(0, 10);
+      const subject = encodeURIComponent(`[ROAR Coffee ERP] Bản tin Điều hành & Cảnh báo ngày ${todayIso}`);
+      const body = encodeURIComponent(smartDigest.formattedText);
+      const mailtoHref = `mailto:${encodeURIComponent(target)}?subject=${subject}&body=${body}`;
+      window.location.href = mailtoHref;
+      setFeedback({
+        kind: 'ok',
+        text: `Đã khởi tạo Email báo cáo điều hành gửi tới ${target}.`,
+      });
+    }
+
+    const logItem: SmartDigestLog = {
+      id: `dg_${Date.now()}`,
+      sentAt: new Date().toISOString(),
+      channel,
+      target,
+      alertCount: smartDigest.alerts.length,
+    };
+    const nextLogs = [logItem, ...digestLogs].slice(0, 30);
+    setDigestLogs(nextLogs);
+    try {
+      window.localStorage.setItem(SMART_DIGEST_LOG_KEY, JSON.stringify(nextLogs));
+    } catch {
+      // ignore storage quota errors
+    }
+  };
 
   const callApi = async (url: string, method: string, payload: unknown, okMsg: string) => {
     setBusy(true);
@@ -560,6 +809,7 @@ export const ErpPowerGovernancePanel: React.FC<ErpPowerGovernancePanelProps> = (
           { id: 'bulk_import', label: 'Nhập Excel / CSV Hàng loạt', shortLabel: 'Nhập Excel', count: validPreviewCount || undefined },
           { id: 'offline_pos', label: 'POS Ngoại tuyến (Offline Queue)', shortLabel: 'POS Offline', count: offlineQueue.length || undefined },
           { id: 'rbac_period', label: 'Phân quyền Chi nhánh & Khóa sổ Kỳ', shortLabel: 'Quyền & Khóa sổ', count: lockedPeriodsCount || undefined },
+          { id: 'smart_digest', label: 'Cảnh báo Điều hành & Bản tin Zalo / Email', shortLabel: 'Bản tin Zalo/Email', count: smartDigest.alerts.length || undefined },
         ]}
       />
 
@@ -1074,6 +1324,209 @@ export const ErpPowerGovernancePanel: React.FC<ErpPowerGovernancePanelProps> = (
                   </button>
                 </div>
               ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 4: EXECUTIVE ZALO OA & EMAIL SMART DIGEST CENTER */}
+      {activeTab === 'smart_digest' && (
+        <div className="space-y-4">
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <div className="rounded-xl border border-slate-200 bg-white p-3.5 dark:border-slate-800 dark:bg-slate-900">
+              <div className="text-[11px] font-medium text-slate-500">Doanh thu Hôm nay (SO + POS)</div>
+              <div className="mt-1 text-lg font-bold text-[#00552B] dark:text-emerald-400 tabular-nums">
+                {Math.round(smartDigest.todayRevVnd).toLocaleString('vi-VN')} đ
+              </div>
+              <div className="text-[11px] text-slate-500 mt-0.5">
+                {smartDigest.todayOrderCount} chứng từ phát sinh hôm nay
+              </div>
+            </div>
+            <div className="rounded-xl border border-slate-200 bg-white p-3.5 dark:border-slate-800 dark:bg-slate-900">
+              <div className="text-[11px] font-medium text-slate-500">Công nợ Phải thu Quá hạn</div>
+              <div className="mt-1 text-lg font-bold text-rose-600 dark:text-rose-400 tabular-nums">
+                {Math.round(smartDigest.overdueArVnd).toLocaleString('vi-VN')} đ
+              </div>
+              <div className="text-[11px] text-slate-500 mt-0.5">
+                {smartDigest.overdueArCount} khoản cần nhắc thu VietQR
+              </div>
+            </div>
+            <div className="rounded-xl border border-slate-200 bg-white p-3.5 dark:border-slate-800 dark:bg-slate-900">
+              <div className="text-[11px] font-medium text-slate-500">Cảnh báo Kho &amp; Cận HSD FEFO</div>
+              <div className="mt-1 text-lg font-bold text-amber-600 dark:text-amber-400 tabular-nums">
+                {smartDigest.lowStockCount + smartDigest.expiringCount} lô
+              </div>
+              <div className="text-[11px] text-slate-500 mt-0.5">
+                {smartDigest.lowStockCount} dưới ngưỡng · {smartDigest.expiringCount} cận date ({digestCfg.expiryWarningDays}N)
+              </div>
+            </div>
+            <div className="rounded-xl border border-slate-200 bg-white p-3.5 dark:border-slate-800 dark:bg-slate-900">
+              <div className="text-[11px] font-medium text-slate-500">Chờ Duyệt &amp; Sự cố Khẩn</div>
+              <div className="mt-1 text-lg font-bold text-slate-900 dark:text-white tabular-nums">
+                {smartDigest.pendingApprovalCount + smartDigest.urgentMaintCount} mục
+              </div>
+              <div className="text-[11px] text-slate-500 mt-0.5">
+                {smartDigest.pendingApprovalCount} tờ trình · {smartDigest.urgentMaintCount} bảo trì khẩn
+              </div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+            {/* Left: Real-time Actionable Alerts & Schedule Config */}
+            <div className="lg:col-span-6 space-y-4">
+              <div className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900 space-y-3">
+                <div className="flex items-center justify-between">
+                  <h3 className="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-white">
+                    <Bell className="h-4 w-4 text-[#00552B] dark:text-emerald-400" />
+                    <span>Cảnh báo Vận hành Realtime ({smartDigest.alerts.length})</span>
+                  </h3>
+                  <span className="text-[11px] text-slate-500">Bấm vào dòng để xử lý ngay</span>
+                </div>
+
+                {smartDigest.alerts.length === 0 ? (
+                  <div className="rounded-lg border border-emerald-200 bg-emerald-50/70 p-4 text-xs text-emerald-800 dark:border-emerald-900/50 dark:bg-emerald-950/30 dark:text-emerald-300">
+                    Toàn bộ chỉ số kho, công nợ quá hạn, phê duyệt và thiết bị đều đang ở trạng thái ổn định.
+                  </div>
+                ) : (
+                  <div className="divide-y divide-slate-100 rounded-lg border border-slate-200 dark:divide-slate-800 dark:border-slate-800">
+                    {smartDigest.alerts.map((al) => (
+                      <button
+                        key={al.id}
+                        type="button"
+                        onClick={() => onNavigateModule(al.targetModule)}
+                        className="flex w-full items-center justify-between gap-3 px-3.5 py-2.5 text-left text-xs hover:bg-slate-50 dark:hover:bg-slate-800/50 cursor-pointer"
+                      >
+                        <div className="flex items-start gap-2.5 min-w-0">
+                          <AlertTriangle
+                            className={`h-4 w-4 shrink-0 mt-0.5 ${
+                              al.severity === 'high' ? 'text-rose-600' : 'text-amber-600'
+                            }`}
+                          />
+                          <div className="min-w-0">
+                            <div className="font-semibold text-slate-900 dark:text-white truncate">{al.title}</div>
+                            <div className="text-[11px] text-slate-500 dark:text-slate-400">{al.detail}</div>
+                          </div>
+                        </div>
+                        <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900 space-y-3">
+                <h4 className="text-xs font-bold text-slate-900 dark:text-white">
+                  Cấu hình Lịch gửi Bản tin Định kỳ (Zalo OA / Email Ban Giám đốc)
+                </h4>
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 text-xs">
+                  <label className="space-y-1">
+                    <span className="text-[11px] font-medium text-slate-500">Tần suất &amp; Khung giờ gửi</span>
+                    <select
+                      value={digestCfg.schedule}
+                      onChange={(e) =>
+                        saveDigestCfg({
+                          ...digestCfg,
+                          schedule: e.target.value as SmartDigestConfig['schedule'],
+                        })
+                      }
+                      className="h-9 w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 dark:border-slate-700 dark:bg-slate-950"
+                    >
+                      <option value="daily_0800">Giao ban sáng — 08:00 hàng ngày</option>
+                      <option value="daily_2100">Chốt ca cuối ngày — 21:00 hàng ngày</option>
+                      <option value="twice_daily">2 lần/ngày (08:00 &amp; 21:00)</option>
+                      <option value="weekly_mon">Tổng kết tuần — Thứ 2 (08:30)</option>
+                    </select>
+                  </label>
+                  <label className="space-y-1">
+                    <span className="text-[11px] font-medium text-slate-500">Ngưỡng cảnh báo cận HSD (ngày)</span>
+                    <input
+                      type="number"
+                      min={7}
+                      max={120}
+                      value={digestCfg.expiryWarningDays}
+                      onChange={(e) =>
+                        saveDigestCfg({
+                          ...digestCfg,
+                          expiryWarningDays: Math.max(7, Number(e.target.value) || 30),
+                        })
+                      }
+                      className="h-9 w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 font-mono dark:border-slate-700 dark:bg-slate-950"
+                    />
+                  </label>
+                  <label className="space-y-1">
+                    <span className="text-[11px] font-medium text-slate-500">Nhóm nhận Zalo OA / SĐT</span>
+                    <input
+                      type="text"
+                      value={digestCfg.zaloTarget}
+                      onChange={(e) => saveDigestCfg({ ...digestCfg, zaloTarget: e.target.value })}
+                      className="h-9 w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 dark:border-slate-700 dark:bg-slate-950"
+                    />
+                  </label>
+                  <label className="space-y-1">
+                    <span className="text-[11px] font-medium text-slate-500">Email nhận báo cáo điều hành</span>
+                    <input
+                      type="email"
+                      value={digestCfg.emailTarget}
+                      onChange={(e) => saveDigestCfg({ ...digestCfg, emailTarget: e.target.value })}
+                      className="h-9 w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 dark:border-slate-700 dark:bg-slate-950"
+                    />
+                  </label>
+                </div>
+              </div>
+            </div>
+
+            {/* Right: Ready-to-Send Zalo OA / Email Digest Preview & Dispatch Log */}
+            <div className="lg:col-span-6 space-y-4">
+              <div className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                    Bản tin Điều hành Tự động (Số liệu thật Realtime)
+                  </h3>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => handleDispatchDigest('Zalo OA')}
+                      className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#00552B] px-3 text-xs font-semibold text-white hover:bg-[#004422] cursor-pointer dark:bg-emerald-600"
+                    >
+                      <Copy className="h-3.5 w-3.5" />
+                      <span>Copy gửi Zalo OA</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDispatchDigest('Email')}
+                      className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-800 hover:bg-slate-50 cursor-pointer dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                    >
+                      <Mail className="h-3.5 w-3.5" />
+                      <span>Gửi Email CEO</span>
+                    </button>
+                  </div>
+                </div>
+
+                <pre className="max-h-72 overflow-y-auto whitespace-pre-wrap rounded-lg border border-slate-200 bg-slate-50 p-3.5 font-sans text-xs leading-relaxed text-slate-800 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-200">
+                  {smartDigest.formattedText}
+                </pre>
+
+                {digestLogs.length > 0 && (
+                  <div className="space-y-1.5 pt-2 border-t border-slate-100 dark:border-slate-800">
+                    <div className="text-[11px] font-semibold text-slate-500">
+                      Nhật ký gửi Bản tin gần nhất ({digestLogs.length})
+                    </div>
+                    <div className="max-h-28 overflow-y-auto divide-y divide-slate-100 text-[11px] dark:divide-slate-800">
+                      {digestLogs.slice(0, 6).map((lg) => (
+                        <div key={lg.id} className="flex items-center justify-between py-1">
+                          <span className="font-medium text-slate-700 dark:text-slate-300">
+                            <Send className="inline h-3 w-3 mr-1 text-emerald-600" />
+                            {lg.channel} → {lg.target} ({lg.alertCount} cảnh báo)
+                          </span>
+                          <span className="font-mono text-slate-400">
+                            {new Date(lg.sentAt).toLocaleString('vi-VN')}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
           </div>
         </div>

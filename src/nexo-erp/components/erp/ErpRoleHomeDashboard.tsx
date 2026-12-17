@@ -75,41 +75,43 @@ const KPI_TONE_CLASS: Record<string, string> = {
 // Clean Odoo-inspired ordering for the unified Home App Grid
 const EXECUTIVE_PRIORITY_MODULE_ORDER: ErpSubModuleId[] = [
   'reports_hub',
-  'discuss',
-  'docs_sheets_esg',
-  'knowledge_lms',
-  'marketing_crm_leads',
+  'hrm_suite',
+  'roastery_pro_ops',
   'sales_fmcg',
-  'rental',
-  'retail_loyalty',
   'pos_restaurant',
-  'chain_ops',
+  'retail_loyalty',
+  'warehouse_wms',
+  'mrp_qc',
+  'procurement_rfq',
   'accounting_gl',
   'cash_treasury',
   'chain_finance',
   'omnichannel_tax',
   'dms_franchise',
-  'procurement_rfq',
-  'warehouse_wms',
-  'mrp_qc',
+  'chain_ops',
   'store_ops',
-  'maintenance',
-  'hrm_suite',
-  'timesheet_budget',
-  'planning_referrals',
-  'fleet',
-  'approvals',
-  'esign',
+  'marketing_crm_leads',
   'marketing_campaigns',
   'marketing_trade_promo',
   'marketing_content_social',
+  'timesheet_budget',
+  'approvals',
+  'esign',
+  'discuss',
+  'docs_sheets_esg',
+  'knowledge_lms',
+  'rental',
+  'maintenance',
+  'planning_referrals',
+  'fleet',
   'events_surveys',
+  'executive_pro',
   'enterprise_suite',
+  'power_governance',
+  'nexo_tier1_suite',
   'nexo_frontier_suite',
   'nexo_apex_suite',
   'nexo_horizon_suite',
-  'nexo_tier1_suite',
-  'power_governance',
   'studio',
   'system_setup',
 ];
@@ -854,7 +856,14 @@ export const ErpRoleHomeDashboard: React.FC<ErpRoleHomeDashboardProps> = ({
     const Icon = mod.icon;
     const live = mod.liveSummary(state, rbac);
     const iconColor = ODOO_ICON_COLOR_BY_MODULE[mod.id] || 'text-indigo-600 dark:text-indigo-400';
-    const tileLabel = mod.id === 'system_setup' ? 'Cài đặt' : mod.shortLabel;
+    const tileLabel =
+      mod.id === 'system_setup'
+        ? 'Cài đặt'
+        : mod.id === 'hrm_suite'
+          ? 'Nhân sự HRM'
+          : mod.id === 'reports_hub'
+            ? 'Báo cáo Odoo'
+            : mod.shortLabel;
     return (
       <button
         key={mod.id}
@@ -863,15 +872,15 @@ export const ErpRoleHomeDashboard: React.FC<ErpRoleHomeDashboardProps> = ({
         title={mod.title}
         className="group flex flex-col items-center text-center focus-visible:outline-none cursor-pointer"
       >
-        <div className="relative flex h-[64px] w-[64px] sm:h-[70px] sm:w-[70px] items-center justify-center rounded-2xl border border-slate-200/80 bg-white shadow-[0_2px_8px_rgba(15,23,42,0.05)] transition-all duration-150 group-hover:-translate-y-1 group-hover:border-slate-300 group-hover:shadow-[0_8px_20px_rgba(15,23,42,0.09)] group-focus-visible:ring-2 group-focus-visible:ring-indigo-500 dark:border-slate-800 dark:bg-slate-900 dark:group-hover:border-slate-700">
-          <Icon className={`h-7 w-7 sm:h-8 sm:w-8 ${iconColor}`} />
+        <div className="relative flex h-[50px] w-[50px] sm:h-[54px] sm:w-[54px] items-center justify-center rounded-xl border border-slate-200/85 bg-white shadow-[0_1px_4px_rgba(15,23,42,0.05)] transition-all duration-150 group-hover:-translate-y-0.5 group-hover:border-slate-300 group-hover:shadow-[0_6px_14px_rgba(15,23,42,0.09)] group-focus-visible:ring-2 group-focus-visible:ring-indigo-500 dark:border-slate-800 dark:bg-slate-900 dark:group-hover:border-slate-700">
+          <Icon className={`h-6 w-6 ${iconColor}`} />
           {live.badgeCount > 0 && (
-            <span className="absolute -right-1.5 -top-1.5 flex min-w-[19px] items-center justify-center rounded-md bg-rose-600 px-1 py-0.5 font-mono text-[10px] font-bold leading-none text-white tabular-nums shadow-xs">
+            <span className="absolute -right-1.5 -top-1.5 flex min-w-[17px] items-center justify-center rounded-md bg-rose-600 px-1 py-0.5 font-mono text-[9px] font-bold leading-none text-white tabular-nums shadow-xs">
               {live.badgeCount}
             </span>
           )}
         </div>
-        <span className="mt-2 max-w-[92px] text-[12px] font-medium text-slate-700 group-hover:text-slate-950 dark:text-slate-200 dark:group-hover:text-white leading-tight line-clamp-1">
+        <span className="mt-1.5 max-w-[88px] text-[11px] font-medium text-slate-700 group-hover:text-slate-950 dark:text-slate-200 dark:group-hover:text-white leading-tight line-clamp-1">
           {tileLabel}
         </span>
       </button>
@@ -886,16 +895,16 @@ export const ErpRoleHomeDashboard: React.FC<ErpRoleHomeDashboardProps> = ({
       title={dashboardMeta.title}
       className="group flex flex-col items-center text-center focus-visible:outline-none cursor-pointer"
     >
-      <div className="relative flex h-[64px] w-[64px] sm:h-[70px] sm:w-[70px] items-center justify-center rounded-2xl border border-slate-200/80 bg-white shadow-[0_2px_8px_rgba(15,23,42,0.05)] transition-all duration-150 group-hover:-translate-y-1 group-hover:border-slate-300 group-hover:shadow-[0_8px_20px_rgba(15,23,42,0.09)] group-focus-visible:ring-2 group-focus-visible:ring-indigo-500 dark:border-slate-800 dark:bg-slate-900 dark:group-hover:border-slate-700">
-        <DashboardIcon className="h-7 w-7 sm:h-8 sm:w-8 text-emerald-600 dark:text-emerald-400" />
+      <div className="relative flex h-[50px] w-[50px] sm:h-[54px] sm:w-[54px] items-center justify-center rounded-xl border border-slate-200/85 bg-white shadow-[0_1px_4px_rgba(15,23,42,0.05)] transition-all duration-150 group-hover:-translate-y-0.5 group-hover:border-slate-300 group-hover:shadow-[0_6px_14px_rgba(15,23,42,0.09)] group-focus-visible:ring-2 group-focus-visible:ring-indigo-500 dark:border-slate-800 dark:bg-slate-900 dark:group-hover:border-slate-700">
+        <DashboardIcon className="h-6 w-6 text-emerald-600 dark:text-emerald-400" />
         {urgentTaskCount > 0 && (
-          <span className="absolute -right-1.5 -top-1.5 flex min-w-[19px] items-center justify-center rounded-md bg-rose-600 px-1 py-0.5 font-mono text-[10px] font-bold leading-none text-white tabular-nums shadow-xs">
+          <span className="absolute -right-1.5 -top-1.5 flex min-w-[17px] items-center justify-center rounded-md bg-rose-600 px-1 py-0.5 font-mono text-[9px] font-bold leading-none text-white tabular-nums shadow-xs">
             {urgentTaskCount}
           </span>
         )}
       </div>
-      <span className="mt-2 max-w-[92px] text-[12px] font-medium text-slate-700 group-hover:text-slate-950 dark:text-slate-200 dark:group-hover:text-white leading-tight line-clamp-1">
-        Báo cáo tổng quan
+      <span className="mt-1.5 max-w-[88px] text-[11px] font-medium text-slate-700 group-hover:text-slate-950 dark:text-slate-200 dark:group-hover:text-white leading-tight line-clamp-1">
+        Dashboard KPI
       </span>
     </button>
   );
@@ -1286,20 +1295,20 @@ export const ErpRoleHomeDashboard: React.FC<ErpRoleHomeDashboardProps> = ({
         <section
           className={
             viewMode === 'icons'
-              ? 'rounded-2xl border border-slate-200/70 bg-gradient-to-b from-[#F4F5FA] via-[#F7F8FC] to-[#F3F4F9] px-5 py-8 sm:px-10 sm:py-10 min-h-[68vh] dark:border-slate-800/80 dark:from-slate-950 dark:via-slate-950 dark:to-slate-900'
+              ? 'rounded-2xl border border-slate-200/70 bg-gradient-to-b from-[#F4F5FA] via-[#F7F8FC] to-[#F3F4F9] px-3 py-4 sm:px-5 sm:py-5 dark:border-slate-800/80 dark:from-slate-950 dark:via-slate-950 dark:to-slate-900'
               : 'rounded-xl border border-slate-200 bg-white p-4 sm:p-5 dark:border-slate-800 dark:bg-slate-900'
           }
         >
           {/* =============================================================== */}
-          {/* VIEW MODE 1: PURE ODOO 6-COLUMN WHITE-TILE ICON GRID (DEFAULT)  */}
+          {/* VIEW MODE 1: HIGH-DENSITY SINGLE-SCREEN ODOO ICON GRID         */}
           {/* =============================================================== */}
           {viewMode === 'icons' && (
-            <div className="mx-auto max-w-[780px]">
+            <div className="mx-auto max-w-[1440px]">
               {(dashboardMatchesSearch ||
                 nonSettingsGridModules.length > 0 ||
                 appStoreMatchesSearch ||
                 Boolean(settingsModuleSpec)) && (
-                <div className="grid grid-cols-3 gap-x-5 gap-y-6 sm:grid-cols-4 sm:gap-x-7 sm:gap-y-7 md:grid-cols-6">
+                <div className="grid grid-cols-4 gap-x-2.5 gap-y-3.5 sm:grid-cols-6 md:grid-cols-8 lg:grid-cols-10 xl:grid-cols-11 2xl:grid-cols-12">
                   {nonSettingsGridModules.map((mod) => renderOdooAppTile(mod))}
                   {dashboardMatchesSearch && renderPositionDashboardTile()}
                   {onOpenAppLauncher && appStoreMatchesSearch && (
@@ -1310,10 +1319,10 @@ export const ErpRoleHomeDashboard: React.FC<ErpRoleHomeDashboardProps> = ({
                       title="Kho Ứng dụng ROAR ERP (Cài đặt & Quản lý phân hệ)"
                       className="group flex flex-col items-center text-center focus-visible:outline-none cursor-pointer"
                     >
-                      <div className="relative flex h-[64px] w-[64px] sm:h-[70px] sm:w-[70px] items-center justify-center rounded-2xl border border-slate-200/80 bg-white shadow-[0_2px_8px_rgba(15,23,42,0.05)] transition-all duration-150 group-hover:-translate-y-1 group-hover:border-slate-300 group-hover:shadow-[0_8px_20px_rgba(15,23,42,0.09)] group-focus-visible:ring-2 group-focus-visible:ring-indigo-500 dark:border-slate-800 dark:bg-slate-900 dark:group-hover:border-slate-700">
-                        <LayoutGrid className="h-7 w-7 sm:h-8 sm:w-8 text-indigo-600 dark:text-indigo-400" />
+                      <div className="relative flex h-[50px] w-[50px] sm:h-[54px] sm:w-[54px] items-center justify-center rounded-xl border border-slate-200/85 bg-white shadow-[0_1px_4px_rgba(15,23,42,0.05)] transition-all duration-150 group-hover:-translate-y-0.5 group-hover:border-slate-300 group-hover:shadow-[0_6px_14px_rgba(15,23,42,0.09)] group-focus-visible:ring-2 group-focus-visible:ring-indigo-500 dark:border-slate-800 dark:bg-slate-900 dark:group-hover:border-slate-700">
+                        <LayoutGrid className="h-6 w-6 text-indigo-600 dark:text-indigo-400" />
                       </div>
-                      <span className="mt-2 max-w-[92px] text-[12px] font-medium text-slate-700 group-hover:text-slate-950 dark:text-slate-200 dark:group-hover:text-white leading-tight line-clamp-1">
+                      <span className="mt-1.5 max-w-[88px] text-[11px] font-medium text-slate-700 group-hover:text-slate-950 dark:text-slate-200 dark:group-hover:text-white leading-tight line-clamp-1">
                         Ứng dụng
                       </span>
                     </button>
@@ -1368,7 +1377,7 @@ export const ErpRoleHomeDashboard: React.FC<ErpRoleHomeDashboardProps> = ({
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
+                  <div className="grid grid-cols-4 gap-3 sm:grid-cols-6 md:grid-cols-8 lg:grid-cols-10">
                     {activeFolder.includesPositionDashboard && renderPositionDashboardTile()}
                     {activeFolder.modules.map((mod) => renderOdooAppTile(mod))}
                   </div>
@@ -1420,7 +1429,7 @@ export const ErpRoleHomeDashboard: React.FC<ErpRoleHomeDashboardProps> = ({
                                 </span>
                               </div>
                             </div>
-                            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
+                            <div className="grid grid-cols-4 gap-3 sm:grid-cols-6 md:grid-cols-8 lg:grid-cols-10">
                               {folder.includesPositionDashboard && renderPositionDashboardTile()}
                               {folder.modules.map((mod) => renderOdooAppTile(mod))}
                             </div>

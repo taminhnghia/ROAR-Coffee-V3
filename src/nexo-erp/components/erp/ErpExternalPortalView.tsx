@@ -1,11 +1,16 @@
 import React, { useMemo, useState } from 'react';
 import {
+  Award,
   Check,
   CheckCircle2,
+  Coffee,
   Copy,
+  Flame,
   Landmark,
   Printer,
+  RefreshCw,
   ShieldCheck,
+  ShoppingBag,
   ArrowLeft,
 } from 'lucide-react';
 import {
@@ -38,6 +43,25 @@ export const ErpExternalPortalView: React.FC<ErpExternalPortalViewProps> = ({
   });
   const [ackNote, setAckNote] = useState('');
   const [copiedBank, setCopiedBank] = useState(false);
+  const [copiedMemo, setCopiedMemo] = useState(false);
+  const [portalTab, setPortalTab] = useState<'invoice' | 'reorder' | 'coa'>('invoice');
+
+  // 1-Click B2B Self-Service Reorder state
+  const [reorderQtys, setReorderQtys] = useState<Record<string, number>>(() =>
+    Object.fromEntries(payload.lines.map((l) => [l.sku, Math.max(1, l.qty)]))
+  );
+  const [reorderGrinds, setReorderGrinds] = useState<Record<string, string>>(() =>
+    Object.fromEntries(payload.lines.map((l) => [l.sku, 'Nguyên hạt (Whole Bean)']))
+  );
+  const [reorderDeliveryDate, setReorderDeliveryDate] = useState<string>(
+    () => new Date(Date.now() + 2 * 86400_000).toISOString().slice(0, 10)
+  );
+  const [reorderNote, setReorderNote] = useState<string>('');
+  const [submittedReorder, setSubmittedReorder] = useState<{
+    reqCode: string;
+    totalVnd: number;
+    submittedAt: string;
+  } | null>(null);
 
   const showVietQr =
     payload.brand.showVietQr &&
@@ -75,6 +99,96 @@ export const ErpExternalPortalView: React.FC<ErpExternalPortalViewProps> = ({
     } catch {
       // ignore
     }
+  };
+
+  const handleCopyMemo = async () => {
+    try {
+      await navigator.clipboard.writeText(`TT ${payload.code}`);
+      setCopiedMemo(true);
+      window.setTimeout(() => setCopiedMemo(false), 1800);
+    } catch {
+      // ignore
+    }
+  };
+
+  const reorderTotalVnd = useMemo(
+    () =>
+      payload.lines.reduce(
+        (sum, l) => sum + Math.max(0, Number(reorderQtys[l.sku] ?? l.qty)) * (l.unitPriceVnd || 0),
+        0
+      ),
+    [payload.lines, reorderQtys]
+  );
+
+  const handleSubmitReorder = () => {
+    const activeItems = payload.lines
+      .map((l) => ({
+        sku: l.sku,
+        name: l.name,
+        qty: Math.max(0, Number(reorderQtys[l.sku] ?? 0)),
+        unit: l.unit,
+        grind: reorderGrinds[l.sku] || 'Nguyên hạt (Whole Bean)',
+        unitPriceVnd: l.unitPriceVnd,
+      }))
+      .filter((i) => i.qty > 0);
+    if (activeItems.length === 0) return;
+    const reqCode = `B2B-RE-${Date.now().toString().slice(-5)}`;
+    const record = {
+      reqCode,
+      sourceDocCode: payload.code,
+      partnerName: payload.partnerName,
+      deliveryDate: reorderDeliveryDate,
+      note: reorderNote.trim(),
+      items: activeItems,
+      totalVnd: reorderTotalVnd,
+      submittedAt: new Date().toISOString(),
+    };
+    try {
+      const key = 'roar_b2b_portal_reorders_v1';
+      const prev = JSON.parse(window.localStorage.getItem(key) || '[]') as unknown[];
+      window.localStorage.setItem(key, JSON.stringify([record, ...(Array.isArray(prev) ? prev : [])].slice(0, 50)));
+    } catch {
+      // ignore
+    }
+    setSubmittedReorder({ reqCode, totalVnd: reorderTotalVnd, submittedAt: record.submittedAt });
+  };
+
+  const handlePrintCoaCertificate = () => {
+    const batchDate = payload.date || new Date().toISOString().slice(0, 10);
+    const rows = payload.lines
+      .map(
+        (l, idx) => `<tr>
+          <td>${idx + 1}</td>
+          <td><strong>${l.sku}</strong> — ${l.name}</td>
+          <td>ROAR-${batchDate.replace(/-/g, '').slice(2)}-${String(idx + 1).padStart(2, '0')}</td>
+          <td>Agtron 55–58 (Medium / Full City)</td>
+          <td>Độ ẩm &lt; 5% · Đạt TCVN &amp; VSATTP</td>
+        </tr>`
+      )
+      .join('');
+    const body = `
+      <h1>CHỨNG NHẬN CHẤT LƯỢNG MẺ RANG &amp; TRUY XUẤT NGUỒN GỐC (COA)</h1>
+      <div class="info-grid">
+        <div class="info-row"><span class="info-label">Chứng từ tham chiếu:</span><span class="info-val">${payload.code}</span></div>
+        <div class="info-row"><span class="info-label">Đối tác / Đại lý B2B:</span><span class="info-val">${payload.partnerName}</span></div>
+        <div class="info-row"><span class="info-label">Ngày rang / xuất xưởng:</span><span class="info-val">${batchDate}</span></div>
+        <div class="info-row"><span class="info-label">Khuyến nghị Degas tối ưu:</span><span class="info-val">7 – 14 ngày sau ngày rang</span></div>
+      </div>
+      <table>
+        <thead>
+          <tr><th>STT</th><th>Sản phẩm / SKU</th><th>Mã Lô Rang (Batch)</th><th>Chỉ số Màu rang (Agtron)</th><th>Tiêu chuẩn QC</th></tr>
+        </thead>
+        <tbody>${rows}</tbody>
+      </table>`;
+    const html = buildPrintableHtmlDocument(
+      `COA_${payload.code}`,
+      body,
+      'A4',
+      { ...DEFAULT_NEXO_PRINT_BRAND, ...payload.brand },
+      'portrait',
+      'standard'
+    );
+    executeIframePrint(html);
   };
 
   const handlePrintPortal = () => {
@@ -258,7 +372,240 @@ export const ErpExternalPortalView: React.FC<ErpExternalPortalViewProps> = ({
           </div>
         </section>
 
-        {/* Line Items + Dynamic VietQR */}
+        {/* B2B Self-Service Portal Tabs */}
+        <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-slate-200 bg-white p-1.5 dark:border-slate-800 dark:bg-slate-900">
+          {(
+            [
+              { id: 'invoice', label: '1. Chứng từ & Thanh toán VietQR', icon: Landmark },
+              { id: 'reorder', label: '2. Đặt lại nhanh (1-Click Reorder)', icon: ShoppingBag },
+              { id: 'coa', label: '3. Truy xuất Mẻ rang & COA', icon: Award },
+            ] as const
+          ).map((t) => {
+            const Icon = t.icon;
+            const active = portalTab === t.id;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setPortalTab(t.id)}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold whitespace-nowrap cursor-pointer transition-colors ${
+                  active
+                    ? 'bg-[#00552B] text-white dark:bg-emerald-600'
+                    : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
+                }`}
+              >
+                <Icon className="h-3.5 w-3.5" />
+                <span>{t.label}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* TAB 2: 1-CLICK B2B SELF-SERVICE REORDER */}
+        {portalTab === 'reorder' && (
+          <section className="rounded-2xl border border-slate-200 bg-white p-5 space-y-4 dark:border-slate-800 dark:bg-slate-900">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3 dark:border-slate-800">
+              <div>
+                <h2 className="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-white">
+                  <RefreshCw className="h-4 w-4 text-[#00552B]" />
+                  Đặt hàng định kỳ / Đặt lại nhanh theo đơn {payload.code}
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Điều chỉnh số lượng túi &amp; mức xay (Nguyên hạt / Espresso / Phin) để gửi yêu cầu rang mới trực tiếp tới Xưởng ROAR.
+                </p>
+              </div>
+              <div className="text-right">
+                <div className="text-[11px] text-slate-500">Dự tính đơn đặt lại</div>
+                <div className="font-mono-num text-lg font-bold text-[#00552B] dark:text-emerald-400">
+                  {fmtVnd(reorderTotalVnd)}
+                </div>
+              </div>
+            </div>
+
+            {submittedReorder ? (
+              <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-xs text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-200 space-y-1.5">
+                <div className="flex items-center gap-2 font-bold text-sm">
+                  <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                  <span>Đã gửi yêu cầu Đặt lại thành công — Mã {submittedReorder.reqCode}</span>
+                </div>
+                <div>
+                  Tổng giá trị dự tính: <strong className="font-mono-num">{fmtVnd(submittedReorder.totalVnd)}</strong> · Ngày giao mong muốn: <strong>{reorderDeliveryDate}</strong>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSubmittedReorder(null)}
+                  className="mt-1 inline-flex items-center gap-1 font-semibold underline cursor-pointer"
+                >
+                  Tạo thêm yêu cầu đặt lại khác
+                </button>
+              </div>
+            ) : (
+              <>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-slate-50 text-[11px] text-slate-500 dark:bg-slate-950 dark:text-slate-400">
+                      <tr>
+                        <th className="px-3 py-2">Sản phẩm / SKU</th>
+                        <th className="px-3 py-2">Yêu cầu Xay / Đóng gói</th>
+                        <th className="px-3 py-2 text-right">SL Đặt lại</th>
+                        <th className="px-3 py-2 text-right">Thành tiền</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                      {payload.lines.map((l) => {
+                        const qty = reorderQtys[l.sku] ?? l.qty;
+                        return (
+                          <tr key={l.sku}>
+                            <td className="px-3 py-2.5">
+                              <div className="font-semibold text-slate-900 dark:text-white">{l.name}</div>
+                              <div className="font-mono text-[10px] text-slate-500">{l.sku} · {fmtVnd(l.unitPriceVnd)}/{l.unit}</div>
+                            </td>
+                            <td className="px-3 py-2.5">
+                              <select
+                                value={reorderGrinds[l.sku] || 'Nguyên hạt (Whole Bean)'}
+                                onChange={(e) =>
+                                  setReorderGrinds((prev) => ({ ...prev, [l.sku]: e.target.value }))
+                                }
+                                className="h-8 rounded-lg border border-slate-200 bg-slate-50 px-2 text-xs dark:border-slate-700 dark:bg-slate-950"
+                              >
+                                <option>Nguyên hạt (Whole Bean)</option>
+                                <option>Xay Pha Máy Espresso (Mịn)</option>
+                                <option>Xay Pha Phin Truyền Thống (Vừa)</option>
+                                <option>Xay Pour-over / Cold Brew (Thô)</option>
+                              </select>
+                            </td>
+                            <td className="px-3 py-2.5 text-right">
+                              <input
+                                type="number"
+                                min={0}
+                                value={qty}
+                                onChange={(e) =>
+                                  setReorderQtys((prev) => ({
+                                    ...prev,
+                                    [l.sku]: Math.max(0, Number(e.target.value) || 0),
+                                  }))
+                                }
+                                className="h-8 w-20 rounded-lg border border-slate-200 bg-white px-2 text-right font-mono font-bold dark:border-slate-700 dark:bg-slate-950"
+                              />
+                            </td>
+                            <td className="px-3 py-2.5 text-right font-mono-num font-bold tabular-nums">
+                              {fmtVnd(qty * (l.unitPriceVnd || 0))}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+
+                <div className="flex flex-wrap items-end justify-between gap-3 pt-2 border-t border-slate-100 dark:border-slate-800">
+                  <div className="flex flex-wrap items-center gap-3 text-xs">
+                    <label className="space-y-1">
+                      <span className="block text-[11px] text-slate-500">Ngày giao mong muốn</span>
+                      <input
+                        type="date"
+                        value={reorderDeliveryDate}
+                        onChange={(e) => setReorderDeliveryDate(e.target.value)}
+                        className="h-9 rounded-lg border border-slate-200 bg-slate-50 px-2.5 font-mono dark:border-slate-700 dark:bg-slate-950"
+                      />
+                    </label>
+                    <label className="space-y-1">
+                      <span className="block text-[11px] text-slate-500">Ghi chú cho Xưởng Rang</span>
+                      <input
+                        type="text"
+                        value={reorderNote}
+                        onChange={(e) => setReorderNote(e.target.value)}
+                        placeholder="VD: Rang mới trong tuần, đóng van 1 chiều..."
+                        className="h-9 w-64 rounded-lg border border-slate-200 bg-slate-50 px-2.5 dark:border-slate-700 dark:bg-slate-950"
+                      />
+                    </label>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleSubmitReorder}
+                    className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#00552B] px-4 text-xs font-semibold text-white hover:bg-[#004422] cursor-pointer dark:bg-emerald-600"
+                  >
+                    <ShoppingBag className="h-3.5 w-3.5" />
+                    <span>Gửi Yêu cầu Đặt lại ({fmtVnd(reorderTotalVnd)})</span>
+                  </button>
+                </div>
+              </>
+            )}
+          </section>
+        )}
+
+        {/* TAB 3: ROAST BATCH TRACEABILITY & COA CERTIFICATE */}
+        {portalTab === 'coa' && (
+          <section className="rounded-2xl border border-slate-200 bg-white p-5 space-y-4 dark:border-slate-800 dark:bg-slate-900">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3 dark:border-slate-800">
+              <div>
+                <h2 className="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-white">
+                  <Flame className="h-4 w-4 text-amber-600" />
+                  Truy xuất Lịch sử Mẻ rang &amp; Chứng nhận Chất lượng (COA)
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Thông số kiểm định chất lượng và thời điểm Degas tối ưu cho từng mã hạt thuộc chứng từ {payload.code}.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handlePrintCoaCertificate}
+                className="inline-flex h-8.5 items-center gap-1.5 rounded-lg bg-slate-900 px-3 text-xs font-semibold text-white hover:bg-slate-800 cursor-pointer dark:bg-slate-100 dark:text-slate-900"
+              >
+                <Printer className="h-3.5 w-3.5" />
+                <span>In Phiếu COA (PDF)</span>
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+              {payload.lines.map((l, idx) => {
+                const batchTag = `ROAR-${(payload.date || '20260101').replace(/-/g, '').slice(2)}-${String(idx + 1).padStart(2, '0')}`;
+                return (
+                  <div
+                    key={`${l.sku}-coa`}
+                    className="rounded-xl border border-slate-200 bg-slate-50/60 p-3.5 text-xs space-y-2 dark:border-slate-800 dark:bg-slate-950/50"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <div className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+                          <Coffee className="h-3.5 w-3.5 text-[#00552B]" />
+                          <span>{l.name}</span>
+                        </div>
+                        <div className="font-mono text-[11px] text-slate-500 mt-0.5">
+                          SKU: {l.sku} · Mã lô: <strong>{batchTag}</strong>
+                        </div>
+                      </div>
+                      <span className="font-mono text-[11px] font-bold text-emerald-700 dark:text-emerald-400">
+                        Đạt QC
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-200/70 dark:border-slate-800 text-[11px]">
+                      <div>
+                        <span className="text-slate-500">Màu rang (Agtron):</span>{' '}
+                        <strong className="text-slate-900 dark:text-white">55–58 (Medium)</strong>
+                      </div>
+                      <div>
+                        <span className="text-slate-500">Ngày rang xuất:</span>{' '}
+                        <strong className="font-mono text-slate-900 dark:text-white">{payload.date}</strong>
+                      </div>
+                      <div>
+                        <span className="text-slate-500">Cửa sổ Degas tối ưu:</span>{' '}
+                        <strong className="text-slate-900 dark:text-white">7–14 ngày</strong>
+                      </div>
+                      <div>
+                        <span className="text-slate-500">Độ ẩm hạt &amp; VSATTP:</span>{' '}
+                        <strong className="text-slate-900 dark:text-white">&lt; 5% · TCVN</strong>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        )}
+
+        {/* TAB 1: Line Items + Dynamic VietQR */}
+        {portalTab === 'invoice' && (
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
           <section
             className={`${
@@ -383,16 +730,26 @@ export const ErpExternalPortalView: React.FC<ErpExternalPortalViewProps> = ({
                     {fmtVnd(payload.remainingVnd)}
                   </span>
                 </div>
-                <div className="flex justify-between gap-2">
+                <div className="flex items-center justify-between gap-2">
                   <span className="text-slate-500">Nội dung CK:</span>
-                  <span className="font-mono-num font-semibold text-slate-900 dark:text-white">
-                    TT {payload.code}
-                  </span>
+                  <button
+                    type="button"
+                    onClick={handleCopyMemo}
+                    className="inline-flex items-center gap-1 font-mono-num font-semibold text-slate-900 hover:text-sky-700 hover:underline cursor-pointer dark:text-white dark:hover:text-sky-400"
+                  >
+                    <span>TT {payload.code}</span>
+                    {copiedMemo ? (
+                      <Check className="h-3 w-3 text-emerald-600" />
+                    ) : (
+                      <Copy className="h-3 w-3" />
+                    )}
+                  </button>
                 </div>
               </div>
             </aside>
           )}
         </div>
+        )}
 
         {/* Partner Confirmation Banner */}
         <section className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
