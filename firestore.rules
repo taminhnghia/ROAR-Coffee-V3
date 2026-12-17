@@ -683,6 +683,116 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
+    function isValidPvpRoom(data, roomCode) {
+      return data.keys().hasAll([
+          'roomCode', 'gameType', 'status', 'hostUid', 'hostName', 'guestUid', 'guestName',
+          'wagerPoints', 'turn', 'board', 'lastMove', 'hostScore', 'guestScore', 'winner',
+          'lastReaction', 'rematchCount', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'roomCode', 'gameType', 'status', 'hostUid', 'hostName', 'guestUid', 'guestName',
+          'wagerPoints', 'turn', 'board', 'lastMove', 'hostScore', 'guestScore', 'winner',
+          'lastReaction', 'rematchCount', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.roomCode) &&
+        data.roomCode == roomCode &&
+        data.roomCode.size() >= 4 &&
+        data.roomCode.size() <= 24 &&
+        data.gameType in ['caro', 'connect4', 'quiz', 'minichess'] &&
+        data.status in ['waiting', 'playing', 'finished'] &&
+        isValidId(data.hostUid) &&
+        isValidString(data.hostName, 1, 80) &&
+        isValidString(data.guestUid, 0, 128) &&
+        isValidString(data.guestName, 0, 80) &&
+        isValidInt(data.wagerPoints, 0, 500) &&
+        data.turn in ['host', 'guest'] &&
+        data.board is list &&
+        data.board.size() <= 225 &&
+        (data.board.size() == 0 || data.board[0] is string || data.board[0] is int) &&
+        isValidString(data.lastMove, 0, 80) &&
+        isValidInt(data.hostScore, 0, 100000) &&
+        isValidInt(data.guestScore, 0, 100000) &&
+        data.winner in ['', 'host', 'guest', 'draw'] &&
+        isValidString(data.lastReaction, 0, 64) &&
+        isValidInt(data.rematchCount, 0, 50) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAcademyCert(data, certCode) {
+      return data.keys().hasAll([
+          'certCode', 'ownerUid', 'recipientName', 'trackId', 'trackTitleVi', 'trackTitleEn',
+          'scorePct', 'issuedDate', 'status', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'certCode', 'ownerUid', 'recipientName', 'trackId', 'trackTitleVi', 'trackTitleEn',
+          'scorePct', 'issuedDate', 'status', 'createdAt'
+        ]) &&
+        isValidId(data.certCode) &&
+        data.certCode == certCode &&
+        data.certCode.size() >= 6 &&
+        data.certCode.size() <= 48 &&
+        isValidId(data.ownerUid) &&
+        isValidString(data.recipientName, 1, 100) &&
+        isValidString(data.trackId, 2, 48) &&
+        isValidString(data.trackTitleVi, 2, 140) &&
+        isValidString(data.trackTitleEn, 2, 140) &&
+        isValidInt(data.scorePct, 0, 100) &&
+        isValidString(data.issuedDate, 8, 32) &&
+        data.status in ['valid', 'revoked'] &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidSupportChat(data, chatId) {
+      return data.keys().hasAll([
+          'chatId', 'customerUid', 'customerName', 'customerEmail', 'memberCode',
+          'status', 'lastMessage', 'lastSender', 'unreadForAdmin', 'unreadForCustomer',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'chatId', 'customerUid', 'customerName', 'customerEmail', 'memberCode',
+          'status', 'lastMessage', 'lastSender', 'unreadForAdmin', 'unreadForCustomer',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.chatId) &&
+        data.chatId == chatId &&
+        isValidId(data.customerUid) &&
+        isValidString(data.customerName, 1, 100) &&
+        isValidString(data.customerEmail, 0, 160) &&
+        isValidString(data.memberCode, 0, 48) &&
+        data.status in ['open', 'resolved'] &&
+        isValidString(data.lastMessage, 0, 400) &&
+        data.lastSender in ['customer', 'admin'] &&
+        isValidInt(data.unreadForAdmin, 0, 1000) &&
+        isValidInt(data.unreadForCustomer, 0, 1000) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSupportMessage(data, msgId) {
+      return data.keys().hasAll([
+          'msgId', 'senderUid', 'senderRole', 'senderName', 'text',
+          'offerType', 'offerCode', 'offerTitle', 'offerItems', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'msgId', 'senderUid', 'senderRole', 'senderName', 'text',
+          'offerType', 'offerCode', 'offerTitle', 'offerItems', 'createdAt'
+        ]) &&
+        isValidId(data.msgId) &&
+        data.msgId == msgId &&
+        isValidId(data.senderUid) &&
+        data.senderRole in ['customer', 'admin'] &&
+        isValidString(data.senderName, 1, 100) &&
+        isValidString(data.text, 1, 1200) &&
+        data.offerType in ['none', 'voucher', 'cart_offer'] &&
+        isValidString(data.offerCode, 0, 64) &&
+        isValidString(data.offerTitle, 0, 160) &&
+        data.offerItems is list &&
+        data.offerItems.size() <= 12 &&
+        (data.offerItems.size() == 0 || data.offerItems[0] is map) &&
+        data.createdAt is timestamp;
+    }
+
     function isValidCrmAutomationRule(data, ruleKey) {
       return data.keys().hasAll([
           'ruleKey', 'ruleIdNum', 'nameVi', 'nameEn', 'triggerType', 'daysThreshold',
@@ -2101,6 +2211,175 @@ service cloud.firestore {
         ]);
 
       allow delete: if isVerified() && isValidId(shardId) && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    // --- Collection: /pvp_rooms/{roomCode} (Real-Time 1v1 Live PvP Rooms) ---
+    match /pvp_rooms/{roomCode} {
+      allow get: if isValidId(roomCode) && isSignedIn();
+      allow list: if isSignedIn() && (
+        resource.data.status == 'waiting' ||
+        resource.data.hostUid == request.auth.uid ||
+        resource.data.guestUid == request.auth.uid ||
+        isAdmin()
+      ) && request.query.limit <= 30;
+
+      allow create: if isSignedIn() &&
+        isValidId(roomCode) &&
+        isValidPvpRoom(incoming(), roomCode) &&
+        incoming().hostUid == request.auth.uid &&
+        incoming().guestUid == '' &&
+        incoming().status == 'waiting' &&
+        incoming().winner == '' &&
+        incoming().rematchCount == 0 &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isSignedIn() &&
+        isValidId(roomCode) &&
+        isValidPvpRoom(incoming(), roomCode) &&
+        incoming().roomCode == existing().roomCode &&
+        incoming().gameType == existing().gameType &&
+        incoming().hostUid == existing().hostUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (
+            existing().status == 'waiting' &&
+            existing().guestUid == '' &&
+            incoming().guestUid == request.auth.uid &&
+            existing().hostUid != request.auth.uid &&
+            incoming().status == 'playing' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['guestUid', 'guestName', 'status', 'updatedAt'])
+          ) ||
+          (
+            existing().status == 'playing' &&
+            (existing().hostUid == request.auth.uid || existing().guestUid == request.auth.uid) &&
+            incoming().guestUid == existing().guestUid &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'board', 'turn', 'lastMove', 'hostScore', 'guestScore', 'status', 'winner', 'lastReaction', 'updatedAt'
+            ])
+          ) ||
+          (
+            (existing().hostUid == request.auth.uid || existing().guestUid == request.auth.uid) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['lastReaction', 'updatedAt'])
+          ) ||
+          (
+            existing().status == 'finished' &&
+            (existing().hostUid == request.auth.uid || existing().guestUid == request.auth.uid) &&
+            incoming().status == 'playing' &&
+            incoming().winner == '' &&
+            incoming().rematchCount == existing().rematchCount + 1 &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'board', 'turn', 'lastMove', 'hostScore', 'guestScore', 'status', 'winner', 'rematchCount', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isSignedIn() && isValidId(roomCode) && (existing().hostUid == request.auth.uid || isAdmin());
+    }
+
+    // --- Collection: /academy_certificates/{certCode} (Public Zero-PII Certificate Verification) ---
+    match /academy_certificates/{certCode} {
+      allow get: if isValidId(certCode);
+      allow list: if isSignedIn() && (resource.data.ownerUid == request.auth.uid || isAdmin()) && request.query.limit <= 50;
+
+      allow create: if isSignedIn() &&
+        isValidId(certCode) &&
+        isValidAcademyCert(incoming(), certCode) &&
+        incoming().ownerUid == request.auth.uid &&
+        incoming().status == 'valid' &&
+        incoming().createdAt == request.time;
+
+      allow update: if isVerified() &&
+        isValidId(certCode) &&
+        isValidAcademyCert(incoming(), certCode) &&
+        incoming().certCode == existing().certCode &&
+        incoming().ownerUid == existing().ownerUid &&
+        incoming().createdAt == existing().createdAt &&
+        isAdmin() &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'scorePct']);
+
+      allow delete: if isVerified() && isValidId(certCode) && isAdmin();
+    }
+
+    // --- Collection: /support_chats/{chatId} (Owner-Isolated & Admin Live CSKH Inbox) ---
+    match /support_chats/{chatId} {
+      allow get: if isValidId(chatId) && isSignedIn() && (existing().customerUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.customerUid == request.auth.uid || isAdmin()) && request.query.limit <= 60;
+
+      allow create: if isSignedIn() &&
+        isValidId(chatId) &&
+        isValidSupportChat(incoming(), chatId) &&
+        incoming().customerUid == request.auth.uid &&
+        incoming().status == 'open' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isSignedIn() &&
+        isValidId(chatId) &&
+        isValidSupportChat(incoming(), chatId) &&
+        incoming().chatId == existing().chatId &&
+        incoming().customerUid == existing().customerUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          (
+            existing().customerUid == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'lastMessage', 'lastSender', 'unreadForAdmin', 'unreadForCustomer', 'status',
+              'customerName', 'customerEmail', 'memberCode', 'updatedAt'
+            ])
+          ) ||
+          (
+            isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'lastMessage', 'lastSender', 'unreadForAdmin', 'unreadForCustomer', 'status', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isVerified() && isValidId(chatId) && isAdmin();
+
+      match /messages/{msgId} {
+        allow get: if isValidId(chatId) && isValidId(msgId) && isSignedIn() && (
+          get(/databases/$(database)/documents/support_chats/$(chatId)).data.customerUid == request.auth.uid ||
+          isAdmin()
+        );
+        allow list: if isValidId(chatId) && isSignedIn() && (
+          get(/databases/$(database)/documents/support_chats/$(chatId)).data.customerUid == request.auth.uid ||
+          isAdmin()
+        ) && request.query.limit <= 100;
+
+        allow create: if isValidId(chatId) &&
+          isValidId(msgId) &&
+          isSignedIn() &&
+          isValidSupportMessage(incoming(), msgId) &&
+          incoming().senderUid == request.auth.uid &&
+          incoming().createdAt == request.time && (
+            (
+              incoming().senderRole == 'customer' &&
+              incoming().offerType == 'none' &&
+              incoming().offerCode == '' &&
+              incoming().offerItems.size() == 0 &&
+              get(/databases/$(database)/documents/support_chats/$(chatId)).data.customerUid == request.auth.uid
+            ) ||
+            (
+              incoming().senderRole == 'admin' &&
+              isAdmin() &&
+              exists(/databases/$(database)/documents/support_chats/$(chatId))
+            )
+          );
+
+        allow update: if isVerified() &&
+          isValidId(chatId) &&
+          isValidId(msgId) &&
+          isValidSupportMessage(incoming(), msgId) &&
+          incoming().msgId == existing().msgId &&
+          incoming().senderUid == existing().senderUid &&
+          incoming().createdAt == existing().createdAt &&
+          isAdmin();
+
+        allow delete: if isVerified() && isValidId(chatId) && isValidId(msgId) && isAdmin();
+      }
     }
   }
 }

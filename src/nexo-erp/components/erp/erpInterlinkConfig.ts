@@ -630,6 +630,18 @@ export const ERP_INTERLINK_GRAPH: Record<ErpSubModuleId, ErpModuleInterlinkMeta>
       { tab: 'reports', label: 'Báo cáo Tổng hợp 360°', relation: 'Xuất bộ báo cáo 10 sheet Excel & PDF CIP' },
     ],
   },
+  roastery_pro_ops: {
+    flowId: 'governance_ai',
+    erpLinks: [
+      { moduleId: 'sales_fmcg', relation: 'Đồng bộ đơn Web/POS tự động sang SO & trừ tồn BOM FEFO', direction: 'downstream' },
+      { moduleId: 'warehouse_wms', relation: 'Nhập kho thành phẩm mẻ rang & chốt kiểm kê mã vạch QR', direction: 'downstream' },
+      { moduleId: 'accounting_gl', relation: 'Hạch toán giá thành mẻ rang, gạch nợ sao kê Excel & khóa kỳ', direction: 'downstream' },
+      { moduleId: 'cash_treasury', relation: 'Mô phỏng dòng tiền 90 ngày & thu nợ B2B VietQR 1 chạm', direction: 'related' },
+    ],
+    workspaceLinks: [
+      { tab: 'reports', label: 'Vận hành Xưởng Rang & Tài chính Pro', relation: 'Kiểm soát giá vốn mẻ rang & dòng tiền thực chiến' },
+    ],
+  },
 };
 
 export const ERP_RECENT_STORAGE_KEY = 'nexo_erp_recent_modules_v1';

@@ -26,6 +26,7 @@ import {
   FileSignature,
   FileSpreadsheet,
   Film,
+  Flame,
   Gift,
   Grid2x2,
   HardDrive,
@@ -33,8 +34,12 @@ import {
   Home,
   Link2,
   MapPin,
+  Maximize2,
   Megaphone,
   MessageSquare,
+  Minimize2,
+  Pin,
+  PinOff,
   Plus,
   QrCode,
   RefreshCw,
@@ -190,6 +195,7 @@ const ErpMarketingSuitePanel = lazyNamedWithRetry(() => import('./erp/ErpMarketi
 const ErpQrGpsAttendancePanel = lazyNamedWithRetry(() => import('./erp/ErpQrGpsAttendancePanel'), 'ErpQrGpsAttendancePanel');
 const ErpExecutiveProSuitePanel = lazyNamedWithRetry(() => import('./erp/ErpExecutiveProSuitePanel'), 'ErpExecutiveProSuitePanel');
 const ErpUnifiedReportsHubPanel = lazyNamedWithRetry(() => import('./erp/ErpUnifiedReportsHubPanel'), 'ErpUnifiedReportsHubPanel');
+const ErpRoasteryAndTreasuryProPanel = lazyNamedWithRetry(() => import('./erp/ErpRoasteryAndTreasuryProPanel'), 'ErpRoasteryAndTreasuryProPanel');
 import type { ExecutiveProTabId } from './erp/ErpExecutiveProSuitePanel';
 import { ErpCommandPaletteModal } from './erp/ErpCommandPaletteModal';
 import { ErpTvWarRoomOverlay } from './erp/ErpTvWarRoomOverlay';
@@ -414,9 +420,57 @@ const ERP_MODULE_ACCENT: Record<ErpSubModuleId, ToolbarAccentKey> = {
   marketing_crm_leads: 'indigo',
   executive_pro: 'indigo',
   reports_hub: 'emerald',
+  roastery_pro_ops: 'amber',
 };
 
+type CompactRoleWorkspaceId = 'all' | 'ceo' | 'accounting' | 'roastery_wms' | 'sales_b2b';
+
+const COMPACT_ROLE_WORKSPACES: Array<{
+  id: CompactRoleWorkspaceId;
+  label: string;
+  modules: ErpSubModuleId[] | 'all';
+}> = [
+  { id: 'all', label: 'Tất cả', modules: 'all' },
+  {
+    id: 'ceo',
+    label: 'CEO',
+    modules: ['roastery_pro_ops', 'reports_hub', 'executive_pro', 'enterprise_suite', 'approvals', 'cash_treasury'],
+  },
+  {
+    id: 'accounting',
+    label: 'Kế toán',
+    modules: ['roastery_pro_ops', 'accounting_gl', 'cash_treasury', 'omnichannel_tax', 'chain_finance', 'reports_hub'],
+  },
+  {
+    id: 'roastery_wms',
+    label: 'Xưởng & Kho',
+    modules: ['roastery_pro_ops', 'mrp_qc', 'warehouse_wms', 'procurement_rfq', 'store_ops', 'maintenance'],
+  },
+  {
+    id: 'sales_b2b',
+    label: 'Bán hàng B2B',
+    modules: ['roastery_pro_ops', 'sales_fmcg', 'dms_franchise', 'retail_loyalty', 'marketing_crm_leads', 'reports_hub'],
+  },
+];
+
+const ERP_PINNED_STORAGE_KEY = 'roar_erp_pinned_modules_v1';
+const DEFAULT_PINNED_MODULES: ErpSubModuleId[] = [
+  'roastery_pro_ops',
+  'sales_fmcg',
+  'warehouse_wms',
+  'accounting_gl',
+  'reports_hub',
+];
+
 const ERP_MODULES: ErpModuleTabDef[] = [
+  {
+    id: 'roastery_pro_ops',
+    group: 'core',
+    label: 'Xưởng Rang, Kho QR & Tài Chính Pro (Web Sync, Giá vốn rang, VietQR, Sao kê)',
+    shortLabel: 'Xưởng Rang Pro',
+    subtitle: 'Đồng bộ đơn Web↔ERP trừ tồn BOM FEFO, Tính giá thành & hao hụt mẻ rang, Kiểm kê mã vạch/QR, Mô phỏng dòng tiền 90N + VietQR & Sao kê Excel',
+    icon: Flame,
+  },
   {
     id: 'reports_hub',
     group: 'governance',
@@ -819,6 +873,31 @@ export const ErpSuiteWorkspaceView: React.FC<ErpSuiteWorkspaceViewProps> = ({
   }, []);
   const cloudHydratedRef = useRef(false);
   const cloudSaveTimerRef = useRef<number | null>(null);
+  const [roleWorkspaceMode, setRoleWorkspaceMode] = useState<CompactRoleWorkspaceId>('all');
+  const [focusFullscreen, setFocusFullscreen] = useState<boolean>(false);
+  const [pinnedModules, setPinnedModules] = useState<ErpSubModuleId[]>(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(ERP_PINNED_STORAGE_KEY) || 'null');
+      if (Array.isArray(saved) && saved.length > 0) return saved as ErpSubModuleId[];
+    } catch {
+      // ignore
+    }
+    return DEFAULT_PINNED_MODULES;
+  });
+
+  const togglePinModule = useCallback((modId: ErpSubModuleId) => {
+    setPinnedModules((prev) => {
+      const next = prev.includes(modId)
+        ? prev.filter((id) => id !== modId)
+        : [modId, ...prev].slice(0, 8);
+      try {
+        localStorage.setItem(ERP_PINNED_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  }, []);
 
   const isInterlinkSheetOpen =
     typeof mobileInterlinkOpen === 'boolean' ? mobileInterlinkOpen : localInterlinkSheetOpen;
@@ -1793,7 +1872,13 @@ export const ErpSuiteWorkspaceView: React.FC<ErpSuiteWorkspaceViewProps> = ({
   );
 
   return (
-    <div className="space-y-1.5">
+    <div
+      className={
+        focusFullscreen
+          ? 'fixed inset-0 z-50 overflow-y-auto bg-slate-50 p-3 dark:bg-slate-950 space-y-1.5'
+          : 'space-y-1.5'
+      }
+    >
       {/* ===================================================================== */}
       {/* DESKTOP ULTRA-COMPACT UNIFIED ERP COMMAND DOCK (MAX 2 SLIM ROWS)      */}
       {/* ===================================================================== */}
@@ -1986,6 +2071,23 @@ export const ErpSuiteWorkspaceView: React.FC<ErpSuiteWorkspaceViewProps> = ({
             <button
               type="button"
               onClick={() => {
+                setRoleHomeOpen(false);
+                handleOpenErpModule('roastery_pro_ops');
+              }}
+              title="Xưởng Rang, Kho QR & Tài Chính Pro (Web Sync, Giá vốn rang, VietQR, Sao kê Excel)"
+              className={`inline-flex h-7 shrink-0 items-center gap-1 rounded-md border px-2 text-[11px] font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+                !roleHomeOpen && effectiveActive === 'roastery_pro_ops'
+                  ? 'border-amber-600 bg-amber-600 text-white dark:border-amber-500 dark:bg-amber-500 dark:text-slate-950'
+                  : 'border-amber-200/90 bg-amber-50/70 text-amber-800 hover:bg-amber-100/80 dark:border-amber-800/80 dark:bg-amber-950/50 dark:text-amber-300 dark:hover:bg-amber-950'
+              }`}
+            >
+              <Flame className="h-3.5 w-3.5 shrink-0" />
+              <span className="hidden lg:inline">Xưởng Rang Pro</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
                 setProSuiteTab('ai_scanner');
                 setRoleHomeOpen(false);
                 handleOpenErpModule('executive_pro');
@@ -2170,6 +2272,44 @@ export const ErpSuiteWorkspaceView: React.FC<ErpSuiteWorkspaceViewProps> = ({
               {!roleHomeOpen && (
                 <button
                   type="button"
+                  onClick={() => togglePinModule(effectiveActive)}
+                  title={pinnedModules.includes(effectiveActive) ? 'Bỏ ghim phân hệ này khỏi Thanh Nhanh' : 'Ghim phân hệ này vào Thanh Nhanh'}
+                  aria-label="Ghim phân hệ"
+                  className={`inline-flex h-6 w-6 items-center justify-center rounded transition-colors cursor-pointer ${
+                    pinnedModules.includes(effectiveActive)
+                      ? 'bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300'
+                      : 'text-slate-500 hover:bg-white hover:text-amber-600 dark:text-slate-400 dark:hover:bg-slate-800'
+                  }`}
+                >
+                  {pinnedModules.includes(effectiveActive) ? (
+                    <PinOff className="h-3.5 w-3.5" />
+                  ) : (
+                    <Pin className="h-3.5 w-3.5" />
+                  )}
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => setFocusFullscreen((v) => !v)}
+                title={focusFullscreen ? 'Thoát chế độ Tập trung toàn màn hình' : 'Chế độ Tập trung Toàn màn hình (Ẩn khung ngoài)'}
+                aria-label={focusFullscreen ? 'Thoát toàn màn hình' : 'Toàn màn hình'}
+                className={`inline-flex h-6 w-6 items-center justify-center rounded transition-colors cursor-pointer ${
+                  focusFullscreen
+                    ? 'bg-[#00552B] text-white'
+                    : 'text-slate-500 hover:bg-white hover:text-[#00552B] dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-emerald-400'
+                }`}
+              >
+                {focusFullscreen ? (
+                  <Minimize2 className="h-3.5 w-3.5" />
+                ) : (
+                  <Maximize2 className="h-3.5 w-3.5" />
+                )}
+              </button>
+
+              {!roleHomeOpen && (
+                <button
+                  type="button"
                   onClick={toggleSubRibbonHidden}
                   title={subRibbonHidden ? 'Mở thanh chuyển phân hệ' : 'Thu gọn thanh phân hệ (Tối đa diện tích làm việc)'}
                   aria-label={subRibbonHidden ? 'Mở thanh chuyển phân hệ' : 'Thu gọn thanh phân hệ'}
@@ -2185,6 +2325,69 @@ export const ErpSuiteWorkspaceView: React.FC<ErpSuiteWorkspaceViewProps> = ({
             </div>
           </div>
         </div>
+
+        {/* Compact Role Workspace Mode + Pinned Quick Dock */}
+        {!subRibbonHidden && (
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 bg-white px-2 py-1 text-[11px] dark:border-slate-800/80 dark:bg-slate-900/80">
+            <div className="flex items-center gap-1 overflow-x-auto no-scrollbar">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 pr-1 whitespace-nowrap">
+                Vai trò:
+              </span>
+              {COMPACT_ROLE_WORKSPACES.map((ws) => (
+                <button
+                  key={ws.id}
+                  type="button"
+                  onClick={() => {
+                    setRoleWorkspaceMode(ws.id);
+                    if (ws.modules !== 'all' && !ws.modules.includes(effectiveActive)) {
+                      setRoleHomeOpen(false);
+                      handleOpenErpModule(ws.modules[0]);
+                    }
+                  }}
+                  className={`px-2 py-0.5 rounded font-semibold whitespace-nowrap cursor-pointer transition-colors ${
+                    roleWorkspaceMode === ws.id
+                      ? 'bg-[#00552B] text-white dark:bg-emerald-600'
+                      : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
+                  }`}
+                >
+                  {ws.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex items-center gap-1 overflow-x-auto no-scrollbar">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 pr-0.5 whitespace-nowrap">
+                {roleWorkspaceMode === 'all' ? 'Đã ghim:' : 'Lối tắt vai trò:'}
+              </span>
+              {(roleWorkspaceMode === 'all'
+                ? pinnedModules
+                : (COMPACT_ROLE_WORKSPACES.find((w) => w.id === roleWorkspaceMode)?.modules as ErpSubModuleId[]) || pinnedModules
+              )
+                .map((id) => visibleModuleById.get(id))
+                .filter((m): m is ErpModuleTabDef => Boolean(m))
+                .map((mod) => {
+                  const active = !roleHomeOpen && effectiveActive === mod.id;
+                  return (
+                    <button
+                      key={mod.id}
+                      type="button"
+                      onClick={() => {
+                        setRoleHomeOpen(false);
+                        handleOpenErpModule(mod.id);
+                      }}
+                      className={`px-2 py-0.5 rounded font-medium whitespace-nowrap cursor-pointer transition-colors ${
+                        active
+                          ? 'bg-amber-100 text-amber-900 font-semibold dark:bg-amber-950 dark:text-amber-200'
+                          : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
+                      }`}
+                    >
+                      {mod.shortLabel}
+                    </button>
+                  );
+                })}
+            </div>
+          </div>
+        )}
 
         {/* Row 2: Ultra-Slim Contextual Ribbon (Groups + Clean Sibling Tabs + Interlink Popover) */}
         {!roleHomeOpen && !subRibbonHidden && (
@@ -3008,6 +3211,14 @@ export const ErpSuiteWorkspaceView: React.FC<ErpSuiteWorkspaceViewProps> = ({
               onRefreshState={() => {
                 void loadState(true);
               }}
+            />
+          )}
+
+          {effectiveActive === 'roastery_pro_ops' && (
+            <ErpRoasteryAndTreasuryProPanel
+              state={state}
+              onStateChange={(updater) => mergeErpState(updater(state))}
+              onNavigateModule={handleOpenErpModule}
             />
           )}
 

@@ -869,6 +869,30 @@ export const ODOO_MODULE_SHOWCASE: Record<ErpSubModuleId, OdooModuleShowcaseSpec
       };
     },
   },
+  roastery_pro_ops: {
+    id: 'roastery_pro_ops',
+    title: 'Xưởng Rang, Kho QR & Tài Chính Pro',
+    shortLabel: 'Xưởng Rang Pro',
+    tagline: 'Đồng bộ Web↔ERP trừ BOM FEFO, Giá thành & Hao hụt mẻ rang, Kiểm kê QR, Dòng tiền 90N + VietQR & Sao kê Excel',
+    categoryLabel: 'Bán hàng, Kho WMS & Tài chính',
+    icon: BarChart3,
+    iconTileClass: 'bg-amber-600 text-white shadow-amber-600/25',
+    accentTextClass: 'text-amber-700 dark:text-amber-400',
+    previewKind: 'executive_cockpit',
+    highlights: [
+      'Đồng bộ đơn Web/POS trừ tồn kho BOM FEFO & tính giá vốn mẻ rang thực tế',
+      'Kiểm kê mã vạch QR, Dự báo dòng tiền 90 ngày, VietQR thu nợ B2B & Sao kê Excel',
+    ],
+    liveSummary: (s) => {
+      const lots = s?.stockLots?.length || 0;
+      const ar = (s?.debtEntries || []).filter((d) => d.type === 'receivable' && d.remainingAmountVnd > 0).length;
+      return {
+        primary: `${lots} lô kho · ${ar} công nợ B2B mở`,
+        secondary: 'Web Sync · Roast COGS · VietQR · Excel Recon',
+        badgeCount: ar,
+      };
+    },
+  },
 };
 
 export interface RoleDashboardKpi {

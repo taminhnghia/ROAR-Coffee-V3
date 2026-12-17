@@ -174,6 +174,18 @@ const BlindTastingPartyPage = lazyNamedWithRetry(
   () => import('./pages/SpecialtyUtilitiesWave2Page'),
   'BlindTastingPartyPage'
 );
+const LivePvpArenaPage = React.lazy(() => import('./pages/LivePvpArenaPage'));
+const RoarAcademyPage = React.lazy(() => import('./pages/RoarAcademyPage'));
+const VerifyCertificatePage = React.lazy(() => import('./pages/VerifyCertificatePage'));
+const AcousticCoffeeLabPage = React.lazy(() => import('./pages/AcousticCoffeeLabPage'));
+const EquipmentExchangePage = React.lazy(() => import('./pages/EquipmentExchangePage'));
+const SmartNavigatorPage = React.lazy(() => import('./pages/SmartNavigatorPage'));
+const SupportChatPage = React.lazy(() => import('./pages/SupportChatPage'));
+const RoastColorGrindLabPage = React.lazy(() => import('./pages/RoastColorGrindLabPage'));
+const CafeExplorerPage = React.lazy(() => import('./pages/CafeExplorerPage'));
+const RecipeCardStudioPage = React.lazy(() => import('./pages/RecipeCardStudioPage'));
+const WeatherBrewAdvisorPage = React.lazy(() => import('./pages/WeatherBrewAdvisorPage'));
+const VoiceGiftStudioPage = React.lazy(() => import('./pages/VoiceGiftStudioPage'));
 
 function RouteLoadingFallback() {
   return (
@@ -877,6 +889,35 @@ function renderPublicRoutes() {
     <Route path="cho-b2b" element={<ToolsHubPage initialRole="b2b_partner" />} />
     <Route path="cho-dai-ly" element={<ToolsHubPage initialRole="b2b_partner" />} />
     <Route path="cho-quan-tri" element={<ToolsHubPage initialRole="admin" />} />
+    <Route path="pvp" element={<LivePvpArenaPage />} />
+    <Route path="pvp/:roomCode" element={<LivePvpArenaPage />} />
+    <Route path="dau-truc-tiep" element={<LivePvpArenaPage />} />
+    <Route path="dau-truc-tiep/:roomCode" element={<LivePvpArenaPage />} />
+    <Route path="academy" element={<RoarAcademyPage />} />
+    <Route path="hoc-vien" element={<RoarAcademyPage />} />
+    <Route path="verify-cert" element={<VerifyCertificatePage />} />
+    <Route path="verify-cert/:code" element={<VerifyCertificatePage />} />
+    <Route path="xac-thuc-chung-chi" element={<VerifyCertificatePage />} />
+    <Route path="xac-thuc-chung-chi/:code" element={<VerifyCertificatePage />} />
+    <Route path="acoustic-lab" element={<AcousticCoffeeLabPage />} />
+    <Route path="phan-tich-am-thanh" element={<AcousticCoffeeLabPage />} />
+    <Route path="equipment-exchange" element={<EquipmentExchangePage />} />
+    <Route path="cho-thiet-bi-cu" element={<EquipmentExchangePage />} />
+    <Route path="tim-nhanh" element={<SmartNavigatorPage />} />
+    <Route path="navigator" element={<SmartNavigatorPage />} />
+    <Route path="support-chat" element={<SupportChatPage />} />
+    <Route path="ho-tro-truc-tuyen" element={<SupportChatPage />} />
+    <Route path="do-mau-hat-rang" element={<RoastColorGrindLabPage />} />
+    <Route path="roast-color-grind-lab" element={<RoastColorGrindLabPage />} />
+    <Route path="ban-do-quan-roar" element={<CafeExplorerPage />} />
+    <Route path="cafe-explorer" element={<CafeExplorerPage />} />
+    <Route path="tao-the-cong-thuc" element={<RecipeCardStudioPage />} />
+    <Route path="recipe-card-studio" element={<RecipeCardStudioPage />} />
+    <Route path="ca-phe-theo-thoi-tiet" element={<WeatherBrewAdvisorPage />} />
+    <Route path="weather-brew" element={<WeatherBrewAdvisorPage />} />
+    <Route path="qua-ca-nhan-hoa" element={<VoiceGiftStudioPage />} />
+    <Route path="voice-gift" element={<VoiceGiftStudioPage />} />
+    <Route path="voice-gift/:code" element={<VoiceGiftStudioPage />} />
     <Route path="account" element={<AccountPage />} />
     <Route path="contact" element={<ContactPage />} />
     <Route path="privacy" element={<LegalPage doc="privacy" />} />

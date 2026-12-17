@@ -1954,6 +1954,102 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "PvpRoom": {
+      "title": "PvpRoom",
+      "description": "Real-time 1v1 multiplayer game room for Caro, Connect 4, Mini-Chess, and Coffee Quiz Battle.",
+      "type": "object",
+      "properties": {
+        "roomCode": { "type": "string", "minLength": 4, "maxLength": 24, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "gameType": { "type": "string", "enum": ["caro", "connect4", "quiz", "minichess"] },
+        "status": { "type": "string", "enum": ["waiting", "playing", "finished"] },
+        "hostUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "hostName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "guestUid": { "type": "string", "maxLength": 128 },
+        "guestName": { "type": "string", "maxLength": 80 },
+        "wagerPoints": { "type": "integer" },
+        "turn": { "type": "string", "enum": ["host", "guest"] },
+        "board": { "type": "array" },
+        "lastMove": { "type": "string", "maxLength": 80 },
+        "hostScore": { "type": "integer" },
+        "guestScore": { "type": "integer" },
+        "winner": { "type": "string", "enum": ["", "host", "guest", "draw"] },
+        "lastReaction": { "type": "string", "maxLength": 64 },
+        "rematchCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "roomCode", "gameType", "status", "hostUid", "hostName", "guestUid", "guestName",
+        "wagerPoints", "turn", "board", "lastMove", "hostScore", "guestScore", "winner",
+        "lastReaction", "rematchCount", "createdAt", "updatedAt"
+      ]
+    },
+    "AcademyCertificate": {
+      "title": "AcademyCertificate",
+      "description": "Zero-PII publicly verifiable electronic certificate issued by ROAR Coffee Academy.",
+      "type": "object",
+      "properties": {
+        "certCode": { "type": "string", "minLength": 6, "maxLength": 48, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "recipientName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "trackId": { "type": "string", "minLength": 2, "maxLength": 48 },
+        "trackTitleVi": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "trackTitleEn": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "scorePct": { "type": "integer" },
+        "issuedDate": { "type": "string", "minLength": 8, "maxLength": 32 },
+        "status": { "type": "string", "enum": ["valid", "revoked"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "certCode", "ownerUid", "recipientName", "trackId", "trackTitleVi", "trackTitleEn",
+        "scorePct", "issuedDate", "status", "createdAt"
+      ]
+    },
+    "SupportChatThread": {
+      "title": "SupportChatThread",
+      "description": "Owner-isolated and Admin-accessible live customer support inbox thread.",
+      "type": "object",
+      "properties": {
+        "chatId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "customerName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "customerEmail": { "type": "string", "maxLength": 160 },
+        "memberCode": { "type": "string", "maxLength": 48 },
+        "status": { "type": "string", "enum": ["open", "resolved"] },
+        "lastMessage": { "type": "string", "maxLength": 400 },
+        "lastSender": { "type": "string", "enum": ["customer", "admin"] },
+        "unreadForAdmin": { "type": "integer" },
+        "unreadForCustomer": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "chatId", "customerUid", "customerName", "customerEmail", "memberCode",
+        "status", "lastMessage", "lastSender", "unreadForAdmin", "unreadForCustomer",
+        "createdAt", "updatedAt"
+      ]
+    },
+    "SupportChatMessage": {
+      "title": "SupportChatMessage",
+      "description": "Real-time message inside a support chat thread, optionally carrying an admin-issued voucher or prebuilt cart offer.",
+      "type": "object",
+      "properties": {
+        "msgId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "senderRole": { "type": "string", "enum": ["customer", "admin"] },
+        "senderName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "text": { "type": "string", "minLength": 1, "maxLength": 1200 },
+        "offerType": { "type": "string", "enum": ["none", "voucher", "cart_offer"] },
+        "offerCode": { "type": "string", "maxLength": 64 },
+        "offerTitle": { "type": "string", "maxLength": 160 },
+        "offerItems": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "msgId", "senderUid", "senderRole", "senderName", "text",
+        "offerType", "offerCode", "offerTitle", "offerItems", "createdAt"
+      ]
     }
   },
   "firestore": {
@@ -2092,6 +2188,22 @@
     "/erp_shards/{shardId}": {
       "schema": { "$ref": "#/entities/ErpStateShard" },
       "description": "Verified owner & admin cloud sync shards for ROAR Company ERP (14 operational domains)."
+    },
+    "/pvp_rooms/{roomCode}": {
+      "schema": { "$ref": "#/entities/PvpRoom" },
+      "description": "Real-time 1v1 multiplayer game rooms (Caro, Connect 4, Mini-Chess, Coffee Quiz)."
+    },
+    "/academy_certificates/{certCode}": {
+      "schema": { "$ref": "#/entities/AcademyCertificate" },
+      "description": "Zero-PII publicly verifiable ROAR Coffee Academy electronic certificates."
+    },
+    "/support_chats/{chatId}": {
+      "schema": { "$ref": "#/entities/SupportChatThread" },
+      "description": "Owner-isolated & Admin-managed live customer support inbox threads."
+    },
+    "/support_chats/{chatId}/messages/{msgId}": {
+      "schema": { "$ref": "#/entities/SupportChatMessage" },
+      "description": "Real-time support chat messages with admin voucher/cart-offer attachments."
     }
   }
 }

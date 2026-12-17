@@ -2258,6 +2258,15 @@ export const PlayGamesPage: React.FC = () => {
 
             <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 ml-auto overflow-x-auto no-scrollbar max-w-full">
               <Link
+                to={localePath('/pvp')}
+                className="min-h-[34px] px-2.5 py-1.5 rounded-lg border border-[#C6A667] bg-[#C6A667] hover:bg-[#D5B87B] text-[#111A15] text-[11px] font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+                title={t('Đấu Trường Trực Tuyến 1v1 (Caro, Connect 4, Cờ Vua 6x6, Quiz)', 'Live 1v1 PvP Arena')}
+              >
+                <Swords className="w-3.5 h-3.5 shrink-0" />
+                <span>{t('Đấu 1v1 Live', 'Live 1v1 PvP')}</span>
+              </Link>
+
+              <Link
                 to={localePath('/game')}
                 className="min-h-[34px] px-2.5 py-1.5 rounded-lg border border-emerald-300/40 bg-emerald-950/65 hover:bg-emerald-900/75 text-emerald-100 text-[11px] font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
                 title={t('Mở ROAR Cube 3D · Giải Đấu Tuần', 'Open ROAR Cube 3D · Weekly Tournament')}

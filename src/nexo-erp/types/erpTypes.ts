@@ -44,7 +44,8 @@ export type ErpSubModuleId =
   | 'marketing_content_social'
   | 'marketing_crm_leads'
   | 'executive_pro'
-  | 'reports_hub';
+  | 'reports_hub'
+  | 'roastery_pro_ops';
 
 export interface ErpModulesConfig {
   preset: ErpIndustryPreset;

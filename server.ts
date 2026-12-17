@@ -61,6 +61,7 @@ import { registerRoarProSuiteRoutes } from './src/server/roarProSuiteRoutes.ts';
 import { registerRoarSpecialtySuiteRoutes } from './src/server/roarSpecialtySuiteRoutes.ts';
 import { dispatchOperationalAlert, registerOpsPosRoutes } from './serverOpsPosRoutes.ts';
 import { registerCommunityRoutes } from './serverCommunityRoutes.ts';
+import { registerEcosystemNewRoutes } from './serverEcosystemNewRoutes.ts';
 import { registerCommunityCommerceRoutes } from './src/server/communityCommerceRoutes.ts';
 import { registerEngagementRoutes } from './serverEngagementRoutes.ts';
 import { registerRoarGiftRoutes } from './src/server/roarGiftRoutes.ts';
@@ -14074,6 +14075,11 @@ registerCommunityRoutes(app, db, {
   requireAuth,
   createUserNotification,
   scheduleSnapshotSync,
+});
+registerEcosystemNewRoutes(app, db, {
+  requireAuth,
+  requirePermission,
+  createUserNotification,
 });
 registerCommunityCommerceRoutes({
   app,

@@ -167,8 +167,9 @@ const AdminSeoTrackingPanel = lazyNamedWithRetry(() => import('../components/adm
 const AdminRecoveryAutomationPanel = lazyNamedWithRetry(() => import('../components/admin/AdminRecoveryAutomationPanel'), 'AdminRecoveryAutomationPanel');
 const AdminLogisticsZnsPanel = lazyNamedWithRetry(() => import('../components/admin/AdminLogisticsZnsPanel'), 'AdminLogisticsZnsPanel');
 const AdminChainOpsPanel = lazyNamedWithRetry(() => import('../components/admin/AdminChainOpsPanel'), 'AdminChainOpsPanel');
+const AdminLiveInboxPanel = React.lazy(() => import('../components/admin/AdminLiveInboxPanel'));
 
-type CmsSection = AdminPermission | 'ops_center' | 'mini_pos' | 'ops_automation' | 'recovery_hub' | 'logistics_zns' | 'chain_ops' | 'distributors' | 'menus' | 'hero' | 'games' | 'roar_cube' | 'roar_gift' | 'socialflow' | 'combos' | 'notifications' | 'inventory' | 'crm' | 'growth' | 'nps' | 'suppliers_po' | 'short_links' | 'batch_labels' | 'roastery_pnl' | 'audit_log' | 'rma_support' | 'b2b_credit' | 'coa_center' | 'roast_qc' | 'fefo_board' | 'sample_pipeline' | 'supply_contracts' | 'delivery_pod' | 'partner_kit' | 'esg_impact' | 'cards_farm' | 'seo_tracking';
+type CmsSection = AdminPermission | 'ops_center' | 'mini_pos' | 'ops_automation' | 'recovery_hub' | 'logistics_zns' | 'chain_ops' | 'distributors' | 'menus' | 'hero' | 'games' | 'roar_cube' | 'roar_gift' | 'socialflow' | 'combos' | 'notifications' | 'inventory' | 'crm' | 'live_inbox' | 'growth' | 'nps' | 'suppliers_po' | 'short_links' | 'batch_labels' | 'roastery_pnl' | 'audit_log' | 'rma_support' | 'b2b_credit' | 'coa_center' | 'roast_qc' | 'fefo_board' | 'sample_pipeline' | 'supply_contracts' | 'delivery_pod' | 'partner_kit' | 'esg_impact' | 'cards_farm' | 'seo_tracking';
 
 const CATEGORY_LABELS_VI: Record<string, string> = {
   roasted: 'Cà phê Rang xay',
@@ -594,7 +595,7 @@ export const AdminCmsPage: React.FC = () => {
               ? hasAdminPermission(user, 'promotions') || hasAdminPermission(user, 'products')
                 : requestedSectionParam === 'inventory' || requestedSectionParam === 'suppliers_po' || requestedSectionParam === 'batch_labels' || requestedSectionParam === 'coa_center' || requestedSectionParam === 'roast_qc' || requestedSectionParam === 'fefo_board'
                   ? hasAdminPermission(user, 'products')
-                  : requestedSectionParam === 'notifications' || requestedSectionParam === 'crm' || requestedSectionParam === 'nps' || requestedSectionParam === 'rma_support'
+                  : requestedSectionParam === 'notifications' || requestedSectionParam === 'crm' || requestedSectionParam === 'live_inbox' || requestedSectionParam === 'nps' || requestedSectionParam === 'rma_support'
                     ? hasAdminPermission(user, 'customers')
                     : requestedSectionParam === 'b2b_credit' || requestedSectionParam === 'sample_pipeline' || requestedSectionParam === 'supply_contracts' || requestedSectionParam === 'partner_kit' || requestedSectionParam === 'esg_impact'
                       ? hasAdminPermission(user, 'b2b')
@@ -1284,6 +1285,7 @@ export const AdminCmsPage: React.FC = () => {
           label: t('Giới thiệu F1/F2 · Sổ Điểm · Định kỳ', 'F1/F2 Referral · Points · Subs'),
           icon: <RefreshCw className="w-4 h-4" />,
         },
+        { id: 'live_inbox', label: t('Hộp Thư CSKH Live & Chốt Đơn', 'Live CSKH Inbox & Checkout'), icon: <HeartHandshake className="w-4 h-4" /> },
         { id: 'crm', label: t('CSKH Tự động (CRM)', 'CRM Automation'), icon: <HeartHandshake className="w-4 h-4" /> },
         { id: 'cards_farm', label: t('Thẻ ROAR, Trang Trại & Quà B2B', 'ROAR Cards, Farm & B2B Quotes'), icon: <Gift className="w-4 h-4" /> },
         { id: 'notifications', label: t('Thông báo & Đẩy tin', 'Broadcast & Push Alerts'), icon: <Megaphone className="w-4 h-4" /> },
@@ -1372,7 +1374,7 @@ export const AdminCmsPage: React.FC = () => {
                 ? hasAdminPermission(user, 'promotions') || hasAdminPermission(user, 'products')
                 : item.id === 'inventory' || item.id === 'suppliers_po' || item.id === 'batch_labels' || item.id === 'coa_center' || item.id === 'roast_qc' || item.id === 'fefo_board'
                   ? hasAdminPermission(user, 'products')
-                  : item.id === 'notifications' || item.id === 'crm' || item.id === 'rma_support'
+                  : item.id === 'notifications' || item.id === 'crm' || item.id === 'live_inbox' || item.id === 'rma_support'
                     ? hasAdminPermission(user, 'customers')
                     : item.id === 'nps' || item.id === 'delivery_pod' || item.id === 'mini_pos' || item.id === 'recovery_hub' || item.id === 'logistics_zns' || item.id === 'chain_ops'
                       ? hasAdminPermission(user, 'orders')
@@ -3673,6 +3675,13 @@ export const AdminCmsPage: React.FC = () => {
           {/* 7D. INVENTORY MANAGEMENT & STOCK AUDIT LOGS */}
           {resolvedSection === 'inventory' && hasAdminPermission(user, 'products') && (
             <AdminInventoryManager onStockChanged={loadAll} />
+          )}
+
+          {/* 7E-0. LIVE CSKH INBOX & IN-CHAT CHECKOUT */}
+          {resolvedSection === 'live_inbox' && hasAdminPermission(user, 'customers') && (
+            <Suspense fallback={<div className="p-8 text-center text-xs opacity-60">{t('Đang tải Hộp Thư CSKH Live...', 'Loading Live CSKH Inbox...')}</div>}>
+              <AdminLiveInboxPanel customers={customers} orders={orders} products={products} />
+            </Suspense>
           )}
 
           {/* 7E. AUTOMATED CUSTOMER CARE (CRM WORKFLOWS) */}

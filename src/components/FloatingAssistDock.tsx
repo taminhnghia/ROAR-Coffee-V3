@@ -11,6 +11,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Circle,
+  Compass,
   Copy,
   Download,
   ExternalLink,
@@ -63,6 +64,8 @@ import {
   subscribeHubPins,
   toggleHubPinById,
 } from '../lib/pinnedUtilities';
+import LiveSupportChatPanel from './LiveSupportChatPanel';
+import SmartEcosystemNavigatorModal from './SmartEcosystemNavigatorModal';
 
 interface RecommendedProductCard {
   id: number;
@@ -197,6 +200,8 @@ export const FloatingAssistDock: React.FC = () => {
   const [hubTab, setHubTab] = useState<'tools' | 'gift' | 'calendar' | 'quest'>('tools');
   const [scrollingDown, setScrollingDown] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
+  const [chatMode, setChatMode] = useState<'ai' | 'live_cskh'>('ai');
+  const [navigatorOpen, setNavigatorOpen] = useState(false);
   const [quest, setQuest] = useState<DailyQuestState>(() => getDailyQuestState());
 
   // Pinned favorite utilities inside ROAR Hub (max 6 quick-launch shortcuts, synced globally)
@@ -641,6 +646,38 @@ export const FloatingAssistDock: React.FC = () => {
             </button>
           </div>
 
+          {/* Mode Switcher: AI Barista vs Real-Time Live CSKH */}
+          <div className="grid grid-cols-2 border-b border-[#202020]/10 dark:border-white/10 bg-[#F8F5EF] dark:bg-[#0E1512] p-1 gap-1">
+            <button
+              type="button"
+              onClick={() => setChatMode('ai')}
+              className={`py-1.5 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
+                chatMode === 'ai'
+                  ? 'bg-[#00552B] text-white'
+                  : 'text-[#202020]/70 dark:text-[#F1EFEA]/70 hover:bg-white/70 dark:hover:bg-white/5'
+              }`}
+            >
+              {t('Trợ lý AI Barista', 'AI Barista')}
+            </button>
+            <button
+              type="button"
+              onClick={() => setChatMode('live_cskh')}
+              className={`py-1.5 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
+                chatMode === 'live_cskh'
+                  ? 'bg-[#00552B] text-white'
+                  : 'text-[#202020]/70 dark:text-[#F1EFEA]/70 hover:bg-white/70 dark:hover:bg-white/5'
+              }`}
+            >
+              {t('Chat CSKH Trực Tiếp', 'Live Support Chat')}
+            </button>
+          </div>
+
+          {chatMode === 'live_cskh' ? (
+            <div className="p-2 bg-[#F8F5EF]/60 dark:bg-[#0E1512]">
+              <LiveSupportChatPanel compact onActionTriggered={() => setChatOpen(false)} />
+            </div>
+          ) : (
+            <>
           {/* Messages */}
           <div className="flex-1 overflow-y-auto p-3.5 space-y-3 text-xs bg-[#F8F5EF]/60 dark:bg-[#0E1512]">
             {messages.map((m) => (
@@ -754,6 +791,8 @@ export const FloatingAssistDock: React.FC = () => {
               <Send className="w-4 h-4" />
             </button>
           </form>
+            </>
+          )}
         </div>
       )}
 
@@ -858,6 +897,7 @@ export const FloatingAssistDock: React.FC = () => {
                       type="button"
                       onClick={() => {
                         setHubOpen(false);
+                        setChatMode('ai');
                         setChatOpen(true);
                       }}
                       className="w-full px-3 py-2.5 rounded-xl bg-[#00552B] hover:bg-[#003D25] text-white font-semibold flex items-center justify-between gap-2 cursor-pointer transition-colors"
@@ -870,6 +910,32 @@ export const FloatingAssistDock: React.FC = () => {
                         AI
                       </span>
                     </button>
+
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setHubOpen(false);
+                          setChatMode('live_cskh');
+                          setChatOpen(true);
+                        }}
+                        className="px-2.5 py-2 rounded-xl border border-[#00552B]/25 dark:border-[#C6A667]/30 bg-white dark:bg-[#16221C] hover:border-[#00552B] text-[#00552B] dark:text-[#E6C987] text-[11px] font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                      >
+                        <Headphones className="w-3.5 h-3.5 shrink-0" />
+                        <span className="truncate">{t('CSKH Live', 'Live CSKH')}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setHubOpen(false);
+                          setNavigatorOpen(true);
+                        }}
+                        className="px-2.5 py-2 rounded-xl border border-[#00552B]/25 dark:border-[#C6A667]/30 bg-white dark:bg-[#16221C] hover:border-[#00552B] text-[#00552B] dark:text-[#E6C987] text-[11px] font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                      >
+                        <Compass className="w-3.5 h-3.5 shrink-0" />
+                        <span className="truncate">{t('Tìm Nhanh', 'Navigator')}</span>
+                      </button>
+                    </div>
 
                     {/* Pinned Favorite Tools (1-Tap Launch & Full Customizer inside ROAR Hub) */}
                     <div className="rounded-xl bg-[#F8F5EF] dark:bg-white/5 border border-[#202020]/10 dark:border-white/10 p-2 space-y-2">
@@ -1688,6 +1754,7 @@ export const FloatingAssistDock: React.FC = () => {
           </div>
         );
       })()}
+      <SmartEcosystemNavigatorModal open={navigatorOpen} onClose={() => setNavigatorOpen(false)} />
     </>
   );
 };
