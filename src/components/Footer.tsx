@@ -740,9 +740,21 @@ export const Footer: React.FC = () => {
 
         return (
           <div className="max-w-[1280px] mx-auto px-4 sm:px-6 sm:pr-20 lg:pr-24 pt-3 pb-6 lg:pb-4 flex flex-col md:flex-row items-center justify-between gap-3 text-xs text-[#F8F5EF]/60">
-            <p className="text-center md:text-left">
-              © {new Date().getFullYear()} ROAR COFFEE®. {t('Bảo lưu mọi quyền.', 'All rights reserved.')}
-            </p>
+            <div className="flex flex-wrap items-center justify-center md:justify-start gap-x-2 gap-y-1 text-center md:text-left">
+              <span>
+                © {new Date().getFullYear()} ROAR COFFEE®. {t('Bảo lưu mọi quyền.', 'All rights reserved.')}
+              </span>
+              <span className="opacity-30" aria-hidden="true">·</span>
+              <span
+                className="font-mono text-[11px] text-[#C6A667]/90 tracking-wide"
+                title={t(
+                  `Phiên bản v${__APP_VERSION__} (Build ${__APP_BUILD_DATE__})`,
+                  `Version v${__APP_VERSION__} (Build ${__APP_BUILD_DATE__})`
+                )}
+              >
+                v{__APP_VERSION__}
+              </span>
+            </div>
 
             {/* Social Media Icons */}
             {socialLinks.length > 0 && (
