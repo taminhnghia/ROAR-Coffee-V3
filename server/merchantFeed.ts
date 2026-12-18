@@ -3,7 +3,7 @@ import {
   getProductCategoryLabel,
   resolveProductCategories,
   type ProductCategoryKey,
-} from '../src/lib/productCategories';
+} from '../src/lib/productCategories.ts';
 
 interface ProductFeedRow {
   id: number;

@@ -1,6 +1,6 @@
 import type { Express, Request, Response } from 'express';
 import crypto from 'crypto';
-import type { NexoTier1State } from '../../src/nexo-erp/types/nexoTier1.js';
+import type { NexoTier1State } from '../../src/nexo-erp/types/nexoTier1.ts';
 
 interface MemberSessionInfo {
   payload?: { username?: string; role?: string };

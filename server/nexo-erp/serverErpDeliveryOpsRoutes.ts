@@ -9,19 +9,19 @@ import type {
   ErpJournalEntry,
   ErpStoreRemittance,
   ErpSuiteState,
-} from '../../src/nexo-erp/types/erpTypes.js';
-import type { ErpRouterDeps } from './serverErpRoutes.js';
-import { hydrateSupplyChainState } from './serverErpSupplyChainRoutes.js';
-import { hydrateProcSalesProState } from './serverErpProcSalesProRoutes.js';
-import { hydrateWmsAcctProState } from './serverErpWmsAcctProRoutes.js';
-import { hydrateCatalogPricingState } from './serverErpCatalogPricingRoutes.js';
-import { hydrateEnterpriseState } from './serverErpEnterpriseRoutes.js';
+} from '../../src/nexo-erp/types/erpTypes.ts';
+import type { ErpRouterDeps } from './serverErpRoutes.ts';
+import { hydrateSupplyChainState } from './serverErpSupplyChainRoutes.ts';
+import { hydrateProcSalesProState } from './serverErpProcSalesProRoutes.ts';
+import { hydrateWmsAcctProState } from './serverErpWmsAcctProRoutes.ts';
+import { hydrateCatalogPricingState } from './serverErpCatalogPricingRoutes.ts';
+import { hydrateEnterpriseState } from './serverErpEnterpriseRoutes.ts';
 import {
   DELIVERY_VEHICLE_PROFILES,
   optimizeDeliveryRouteFree,
   resolveVnGeoPoint,
   type DeliveryVehicleType,
-} from '../../src/nexo-erp/data/vnDeliveryGeoCatalog.js';
+} from '../../src/nexo-erp/data/vnDeliveryGeoCatalog.ts';
 
 function uid(prefix: string): string {
   return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;

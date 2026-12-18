@@ -9,9 +9,9 @@ import type {
   ErpStoreRemittance,
   ErpSuiteState,
 } from '../../src/nexo-erp/types/erpTypes';
-import { getDefaultErpSuiteState, type ErpRouterDeps } from './serverErpRoutes.js';
-import { hydrateSupplyChainState } from './serverErpSupplyChainRoutes.js';
-import { isAccountingPeriodLocked } from './serverErpStoreOmniRoutes.js';
+import { getDefaultErpSuiteState, type ErpRouterDeps } from './serverErpRoutes.ts';
+import { hydrateSupplyChainState } from './serverErpSupplyChainRoutes.ts';
+import { isAccountingPeriodLocked } from './serverErpStoreOmniRoutes.ts';
 
 function uid(prefix: string): string {
   return `${prefix}_${Date.now().toString(36)}_${crypto.randomBytes(2).toString('hex')}`;

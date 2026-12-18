@@ -12,6 +12,9 @@ interface MediaImageProps {
   aspectClass?: string;
   brandMark?: MediaBrandMark;
   priority?: boolean;
+  sizes?: string;
+  width?: number;
+  height?: number;
 }
 
 const BRAND_MARK_POSITION_CLASSES: Record<Exclude<MediaBrandMark, 'none'>, string> = {
@@ -28,8 +31,12 @@ export const MediaImage: React.FC<MediaImageProps> = ({
   aspectClass = '',
   brandMark = 'none',
   priority = false,
+  sizes = '(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw',
+  width,
+  height,
 }) => {
   const [failed, setFailed] = useState(false);
+  const [loaded, setLoaded] = useState(priority);
   const src = resolveMediaUrl(imageKey);
 
   if (failed) {
@@ -47,9 +54,13 @@ export const MediaImage: React.FC<MediaImageProps> = ({
     <img
       src={src}
       alt={alt}
+      sizes={sizes}
+      width={width}
+      height={height}
       referrerPolicy="no-referrer"
+      onLoad={() => setLoaded(true)}
       onError={() => setFailed(true)}
-      className={className}
+      className={`${className} transition-opacity duration-200 ${loaded ? 'opacity-100' : 'opacity-0'}`}
       loading={priority ? 'eager' : 'lazy'}
       decoding={priority ? 'sync' : 'async'}
       fetchPriority={priority ? 'high' : 'auto'}

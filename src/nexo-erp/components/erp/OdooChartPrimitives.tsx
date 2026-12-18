@@ -2,13 +2,13 @@ import React, { useState } from 'react';
 import { ArrowUpRight } from 'lucide-react';
 
 export const ODOO_PALETTE = [
-  '#86C5F8', // Odoo sky blue
-  '#F9A8B8', // Odoo coral pink
-  '#7BD8C2', // Odoo mint teal
-  '#FBD38D', // Odoo warm amber
-  '#B8A9FA', // Odoo soft violet
-  '#93C5FD', // light azure
-  '#FCA5A5', // soft rose
+  '#00552B', // ROAR Forest Green
+  '#C6A667', // ROAR Champagne Gold
+  '#1E7E4D', // ROAR Botanical Emerald
+  '#8C6D32', // ROAR Bronze Roast
+  '#003D25', // ROAR Deep Forest
+  '#D9BC7E', // ROAR Warm Sand Gold
+  '#4D8C6A', // ROAR Highland Leaf
 ];
 
 export interface OdooKpiCardProps {
@@ -34,17 +34,17 @@ export const OdooKpiCard: React.FC<OdooKpiCardProps> = ({
 }) => {
   const toneCls =
     valueTone === 'emerald'
-      ? 'text-[#00875A] dark:text-emerald-400'
+      ? 'text-[#00552B] dark:text-[#6EE7A8]'
       : valueTone === 'rose'
         ? 'text-rose-600 dark:text-rose-400'
         : valueTone === 'amber'
-          ? 'text-amber-600 dark:text-amber-400'
+          ? 'text-[#8C6D32] dark:text-[#E5C67E]'
           : valueTone === 'sky'
-            ? 'text-sky-600 dark:text-sky-400'
-            : 'text-slate-800 dark:text-slate-100';
+            ? 'text-[#003D25] dark:text-[#C6A667]'
+            : 'text-[#202020] dark:text-[#F1EFEA]';
 
   const interactiveCls = onClick
-    ? 'cursor-pointer hover:border-sky-400 hover:shadow-[0_4px_12px_rgba(14,165,233,0.12)] transition-all group'
+    ? 'cursor-pointer hover:border-[#00552B] dark:hover:border-[#C6A667] hover:shadow-[0_4px_12px_rgba(0,85,43,0.12)] transition-all group'
     : '';
 
   const content = (
@@ -54,7 +54,7 @@ export const OdooKpiCard: React.FC<OdooKpiCardProps> = ({
           {label}
         </span>
         {onClick && (
-          <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-slate-300 group-hover:text-sky-600 transition-colors dark:text-slate-600 dark:group-hover:text-sky-400" />
+          <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-slate-300 group-hover:text-[#00552B] transition-colors dark:text-slate-600 dark:group-hover:text-[#C6A667]" />
         )}
       </div>
       <div className={`mt-1.5 font-mono text-2xl font-bold tracking-tight tabular-nums ${toneCls}`}>
@@ -69,7 +69,7 @@ export const OdooKpiCard: React.FC<OdooKpiCardProps> = ({
         <div
           className={`mt-1 text-[10px] font-medium tabular-nums truncate ${
             deltaPositive === true
-              ? 'text-emerald-600 dark:text-emerald-400'
+              ? 'text-[#00552B] dark:text-[#6EE7A8]'
               : deltaPositive === false
                 ? 'text-rose-600 dark:text-rose-400'
                 : 'text-slate-400'
@@ -87,7 +87,7 @@ export const OdooKpiCard: React.FC<OdooKpiCardProps> = ({
         type="button"
         onClick={onClick}
         title={linkHint || `Mở phân hệ liên quan — ${label}`}
-        className={`w-full rounded-lg border border-slate-200/90 bg-white px-4 py-3 text-center shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:border-slate-800 dark:bg-slate-900 ${interactiveCls}`}
+        className={`w-full rounded-lg border border-[#00552B]/15 bg-white px-4 py-3 text-center shadow-[0_1px_2px_rgba(0,61,37,0.04)] dark:border-[#C6A667]/20 dark:bg-[#131E19] ${interactiveCls}`}
       >
         {content}
       </button>
@@ -95,7 +95,7 @@ export const OdooKpiCard: React.FC<OdooKpiCardProps> = ({
   }
 
   return (
-    <div className="rounded-lg border border-slate-200/90 bg-white px-4 py-3 text-center shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:border-slate-800 dark:bg-slate-900">
+    <div className="rounded-lg border border-[#00552B]/15 bg-white px-4 py-3 text-center shadow-[0_1px_2px_rgba(0,61,37,0.04)] dark:border-[#C6A667]/20 dark:bg-[#131E19]">
       {content}
     </div>
   );
@@ -107,7 +107,7 @@ const CardLinkAction: React.FC<{ label?: string; onClick?: () => void }> = ({ la
     <button
       type="button"
       onClick={onClick}
-      className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-semibold text-sky-700 hover:bg-sky-50 cursor-pointer whitespace-nowrap dark:text-sky-400 dark:hover:bg-sky-950/50"
+      className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-semibold text-[#00552B] hover:bg-[#00552B]/10 cursor-pointer whitespace-nowrap dark:text-[#C6A667] dark:hover:bg-[#C6A667]/15"
     >
       <span>{label || 'Mở phân hệ'}</span>
       <ArrowUpRight className="h-3 w-3" />
@@ -401,24 +401,24 @@ export const OdooBarChart: React.FC<{
         {title && <h4 className="text-xs font-bold text-sky-700 dark:text-sky-400">{title}</h4>}
         <div className="flex flex-wrap items-center gap-3 text-[10px] text-slate-500">
           <span className="inline-flex items-center gap-1">
-            <span className="h-2 w-2 rounded-xs bg-[#86C5F8]" />
+            <span className="h-2 w-2 rounded-xs bg-[#00552B]" />
             {seriesNames[0]}
           </span>
           {has2 && seriesNames[1] && (
             <span className="inline-flex items-center gap-1">
-              <span className="h-2 w-2 rounded-xs bg-[#F9A8B8]" />
+              <span className="h-2 w-2 rounded-xs bg-[#C6A667]" />
               {seriesNames[1]}
             </span>
           )}
           {has3 && seriesNames[2] && (
             <span className="inline-flex items-center gap-1">
-              <span className="h-2 w-2 rounded-xs bg-[#7BD8C2]" />
+              <span className="h-2 w-2 rounded-xs bg-[#1E7E4D]" />
               {seriesNames[2]}
             </span>
           )}
           {hasLine && lineName && (
             <span className="inline-flex items-center gap-1">
-              <span className="h-0.5 w-3 bg-[#F472B6]" />
+              <span className="h-0.5 w-3 bg-[#8C6D32]" />
               {lineName}
             </span>
           )}
@@ -499,12 +499,12 @@ export const OdooBarChart: React.FC<{
                     onClick={clickFn}
                     className={clickFn ? 'cursor-pointer' : undefined}
                   >
-                    <rect x={cx - barW / 2} y={y1} width={barW} height={Math.max(1, h1)} fill="#86C5F8" rx={2} />
+                    <rect x={cx - barW / 2} y={y1} width={barW} height={Math.max(1, h1)} fill="#00552B" rx={2} />
                     {has2 && h2 > 0 && (
-                      <rect x={cx - barW / 2} y={y2} width={barW} height={Math.max(1, h2)} fill="#F9A8B8" rx={2} />
+                      <rect x={cx - barW / 2} y={y2} width={barW} height={Math.max(1, h2)} fill="#C6A667" rx={2} />
                     )}
                     {has3 && h3 > 0 && (
-                      <rect x={cx - barW / 2} y={y3} width={barW} height={Math.max(1, h3)} fill="#7BD8C2" rx={2} />
+                      <rect x={cx - barW / 2} y={y3} width={barW} height={Math.max(1, h3)} fill="#1E7E4D" rx={2} />
                     )}
                     <text x={cx} y={h - 10} textAnchor="middle" className="fill-slate-500 text-[9px]">
                       {d.label.length > 10 ? `${d.label.slice(0, 9)}…` : d.label}
@@ -530,7 +530,7 @@ export const OdooBarChart: React.FC<{
                     y={y1}
                     width={barW}
                     height={Math.max(1, h1)}
-                    fill="#86C5F8"
+                    fill="#00552B"
                     rx={2}
                   />
                   {has2 && (
@@ -539,7 +539,7 @@ export const OdooBarChart: React.FC<{
                       y={y2}
                       width={barW}
                       height={Math.max(1, h2)}
-                      fill="#F9A8B8"
+                      fill="#C6A667"
                       rx={2}
                     />
                   )}
@@ -864,11 +864,11 @@ export const OdooPyramidChart: React.FC<{
         {title && <h4 className="text-xs font-bold text-sky-700 dark:text-sky-400">{title}</h4>}
         <div className="flex items-center gap-3 text-[10px] text-slate-500">
           <span className="inline-flex items-center gap-1">
-            <span className="h-2 w-2 rounded-xs bg-[#86C5F8]" />
+            <span className="h-2 w-2 rounded-xs bg-[#00552B]" />
             {leftLabel}
           </span>
           <span className="inline-flex items-center gap-1">
-            <span className="h-2 w-2 rounded-xs bg-[#F9A8B8]" />
+            <span className="h-2 w-2 rounded-xs bg-[#C6A667]" />
             {rightLabel}
           </span>
           <CardLinkAction label={headerActionLabel} onClick={onHeaderAction} />
@@ -884,7 +884,7 @@ export const OdooPyramidChart: React.FC<{
                 <span className="font-mono text-[10px] text-slate-500 tabular-nums">{r.leftVal}</span>
                 <div className="flex h-4 w-full justify-end overflow-hidden rounded-xs bg-slate-100 dark:bg-slate-800">
                   <div
-                    className="h-full bg-[#86C5F8]"
+                    className="h-full bg-[#00552B]"
                     style={{ width: `${Math.round((r.leftVal / maxV) * 100)}%` }}
                   />
                 </div>
@@ -895,7 +895,7 @@ export const OdooPyramidChart: React.FC<{
               <div className="col-span-4 flex items-center gap-1.5">
                 <div className="flex h-4 w-full overflow-hidden rounded-xs bg-slate-100 dark:bg-slate-800">
                   <div
-                    className="h-full bg-[#F9A8B8]"
+                    className="h-full bg-[#C6A667]"
                     style={{ width: `${Math.round((r.rightVal / maxV) * 100)}%` }}
                   />
                 </div>

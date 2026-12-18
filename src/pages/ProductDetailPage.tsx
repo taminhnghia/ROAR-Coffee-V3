@@ -98,7 +98,9 @@ export const ProductDetailPage: React.FC = () => {
   const [giftModalOpen, setGiftModalOpen] = useState(false);
   const [giftModalMode, setGiftModalMode] = useState<'self' | 'gift'>('gift');
   const [voucherCatalog, setVoucherCatalog] = useState<Product[]>([]);
-  const [openFaqIdx, setOpenFaqIdx] = useState<number | null>(0);
+  const [openFaqIdx, setOpenFaqIdx] = useState<number | null>(null);
+  const [faqSectionOpen, setFaqSectionOpen] = useState(false);
+  const [journalSectionOpen, setJournalSectionOpen] = useState(false);
   const [linkCopied, setLinkCopied] = useState(false);
   const [showStickyBuy, setShowStickyBuy] = useState(false);
   const buyBoxRef = useRef<HTMLDivElement | null>(null);
@@ -2603,18 +2605,30 @@ export const ProductDetailPage: React.FC = () => {
               ];
 
         return (
-          <section className="bg-white dark:bg-[#16221C] rounded-xl border border-[#202020]/10 dark:border-white/10 p-4 sm:p-5 space-y-3.5">
-            <ScrollReveal variant="header" className="flex items-center gap-2">
-              <HelpCircle className="w-4 h-4 text-[#00552B] dark:text-[#C6A667]" />
-              <h2 className="text-lg sm:text-xl font-bold text-[#202020] dark:text-[#F1EFEA]">
-                {t('Câu hỏi Thường gặp Về Sản phẩm', 'Product & Brewing FAQ')}
-              </h2>
-            </ScrollReveal>
-            <div className="divide-y divide-[#202020]/10 dark:divide-white/10">
+          <section className="bg-white dark:bg-[#16221C] rounded-xl border border-[#202020]/10 dark:border-white/10 overflow-hidden roar-cv-auto">
+            <button
+              type="button"
+              onClick={() => setFaqSectionOpen((v) => !v)}
+              aria-expanded={faqSectionOpen}
+              className="w-full px-4 py-3 sm:px-5 flex items-center justify-between gap-3 text-left hover:bg-[#F8F5EF]/60 dark:hover:bg-white/[0.03] transition-colors cursor-pointer"
+            >
+              <span className="flex items-center gap-2 min-w-0">
+                <HelpCircle className="w-4 h-4 text-[#00552B] dark:text-[#C6A667] shrink-0" />
+                <span className="text-sm sm:text-base font-bold text-[#202020] dark:text-[#F1EFEA] truncate">
+                  {t(`Câu hỏi Thường gặp Về Sản phẩm (${faqList.length})`, `Product & Brewing FAQ (${faqList.length})`)}
+                </span>
+              </span>
+              <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#00552B] dark:text-[#C6A667] shrink-0 whitespace-nowrap">
+                <span>{faqSectionOpen ? t('Thu gọn', 'Hide') : t('Xem câu hỏi', 'Expand')}</span>
+                <ChevronDown className={`w-4 h-4 transition-transform duration-200 ${faqSectionOpen ? 'rotate-180' : ''}`} />
+              </span>
+            </button>
+            {faqSectionOpen && (
+            <div className="border-t border-[#202020]/10 dark:border-white/10 px-4 py-2 sm:px-5 divide-y divide-[#202020]/10 dark:divide-white/10">
               {faqList.map((item, idx) => {
                 const isOpen = openFaqIdx === idx;
                 return (
-                  <div key={idx} className="py-2.5 first:pt-0.5 last:pb-0.5">
+                  <div key={idx} className="py-2.5 first:pt-1 last:pb-1">
                     <button
                       type="button"
                       onClick={() => setOpenFaqIdx(isOpen ? null : idx)}
@@ -2633,60 +2647,73 @@ export const ProductDetailPage: React.FC = () => {
                 );
               })}
             </div>
+            )}
           </section>
         );
       })()}
 
-      {/* Deepen Your Knowledge — Bidirectional Journal Discovery */}
+      {/* Deepen Your Knowledge — Collapsible Bidirectional Journal Discovery */}
       {matchedJournalArticles.length > 0 && (
-        <section className="space-y-3.5">
-          <ScrollReveal variant="header" className="flex flex-wrap items-end justify-between gap-3">
-            <div>
-              <p className="text-[11px] uppercase tracking-[0.22em] text-[#00552B] dark:text-[#C6A667] font-semibold flex items-center gap-1.5">
-                <BookOpen className="w-3.5 h-3.5" />
-                ROAR COFFEE JOURNAL
-              </p>
-              <h2 className="text-lg sm:text-xl font-bold text-[#202020] dark:text-[#F1EFEA] mt-0.5">
-                {t('Tìm hiểu thêm về cà phê này', 'Deepen Your Knowledge')}
-              </h2>
+        <section className="rounded-xl bg-white dark:bg-[#16221C] border border-[#202020]/10 dark:border-white/10 overflow-hidden roar-cv-auto">
+          <button
+            type="button"
+            onClick={() => setJournalSectionOpen((v) => !v)}
+            aria-expanded={journalSectionOpen}
+            className="w-full px-4 py-3 sm:px-5 flex items-center justify-between gap-3 text-left hover:bg-[#F8F5EF]/60 dark:hover:bg-white/[0.03] transition-colors cursor-pointer"
+          >
+            <span className="flex items-center gap-2 min-w-0">
+              <BookOpen className="w-4 h-4 text-[#00552B] dark:text-[#C6A667] shrink-0" />
+              <span className="text-sm sm:text-base font-bold text-[#202020] dark:text-[#F1EFEA] truncate">
+                {t(`Bài viết kiến thức liên quan (${matchedJournalArticles.length})`, `Deepen Your Knowledge (${matchedJournalArticles.length} Articles)`)}
+              </span>
+            </span>
+            <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#00552B] dark:text-[#C6A667] shrink-0 whitespace-nowrap">
+              <span>{journalSectionOpen ? t('Thu gọn', 'Hide') : t('Đọc thêm', 'Expand')}</span>
+              <ChevronDown className={`w-4 h-4 transition-transform duration-200 ${journalSectionOpen ? 'rotate-180' : ''}`} />
+            </span>
+          </button>
+          {journalSectionOpen && (
+          <div className="border-t border-[#202020]/10 dark:border-white/10 p-4 sm:p-5 space-y-3.5 bg-[#F8F5EF]/40 dark:bg-[#0E1512]/40">
+            <div className="flex justify-end">
+              <Link
+                to={localePath('/journal')}
+                className="text-xs font-semibold text-[#00552B] dark:text-[#C6A667] hover:underline whitespace-nowrap"
+              >
+                {t('Khám phá thư viện kiến thức B001–B050 →', 'Explore B001–B050 Journal →')}
+              </Link>
             </div>
-            <Link
-              to={localePath('/journal')}
-              className="text-xs font-semibold text-[#00552B] dark:text-[#C6A667] hover:underline whitespace-nowrap"
-            >
-              {t('Khám phá thư viện kiến thức B001–B050 →', 'Explore B001–B050 Journal →')}
-            </Link>
-          </ScrollReveal>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3.5">
-            {matchedJournalArticles.map((art, idx) => (
-              <ScrollReveal key={art.slug} variant="card" staggerIndex={idx} columns={4} className="h-full">
-                <Link
-                  to={localePath(`/journal/${art.slug}`)}
-                  className="group h-full bg-white dark:bg-[#16221C] rounded-xl border border-[#202020]/10 dark:border-white/10 p-4 flex flex-col justify-between gap-2.5 hover:border-[#00552B]/40 dark:hover:border-[#C6A667]/40 hover:-translate-y-0.5 transition-all"
-                >
-                  <div className="space-y-1.5">
-                    <p className="text-[11px] font-medium text-[#202020]/55 dark:text-[#F1EFEA]/55">
-                      <span className="font-mono font-bold text-[#00552B] dark:text-[#C6A667]">
-                        {art.nodeMeta?.code || 'JOURNAL'}
-                      </span>
-                      {' · '}
-                      <span>{localizeJournalCategory(art.category, lang)}</span>
-                      {art.reading_time ? ` · ${art.reading_time}` : ''}
-                    </p>
-                    <h3 className="text-sm font-bold text-[#202020] dark:text-[#F1EFEA] leading-snug line-clamp-2 group-hover:text-[#00552B] dark:group-hover:text-[#C6A667] transition-colors">
-                      {lang === 'vi' ? art.title_vi : art.title_en}
-                    </h3>
-                    <p className="text-xs text-[#202020]/65 dark:text-[#F1EFEA]/65 leading-relaxed line-clamp-2">
-                      {lang === 'vi' ? art.excerpt_vi : art.excerpt_en}
-                    </p>
-                  </div>
-                  <span className="text-xs font-semibold text-[#00552B] dark:text-[#C6A667] inline-flex items-center gap-1 pt-0.5">
-                    {t('Đọc bài phân tích', 'Read Analysis')} →
-                  </span>
-                </Link>
-              </ScrollReveal>
-            ))}
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3.5">
+              {matchedJournalArticles.map((art, idx) => (
+                <ScrollReveal key={art.slug} variant="card" staggerIndex={idx} columns={4} className="h-full">
+                  <Link
+                    to={localePath(`/journal/${art.slug}`)}
+                    className="group h-full bg-white dark:bg-[#16221C] rounded-xl border border-[#202020]/10 dark:border-white/10 p-4 flex flex-col justify-between gap-2.5 hover:border-[#00552B]/40 dark:hover:border-[#C6A667]/40 hover:-translate-y-0.5 transition-all"
+                  >
+                    <div className="space-y-1.5">
+                      <p className="text-[11px] font-medium text-[#202020]/55 dark:text-[#F1EFEA]/55">
+                        <span className="font-mono font-bold text-[#00552B] dark:text-[#C6A667]">
+                          {art.nodeMeta?.code || 'JOURNAL'}
+                        </span>
+                        {' · '}
+                        <span>{localizeJournalCategory(art.category, lang)}</span>
+                        {art.reading_time ? ` · ${art.reading_time}` : ''}
+                      </p>
+                      <h3 className="text-sm font-bold text-[#202020] dark:text-[#F1EFEA] leading-snug line-clamp-2 group-hover:text-[#00552B] dark:group-hover:text-[#C6A667] transition-colors">
+                        {lang === 'vi' ? art.title_vi : art.title_en}
+                      </h3>
+                      <p className="text-xs text-[#202020]/65 dark:text-[#F1EFEA]/65 leading-relaxed line-clamp-2">
+                        {lang === 'vi' ? art.excerpt_vi : art.excerpt_en}
+                      </p>
+                    </div>
+                    <span className="text-xs font-semibold text-[#00552B] dark:text-[#C6A667] inline-flex items-center gap-1 pt-0.5">
+                      {t('Đọc bài phân tích', 'Read Analysis')} →
+                    </span>
+                  </Link>
+                </ScrollReveal>
+              ))}
+            </div>
           </div>
+          )}
         </section>
       )}
 

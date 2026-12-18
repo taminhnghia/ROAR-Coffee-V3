@@ -20,6 +20,10 @@ import { safeReadApiJson } from '../../utils/safeApiJson';
 import { ErpStagePipeline } from '../ui/CompactTabBar';
 import { computeClientChannelPrice } from './ErpChannelPricingMarginTab';
 import { ErpSmartProductPicker, type SmartProductOption } from './ErpSmartProductPicker';
+import {
+  ErpPartnerDirectoryPicker,
+  type PartnerDirectoryOption,
+} from './ErpPartnerDirectoryPicker';
 
 interface ErpSalesOrderFormSheetProps {
   state: ErpSuiteState;
@@ -164,8 +168,26 @@ export const ErpSalesOrderFormSheet: React.FC<ErpSalesOrderFormSheetProps> = ({
     return Array.from(set);
   }, [state.salesCommissionRules, state.employeeContracts, state.salesOrders]);
 
+  const salesPartnerOptions = useMemo<PartnerDirectoryOption[]>(() => {
+    const out: PartnerDirectoryOption[] = [];
+    for (const c of customerDirectory) {
+      const isLoyalty = (state.loyaltyMembers || []).some(
+        (m) => m.fullName.toLowerCase() === c.name.toLowerCase()
+      );
+      out.push({
+        id: `erp_so_cust_${c.name.toLowerCase()}`,
+        name: c.name,
+        phone: c.phone,
+        code: c.code,
+        address: c.address,
+        channel: c.channel,
+        source: isLoyalty ? 'loyalty' : 'erp_customer',
+      });
+    }
+    return out;
+  }, [customerDirectory, state.loyaltyMembers]);
+
   // Form header fields
-  const [selectedCustomerPreset, setSelectedCustomerPreset] = useState<string>('');
   const [customerName, setCustomerName] = useState('');
   const [customerCode, setCustomerCode] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
@@ -348,16 +370,17 @@ export const ErpSalesOrderFormSheet: React.FC<ErpSalesOrderFormSheetProps> = ({
     setLines((prev) => prev.map((l) => computeWithPricelist(l, pl)));
   };
 
-  const handleSelectCustomer = (val: string) => {
-    setSelectedCustomerPreset(val);
-    if (val === '__custom__' || !val) return;
-    const found = customerDirectory.find((c) => c.name === val);
-    if (found) {
-      setCustomerName(found.name);
-      if (found.phone) setCustomerPhone(found.phone);
-      if (found.address) setDeliveryAddress(found.address);
-      if (found.code) setCustomerCode(found.code);
-      setChannel(found.channel);
+  const handleSelectPartnerOption = (partner: PartnerDirectoryOption) => {
+    setCustomerName(partner.name);
+    if (partner.phone) setCustomerPhone(partner.phone);
+    if (partner.address) setDeliveryAddress(partner.address);
+    if (partner.code) setCustomerCode(partner.code);
+    if (partner.channel) {
+      setChannel(partner.channel);
+    } else if (partner.source === 'b2b_member' || partner.source === 'b2b_lead') {
+      setChannel('fnb_b2b');
+    } else if (partner.source === 'web_member' || partner.source === 'loyalty' || partner.source === 'web_customer') {
+      setChannel('retail_store');
     }
   };
 
@@ -676,35 +699,18 @@ export const ErpSalesOrderFormSheet: React.FC<ErpSalesOrderFormSheetProps> = ({
           <div className="space-y-3">
             <div className="grid grid-cols-12 items-center gap-2">
               <label className="col-span-4 font-medium text-slate-600 dark:text-slate-400">
-                Chọn Khách hàng có sẵn
+                Khách hàng / Thành viên <span className="text-rose-500">*</span>
               </label>
-              <select
-                value={selectedCustomerPreset}
-                onChange={(e) => handleSelectCustomer(e.target.value)}
-                className="col-span-8 h-9 rounded-lg border border-slate-200 bg-white px-2.5 text-xs dark:border-slate-700 dark:bg-slate-950"
-              >
-                <option value="">-- Chọn từ danh bạ KH / Đại lý / Siêu thị --</option>
-                {customerDirectory.map((c) => (
-                  <option key={c.name} value={c.name}>
-                    {c.name}
-                    {c.phone ? ` (${c.phone})` : ''}
-                  </option>
-                ))}
-                <option value="__custom__">+ Nhập khách hàng mới bên dưới</option>
-              </select>
-            </div>
-
-            <div className="grid grid-cols-12 items-center gap-2">
-              <label className="col-span-4 font-medium text-slate-600 dark:text-slate-400">
-                Tên Khách hàng <span className="text-rose-500">*</span>
-              </label>
-              <input
-                type="text"
-                value={customerName}
-                onChange={(e) => setCustomerName(e.target.value)}
-                placeholder="VD: NPP Đại lý Hoàng Gia Q.7 / Chuỗi Siêu thị Xanh..."
-                className="col-span-8 h-9 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium dark:border-slate-700 dark:bg-slate-950"
-              />
+              <div className="col-span-8">
+                <ErpPartnerDirectoryPicker
+                  mode="sales"
+                  value={customerName}
+                  onChangeName={setCustomerName}
+                  onSelectPartner={handleSelectPartnerOption}
+                  localOptions={salesPartnerOptions}
+                  placeholder="Chọn từ danh sách Khách hàng & Thành viên hoặc nhập tên..."
+                />
+              </div>
             </div>
 
             <div className="grid grid-cols-12 items-center gap-2">

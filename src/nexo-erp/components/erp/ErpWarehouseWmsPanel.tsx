@@ -33,6 +33,7 @@ import { ErpWms3plWavePanel } from './ErpWms3plWavePanel';
 import { ErpWarehouseNetworkRoutesTab } from './ErpWarehouseNetworkRoutesTab';
 import type { ErpDetailTarget } from './ErpRecordDetailDrawer';
 import { ErpDocLink } from '../../utils/erpDirectLink';
+import { resolveErpProductImage } from '../../utils/erpProductImage';
 
 interface ErpWarehouseWmsPanelProps {
   state: ErpSuiteState;
@@ -116,6 +117,17 @@ export const ErpWarehouseWmsPanel: React.FC<ErpWarehouseWmsPanelProps> = ({
   const stockLots = state.stockLots || [];
   const stockMoves = state.stockMoves || [];
   const transfers = state.warehouseTransfers || [];
+  const catalogBySku = useMemo(() => {
+    const map = new Map<string, { imageUrl?: string; catalogGroupKey?: string; subCategory?: string }>();
+    for (const p of state.productCatalog || []) {
+      map.set(String(p.sku || '').toUpperCase(), {
+        imageUrl: p.imageUrl,
+        catalogGroupKey: p.catalogGroupKey,
+        subCategory: p.subCategory,
+      });
+    }
+    return map;
+  }, [state.productCatalog]);
 
   const runMutation = async (
     url: string,
@@ -1295,11 +1307,27 @@ export const ErpWarehouseWmsPanel: React.FC<ErpWarehouseWmsPanelProps> = ({
                     return (
                       <tr key={lot.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
                         <td className="px-3 py-2.5">
-                          <div className="font-semibold text-slate-900 dark:text-slate-100">
-                            {lot.productName}
-                          </div>
-                          <div className="font-mono-num text-[11px] text-slate-500">
-                            {lot.sku} · {lot.lotNumber} · NSX: {lot.mfgDate}
+                          <div className="flex items-center gap-2.5">
+                            <img
+                              src={resolveErpProductImage({
+                                ...catalogBySku.get(lot.sku.toUpperCase()),
+                                sku: lot.sku,
+                                productName: lot.productName,
+                                category: lot.category,
+                              })}
+                              alt={lot.productName}
+                              loading="lazy"
+                              referrerPolicy="no-referrer"
+                              className="h-9 w-9 shrink-0 rounded-md border border-slate-200 bg-slate-50 object-cover dark:border-slate-700 dark:bg-slate-800"
+                            />
+                            <div className="min-w-0">
+                              <div className="font-semibold text-slate-900 dark:text-slate-100">
+                                {lot.productName}
+                              </div>
+                              <div className="font-mono-num text-[11px] text-slate-500">
+                                {lot.sku} · {lot.lotNumber} · NSX: {lot.mfgDate}
+                              </div>
+                            </div>
                           </div>
                         </td>
                         <td className="px-3 py-2.5 text-slate-600 dark:text-slate-300">
@@ -1398,9 +1426,24 @@ export const ErpWarehouseWmsPanel: React.FC<ErpWarehouseWmsPanelProps> = ({
                 return (
                   <tr key={r.key} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
                     <td className="px-3 py-2.5">
-                      <div className="font-semibold text-slate-900 dark:text-slate-100">{r.productName}</div>
-                      <div className="font-mono-num text-[11px] text-slate-500">
-                        {r.sku} · ĐVT: {r.unit}
+                      <div className="flex items-center gap-2.5">
+                        <img
+                          src={resolveErpProductImage({
+                            ...catalogBySku.get(r.sku.toUpperCase()),
+                            sku: r.sku,
+                            productName: r.productName,
+                          })}
+                          alt={r.productName}
+                          loading="lazy"
+                          referrerPolicy="no-referrer"
+                          className="h-9 w-9 shrink-0 rounded-md border border-slate-200 bg-slate-50 object-cover dark:border-slate-700 dark:bg-slate-800"
+                        />
+                        <div className="min-w-0">
+                          <div className="font-semibold text-slate-900 dark:text-slate-100">{r.productName}</div>
+                          <div className="font-mono-num text-[11px] text-slate-500">
+                            {r.sku} · ĐVT: {r.unit}
+                          </div>
+                        </div>
                       </div>
                     </td>
                     <td className="px-3 py-2.5 text-slate-600 dark:text-slate-300">{r.warehouseName}</td>

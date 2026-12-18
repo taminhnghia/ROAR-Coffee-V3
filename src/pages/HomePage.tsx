@@ -50,6 +50,7 @@ import {
   Wrench,
   Zap,
 } from 'lucide-react';
+import { QuickReorderRefillBar } from '../components/QuickReorderRefillBar';
 import {
   DEFAULT_GAME_CONFIGS,
   GAME_CATEGORIES,
@@ -1470,6 +1471,9 @@ export const HomePage: React.FC = () => {
   const [gcProc, setGcProc] = useState('HON');
   const [activePersonalitySlug, setActivePersonalitySlug] = useState<string>('tiger');
   const [experienceTab, setExperienceTab] = useState<'featured' | 'shop' | 'community' | 'play' | 'all'>('featured');
+  const [atelierOpen, setAtelierOpen] = useState(false);
+  const [labCommunityOpen, setLabCommunityOpen] = useState(false);
+  const [seoHubsOpen, setSeoHubsOpen] = useState(false);
 
   useEffect(() => {
     fetchProductsWithFallback()
@@ -1729,7 +1733,8 @@ export const HomePage: React.FC = () => {
       />
 
       {/* 1C. 5-SECOND 3-PATH INTENT ROUTER (Trial 99K · Daily/Office -15% · Café Wholesale & Corporate VAT) */}
-      <section className="max-w-[1280px] mx-auto px-4 sm:px-6 pt-4 pb-1">
+      <section className="max-w-[1280px] mx-auto px-4 sm:px-6 pt-4 pb-1 space-y-3">
+        <QuickReorderRefillBar />
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
           <Link
             to={localePath('/dung-thu-99k')}
@@ -3564,27 +3569,32 @@ export const HomePage: React.FC = () => {
         </ScrollReveal>
       </section>
 
-      {/* 8B. ROAR DIGITAL ATELIER — AI BARISTA LENS & 360° 3D STUDIO */}
-      <section className="max-w-[1280px] mx-auto px-4 sm:px-6 pb-8">
-        <div className="rounded-2xl bg-[#FAF8F4] dark:bg-[#131D18] border border-[#202020]/10 dark:border-white/10 p-5 sm:p-7">
-          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 pb-5 border-b border-[#202020]/10 dark:border-white/10">
-            <div>
-              <p className="text-[11px] font-mono uppercase tracking-[0.2em] text-[#00552B] dark:text-[#C6A667] font-semibold">
-                {t('ROAR DIGITAL ATELIER', 'ROAR DIGITAL ATELIER')}
+      {/* 8B. ROAR DIGITAL ATELIER — AI BARISTA LENS & 360° 3D STUDIO (Collapsible) */}
+      <section className="max-w-[1280px] mx-auto px-4 sm:px-6 pb-5 roar-cv-auto">
+        <div className="rounded-2xl bg-[#FAF8F4] dark:bg-[#131D18] border border-[#202020]/10 dark:border-white/10 overflow-hidden">
+          <button
+            type="button"
+            onClick={() => setAtelierOpen((v) => !v)}
+            aria-expanded={atelierOpen}
+            className="w-full px-4 py-3 sm:px-6 sm:py-3.5 flex items-center justify-between gap-3 text-left hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors cursor-pointer"
+          >
+            <div className="min-w-0">
+              <p className="text-[10.5px] font-mono uppercase tracking-[0.18em] text-[#00552B] dark:text-[#C6A667] font-semibold">
+                {t('ROAR DIGITAL ATELIER · AI BARISTA LENS · 3D 360° · B2B', 'ROAR DIGITAL ATELIER · AI LENS · 3D 360° · B2B')}
               </p>
-              <h3 className="font-serif text-xl sm:text-2xl font-bold text-[#141A17] dark:text-[#F5F2EB] mt-1">
+              <h3 className="font-serif text-base sm:text-lg font-bold text-[#141A17] dark:text-[#F5F2EB] mt-0.5 truncate">
                 {t('Công cụ Chuyên sâu dành cho Người yêu Cà phê & Chủ Quán', 'Interactive Studio for Coffee Lovers & Café Owners')}
               </h3>
             </div>
-            <p className="text-xs text-[#202020]/65 dark:text-[#F1EFEA]/65 max-w-md">
-              {t(
-                'Phân tích ảnh hạt & crema bằng AI, xoay 360° bao bì hộp quà 3D hoặc đặt bộ mẫu thử quán kèm báo giá sỉ tức thì.',
-                'Analyze beans & crema with AI Vision, inspect 360° 3D packaging, or request a bespoke café sample kit.'
-              )}
-            </p>
-          </div>
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-[#00552B]/20 dark:border-[#C6A667]/30 text-xs font-semibold text-[#00552B] dark:text-[#C6A667] shrink-0 whitespace-nowrap">
+              <span>{atelierOpen ? t('Thu gọn', 'Collapse') : t('Mở 4 công cụ', 'Expand 4 Tools')}</span>
+              <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${atelierOpen ? 'rotate-180' : ''}`} />
+            </span>
+          </button>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 pt-5">
+          {atelierOpen && (
+          <div className="px-4 pb-5 pt-4 sm:px-6 border-t border-[#202020]/10 dark:border-white/10">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
             {[
               {
                 tag: 'AI Vision',
@@ -3642,6 +3652,8 @@ export const HomePage: React.FC = () => {
               </Link>
             ))}
           </div>
+          </div>
+          )}
         </div>
       </section>
 
@@ -3912,21 +3924,40 @@ export const HomePage: React.FC = () => {
         </div>
       </section>
 
-      {/* 13.2. ROAR COFFEE LAB — TASTE QUIZ, FLAVOR WHEEL, GIFT BOX & LIVE BREW TIMER */}
-      <section className="max-w-[1280px] mx-auto px-4 sm:px-6 pt-5 sm:pt-6 pb-1 space-y-3.5">
-        <ScrollReveal variant="header" className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#00552B] dark:text-[#C6A667]">
-              {t('ROAR Coffee Lab · Trải Nghiệm Tương Tác', 'ROAR Coffee Lab · Interactive Sensory Tools')}
-            </p>
-            <h2 className="text-2xl sm:text-3xl font-bold text-[#202020] dark:text-[#F1EFEA] mt-1">
-              {t('Tìm Gu 30s · Bánh Xe Hương Vị · Tự Chọn Hộp Quà · Đồng Hồ Pha', '30s Taste Quiz · Flavor Wheel · Custom Gift Box · Live Brew Timer')}
-            </h2>
-          </div>
-          <Link to={localePath('/coffee-lab')} className="text-sm font-semibold text-[#00552B] dark:text-[#C6A667] hover:underline whitespace-nowrap">
-            {t('Mở ROAR Coffee Lab →', 'Open ROAR Coffee Lab →')}
-          </Link>
-        </ScrollReveal>
+      {/* 13.2 & 13.5. ROAR COFFEE LAB & COMMUNITY HUB (Collapsible to keep HomePage crisp & super fast) */}
+      <section className="max-w-[1280px] mx-auto px-4 sm:px-6 pt-4 pb-1 roar-cv-auto">
+        <div className="rounded-2xl bg-white dark:bg-[#16221C] border border-[#202020]/10 dark:border-white/10 overflow-hidden">
+          <button
+            type="button"
+            onClick={() => setLabCommunityOpen((v) => !v)}
+            aria-expanded={labCommunityOpen}
+            className="w-full px-4 py-3 sm:px-6 sm:py-3.5 flex items-center justify-between gap-3 text-left hover:bg-[#F8F5EF]/70 dark:hover:bg-white/[0.03] transition-colors cursor-pointer"
+          >
+            <div className="min-w-0">
+              <p className="text-[10.5px] font-semibold uppercase tracking-[0.16em] text-[#00552B] dark:text-[#C6A667]">
+                {t('ROAR Coffee Lab · Cộng Đồng & Tương Tác', 'ROAR Coffee Lab · Community & Sensory Hub')}
+              </p>
+              <h2 className="text-base sm:text-xl font-bold text-[#202020] dark:text-[#F1EFEA] mt-0.5 truncate">
+                {t('Tìm Gu 30s · Bánh Xe Hương Vị · Hộp Quà · Mua Chung & Săn Mẻ Rang', '30s Taste Quiz · Flavor Wheel · Gift Box · Group Orders & Roast Drops')}
+              </h2>
+            </div>
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-[#00552B]/20 dark:border-[#C6A667]/30 text-xs font-semibold text-[#00552B] dark:text-[#C6A667] shrink-0 whitespace-nowrap">
+              <span>{labCommunityOpen ? t('Thu gọn', 'Collapse') : t('Mở trải nghiệm', 'Expand Hub')}</span>
+              <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${labCommunityOpen ? 'rotate-180' : ''}`} />
+            </span>
+          </button>
+
+          {labCommunityOpen && (
+          <div className="border-t border-[#202020]/10 dark:border-white/10 p-4 sm:p-6 space-y-6 bg-[#F8F5EF]/40 dark:bg-[#0E1512]/40">
+          <div className="space-y-3.5">
+            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+              <h3 className="text-base sm:text-lg font-bold text-[#202020] dark:text-[#F1EFEA]">
+                {t('ROAR Coffee Lab · Trải Nghiệm Tương Tác', 'ROAR Coffee Lab · Interactive Sensory Tools')}
+              </h3>
+              <Link to={localePath('/coffee-lab')} className="text-xs font-semibold text-[#00552B] dark:text-[#C6A667] hover:underline whitespace-nowrap">
+                {t('Mở ROAR Coffee Lab →', 'Open ROAR Coffee Lab →')}
+              </Link>
+            </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           {[
@@ -4025,23 +4056,17 @@ export const HomePage: React.FC = () => {
             <span>{t('Lịch Uống Caffeine & Giấc Ngủ →', 'Daily Caffeine & Sleep Planner →')}</span>
           </Link>
         </div>
-      </section>
-
-      {/* 13.5. COMMUNITY, GROUP ORDER, STORY CARD & REFERRAL VIRAL HUB */}
-      <section className="max-w-[1280px] mx-auto px-4 sm:px-6 pt-5 sm:pt-6 pb-1 space-y-4">
-        <ScrollReveal variant="header" className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#00552B] dark:text-[#C6A667]">
-              {t('Cộng Đồng & Lan Tỏa ROAR', 'ROAR Community & Viral Hub')}
-            </p>
-            <h2 className="text-2xl sm:text-3xl font-bold text-[#202020] dark:text-[#F1EFEA] mt-1">
-              {t('Khoe Gu Cà Phê · Mua Chung Văn Phòng · Rủ Bạn Nhận Quà', 'Share Your Brew · Office Group Orders · Co-op Rewards')}
-            </h2>
           </div>
-          <Link to={localePath('/community')} className="text-sm font-semibold text-[#00552B] dark:text-[#C6A667] hover:underline whitespace-nowrap">
-            {t('Mở Trung Tâm Cộng Đồng →', 'Open Community Hub →')}
-          </Link>
-        </ScrollReveal>
+
+          <div className="pt-4 border-t border-[#202020]/10 dark:border-white/10 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+              <h3 className="text-base sm:text-lg font-bold text-[#202020] dark:text-[#F1EFEA]">
+                {t('Cộng Đồng & Lan Tỏa ROAR', 'ROAR Community & Viral Hub')}
+              </h3>
+              <Link to={localePath('/community')} className="text-xs font-semibold text-[#00552B] dark:text-[#C6A667] hover:underline whitespace-nowrap">
+                {t('Mở Trung Tâm Cộng Đồng →', 'Open Community Hub →')}
+              </Link>
+            </div>
 
         <LazyViewportSection minHeight="180px">
           <DailyCoffeePollCard compact />
@@ -4199,6 +4224,10 @@ export const HomePage: React.FC = () => {
             );
           })}
         </div>
+          </div>
+          </div>
+          )}
+        </div>
       </section>
 
       {/* 14. COFFEE JOURNAL */}
@@ -4255,18 +4284,32 @@ export const HomePage: React.FC = () => {
         </div>
       </section>
 
-      {/* 15. QUICK-ACCESS SEO SOLUTION HUBS & VIRAL GROWTH STRIP */}
-      <section className="max-w-[1280px] mx-auto px-4 sm:px-6 pb-8 pt-2">
-        <div className="rounded-2xl bg-white dark:bg-[#16221C] border border-[#202020]/10 dark:border-white/10 p-5 sm:p-6 space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
-            <div>
+      {/* 15. QUICK-ACCESS SEO SOLUTION HUBS & VIRAL GROWTH STRIP (Collapsible) */}
+      <section className="max-w-[1280px] mx-auto px-4 sm:px-6 pb-8 pt-1 roar-cv-auto">
+        <div className="rounded-2xl bg-white dark:bg-[#16221C] border border-[#202020]/10 dark:border-white/10 overflow-hidden">
+          <button
+            type="button"
+            onClick={() => setSeoHubsOpen((v) => !v)}
+            aria-expanded={seoHubsOpen}
+            className="w-full px-4 py-3 sm:px-6 sm:py-3.5 flex items-center justify-between gap-3 text-left hover:bg-[#F8F5EF]/70 dark:hover:bg-white/[0.03] transition-colors cursor-pointer"
+          >
+            <div className="min-w-0">
               <p className="font-mono text-[10px] font-bold uppercase tracking-[0.16em] text-[#00552B] dark:text-[#C6A667]">
-                {t('Chọn Cà Phê Chuẩn Gu · Công Cụ Viral', 'Curated Coffee Hubs · Viral Tools')}
+                {t('Chọn Cà Phê Chuẩn Gu · 9 Chuyên Trang & Công Cụ Viral', 'Curated Coffee Hubs · 9 Guides & Viral Tools')}
               </p>
-              <h2 className="text-lg sm:text-xl font-bold text-[#202020] dark:text-[#F1EFEA] mt-0.5">
-                {t('Tìm nhanh đúng dòng cà phê & ưu đãi tiết kiệm nhất', 'Jump straight to your brew style & best-value tools')}
+              <h2 className="text-sm sm:text-base font-bold text-[#202020] dark:text-[#F1EFEA] mt-0.5 truncate">
+                {t('Tìm nhanh đúng dòng cà phê, tính chi phí 1 ly & làm KOC ROAR', 'Jump straight to brew guides, cost calculator & ROAR KOC tools')}
               </h2>
             </div>
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-[#00552B]/20 dark:border-[#C6A667]/30 text-xs font-semibold text-[#00552B] dark:text-[#C6A667] shrink-0 whitespace-nowrap">
+              <span>{seoHubsOpen ? t('Thu gọn', 'Collapse') : t('Mở chuyên trang', 'Expand Hubs')}</span>
+              <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${seoHubsOpen ? 'rotate-180' : ''}`} />
+            </span>
+          </button>
+
+          {seoHubsOpen && (
+          <div className="border-t border-[#202020]/10 dark:border-white/10 p-4 sm:p-6 space-y-4">
+          <div className="flex justify-end">
             <Link
               to={localePath('/giai-phap')}
               className="text-xs font-semibold text-[#00552B] dark:text-[#C6A667] hover:underline inline-flex items-center gap-1 whitespace-nowrap"
@@ -4353,6 +4396,8 @@ export const HomePage: React.FC = () => {
               </Link>
             ))}
           </div>
+          </div>
+          )}
         </div>
       </section>
 

@@ -12,8 +12,13 @@ import {
 } from '../auth.ts';
 import { ACTIVE_DATA_DIR, db as roarDb } from '../db.ts';
 import type {
+  ErpCashTransaction,
+  ErpDebtEntry,
+  ErpLoyaltyMember,
+  ErpMarketingLead,
   ErpProductMaster,
   ErpProductType,
+  ErpPromoRule,
   ErpSalesOrder,
   ErpSalesOrderLine,
   ErpStockLot,
@@ -315,7 +320,7 @@ function importRoarProductsOnlyIntoErp(): {
 
   const roarProducts = roarDb
     .prepare(
-      'SELECT id, slug, sku, barcode, category, sub_category, name_vi, name_en, price_vnd, price_usd, low_stock_threshold, origin_region, status FROM products ORDER BY id ASC'
+      'SELECT id, slug, sku, barcode, category, sub_category, name_vi, name_en, price_vnd, price_usd, low_stock_threshold, origin_region, image_key, status FROM products ORDER BY id ASC'
     )
     .all() as Array<{
     id: number;
@@ -330,6 +335,7 @@ function importRoarProductsOnlyIntoErp(): {
     price_usd?: number;
     low_stock_threshold?: number;
     origin_region?: string;
+    image_key?: string;
     status?: string;
   }>;
 
@@ -342,6 +348,7 @@ function importRoarProductsOnlyIntoErp(): {
     const erpCat = mapRoarCategoryToErpCategory(rp.category);
     const unit = mapRoarUnitByCategory(rp.category);
     const groupLabel = mapRoarCatalogGroupLabel(rp.category);
+    const realImageKey = String(rp.image_key || '').trim() || undefined;
 
     const existingIdx = catalogBySku.get(sku);
     if (existingIdx !== undefined) {
@@ -354,6 +361,7 @@ function importRoarProductsOnlyIntoErp(): {
         catalogGroup: groupLabel,
         catalogGroupKey: rp.category || prev.catalogGroupKey,
         subCategory: rp.sub_category || prev.subCategory,
+        imageUrl: realImageKey || prev.imageUrl,
         unit,
         baseListPriceVnd: listPrice || prev.baseListPriceVnd,
         standardCostVnd: standardCost || prev.standardCostVnd,
@@ -376,6 +384,7 @@ function importRoarProductsOnlyIntoErp(): {
         subCategory: rp.sub_category || undefined,
         originRegion: rp.origin_region || undefined,
         priceUsd: rp.price_usd || undefined,
+        imageUrl: realImageKey,
         catalogStatus: 'active',
         productType: mapRoarCategoryToErpType(rp.category),
         category: erpCat,
@@ -428,11 +437,13 @@ function ensureZeroBaselineOnBoot(): void {
     ERP_SUITE_STATE_FILE,
     null
   );
+  const catalogList = Array.isArray(latest?.productCatalog) ? latest.productCatalog : [];
+  const missingRealPhotos =
+    catalogList.length > 0 && catalogList.some((p) => !String(p.imageUrl || '').trim());
   if (
     latest &&
     latest.zeroInitialized === true &&
-    !latest.roarProductsSeeded &&
-    (!Array.isArray(latest.productCatalog) || latest.productCatalog.length === 0)
+    ((!latest.roarProductsSeeded && catalogList.length === 0) || missingRealPhotos)
   ) {
     importRoarProductsOnlyIntoErp();
   }
@@ -476,13 +487,13 @@ function mapRoarDeliveryStatusToErp(
 function getRoarBridgeSummary() {
   const productCountRow = roarDb
     .prepare(
-      "SELECT COUNT(*) as total, SUM(CASE WHEN status = 'active' THEN 1 ELSE 0 END) as activeCount, SUM(CASE WHEN inventory <= low_stock_threshold THEN 1 ELSE 0 END) as lowStockCount FROM products"
+      "SELECT COUNT(*) as total, SUM(CASE WHEN status = 'active' THEN 1 ELSE 0 END) as activeCount, SUM(CASE WHEN inventory <= COALESCE(low_stock_threshold, 10) THEN 1 ELSE 0 END) as lowStockCount, SUM(CASE WHEN TRIM(COALESCE(image_key, '')) <> '' THEN 1 ELSE 0 END) as withImageCount FROM products"
     )
-    .get() as { total: number; activeCount: number; lowStockCount: number } | undefined;
+    .get() as { total: number; activeCount: number; lowStockCount: number; withImageCount: number } | undefined;
 
   const orderCountRow = roarDb
     .prepare(
-      "SELECT COUNT(*) as total, COALESCE(SUM(total), 0) as revenueVnd, SUM(CASE WHEN payment_status = 'paid' THEN 1 ELSE 0 END) as paidCount FROM orders"
+      "SELECT COUNT(*) as total, COALESCE(SUM(total), 0) as revenueVnd, SUM(CASE WHEN payment_status IN ('paid', 'paid_wallet') THEN 1 ELSE 0 END) as paidCount FROM orders"
     )
     .get() as { total: number; revenueVnd: number; paidCount: number } | undefined;
 
@@ -496,11 +507,34 @@ function getRoarBridgeSummary() {
     .prepare('SELECT COUNT(*) as total FROM b2b_inquiries')
     .get() as { total: number } | undefined;
 
+  let corporateQuotesTotal = 0;
+  try {
+    const qRow = roarDb.prepare('SELECT COUNT(*) as total FROM corporate_gift_quotes').get() as { total: number } | undefined;
+    corporateQuotesTotal = Number(qRow?.total || 0);
+  } catch {
+    corporateQuotesTotal = 0;
+  }
+
+  let activePromosTotal = 0;
+  try {
+    const pRow = roarDb.prepare('SELECT COUNT(*) as total FROM promotions WHERE active = 1').get() as { total: number } | undefined;
+    activePromosTotal = Number(pRow?.total || 0);
+  } catch {
+    activePromosTotal = 0;
+  }
+
   const fullState = loadHydratedErpState();
+  const catalogItems = fullState.productCatalog || [];
+  const catalogWithImages = catalogItems.filter((p) => Boolean(String(p.imageUrl || '').trim())).length;
+  const totalCashBalanceVnd = (fullState.cashVaults || []).reduce(
+    (sum, v) => sum + Number(v.currentBalanceVnd || 0),
+    0
+  );
 
   return {
     roarStorefront: {
       totalProducts: Number(productCountRow?.total || 0),
+      productsWithImages: Number(productCountRow?.withImageCount || 0),
       activeProducts: Number(productCountRow?.activeCount || 0),
       lowStockProducts: Number(productCountRow?.lowStockCount || 0),
       totalOrders: Number(orderCountRow?.total || 0),
@@ -509,24 +543,86 @@ function getRoarBridgeSummary() {
       totalUsers: Number(userCountRow?.total || 0),
       b2bPartners: Number(userCountRow?.b2bCount || 0),
       b2bInquiries: Number(b2bCountRow?.total || 0),
+      corporateQuotes: corporateQuotesTotal,
+      activePromotions: activePromosTotal,
     },
     erpSuite: {
-      catalogItems: (fullState.productCatalog || []).length,
+      catalogItems: catalogItems.length,
+      catalogWithImages,
       stockLots: (fullState.stockLots || []).length,
       salesOrders: (fullState.salesOrders || []).length,
       warehouses: (fullState.warehouses || []).length,
       employees: (fullState.employeeProfiles || fullState.employeeContracts || []).length,
       cashVaults: (fullState.cashVaults || []).length,
+      totalCashBalanceVnd,
       boms: (fullState.boms || []).length,
       manufacturingOrders: (fullState.manufacturingOrders || []).length,
+      loyaltyMembers: (fullState.loyaltyMembers || []).length,
+      marketingLeads: (fullState.marketingLeads || []).length,
+      promoRules: (fullState.promoRules || []).length,
     },
   };
 }
 
-function syncRoarCoffeeSqliteIntoErp(): {
+export function getErpBusinessSnapshotForAi() {
+  try {
+    const summary = getRoarBridgeSummary();
+    const state = loadHydratedErpState();
+    const totalStockQty = (state.stockLots || []).reduce((s, l) => s + Math.max(0, Number(l.qtyOnHand || 0)), 0);
+    const openArVnd = (state.debtEntries || [])
+      .filter((d) => d.type === 'receivable' && d.status !== 'paid')
+      .reduce((s, d) => s + Number(d.remainingAmountVnd || 0), 0);
+    const erpSalesRevenueVnd = (state.salesOrders || [])
+      .filter((o) => o.status !== 'cancelled')
+      .reduce((s, o) => s + Number(o.totalVnd || 0), 0);
+    const posRevenueVnd = (state.retailReceipts || [])
+      .filter((r) => r.status !== 'returned')
+      .reduce((s, r) => s + Number(r.totalVnd || 0), 0);
+    return {
+      ...summary,
+      erpMetrics: {
+        totalStockQty,
+        openArVnd,
+        erpSalesRevenueVnd,
+        posRevenueVnd,
+        warehouseNames: (state.warehouses || []).map((w) => w.name).slice(0, 6),
+      },
+    };
+  } catch {
+    return null;
+  }
+}
+
+function mapRoarTierToErpLoyaltyTier(tierRaw?: string, spendVnd = 0): ErpLoyaltyMember['tier'] {
+  const t = String(tierRaw || '').toLowerCase();
+  if (t.includes('black') || t.includes('diamond') || t.includes('vip') || spendVnd >= 10_000_000) return 'diamond';
+  if (t.includes('gold') || t.includes('vàng') || spendVnd >= 3_000_000) return 'gold';
+  return 'silver';
+}
+
+function mapB2bTypeToLeadType(inquiryType?: string): ErpMarketingLead['leadType'] {
+  const t = String(inquiryType || '').toLowerCase();
+  if (t.includes('horeca') || t.includes('sample')) return 'horeca_cafe';
+  if (t.includes('corporate') || t.includes('gift')) return 'retail_vip';
+  return 'b2b_distributor';
+}
+
+function mapB2bStatusToLeadStage(status?: string): ErpMarketingLead['stage'] {
+  const s = String(status || '').toLowerCase();
+  if (s === 'quoted') return 'proposal';
+  if (s === 'reviewing') return 'contacted';
+  if (s === 'closed') return 'won';
+  return 'new';
+}
+
+function syncRoarCoffeeSqliteIntoErp(actorName = 'ROAR Bridge Sync'): {
   productsSynced: number;
   lotsSynced: number;
   ordersSynced: number;
+  loyaltySynced: number;
+  leadsSynced: number;
+  promosSynced: number;
+  cashSynced: number;
   syncedAt: string;
 } {
   const now = new Date().toISOString();
@@ -546,7 +642,7 @@ function syncRoarCoffeeSqliteIntoErp(): {
 
   const roarProducts = roarDb
     .prepare(
-      'SELECT id, slug, sku, barcode, category, sub_category, name_vi, name_en, price_vnd, price_usd, inventory, low_stock_threshold, origin_region, status FROM products ORDER BY id ASC'
+      'SELECT id, slug, sku, barcode, category, sub_category, name_vi, name_en, price_vnd, price_usd, inventory, low_stock_threshold, origin_region, image_key, status FROM products ORDER BY id ASC'
     )
     .all() as Array<{
     id: number;
@@ -562,6 +658,7 @@ function syncRoarCoffeeSqliteIntoErp(): {
     inventory: number;
     low_stock_threshold?: number;
     origin_region?: string;
+    image_key?: string;
     status?: string;
   }>;
 
@@ -575,7 +672,9 @@ function syncRoarCoffeeSqliteIntoErp(): {
     const qty = Math.max(0, Number(rp.inventory || 0));
     const minStockQty = Math.max(1, Number(rp.low_stock_threshold || 10));
     const erpCat = mapRoarCategoryToErpCategory(rp.category);
-    const unit = rp.category === 'green_bean' || rp.category === 'green_coffee' ? 'kg' : 'Gói';
+    const unit = mapRoarUnitByCategory(rp.category);
+    const groupLabel = mapRoarCatalogGroupLabel(rp.category);
+    const realImageKey = String(rp.image_key || '').trim() || undefined;
 
     const existingIdx = catalogBySku.get(sku);
     if (existingIdx !== undefined) {
@@ -585,6 +684,11 @@ function syncRoarCoffeeSqliteIntoErp(): {
         name: rp.name_vi || prev.name,
         nameEn: rp.name_en || prev.nameEn,
         barcode: rp.barcode || prev.barcode,
+        catalogGroup: groupLabel,
+        catalogGroupKey: rp.category || prev.catalogGroupKey,
+        subCategory: rp.sub_category || prev.subCategory,
+        imageUrl: realImageKey || prev.imageUrl,
+        unit,
         baseListPriceVnd: listPrice || prev.baseListPriceVnd,
         standardCostVnd: standardCost || prev.standardCostVnd,
         priceUsd: rp.price_usd ?? prev.priceUsd,
@@ -601,11 +705,12 @@ function syncRoarCoffeeSqliteIntoErp(): {
         name: rp.name_vi || rp.name_en || sku,
         nameEn: rp.name_en || undefined,
         brand: 'ROAR COFFEE®',
-        catalogGroup: rp.category || 'roasted',
+        catalogGroup: groupLabel,
         catalogGroupKey: rp.category || 'roasted',
         subCategory: rp.sub_category || undefined,
         originRegion: rp.origin_region || undefined,
         priceUsd: rp.price_usd || undefined,
+        imageUrl: realImageKey,
         catalogStatus: 'active',
         productType: mapRoarCategoryToErpType(rp.category),
         category: erpCat,
@@ -633,6 +738,7 @@ function syncRoarCoffeeSqliteIntoErp(): {
     if (lotIdx !== undefined) {
       stockLots[lotIdx] = {
         ...stockLots[lotIdx],
+        productName: rp.name_vi || stockLots[lotIdx].productName,
         qtyOnHand: qty,
         unitCostVnd: standardCost || stockLots[lotIdx].unitCostVnd,
         updatedAt: now,
@@ -664,13 +770,15 @@ function syncRoarCoffeeSqliteIntoErp(): {
     }
   }
 
-  // Sync Storefront Orders -> ERP Sales Orders
+  // 2. Sync Storefront Orders -> ERP Sales Orders + AR Debt + Cash/Bank Receipts
   const salesOrders = [...(state.salesOrders || [])];
-  const existingOrderCodes = new Set(salesOrders.map((o) => String(o.code || '').toUpperCase()));
+  const debts: ErpDebtEntry[] = [...(state.debtEntries || [])];
+  const cashVaults = [...(state.cashVaults || [])];
+  const cashTransactions: ErpCashTransaction[] = [...(state.cashTransactions || [])];
 
   const roarOrders = roarDb
     .prepare(
-      'SELECT id, order_number, customer_name, customer_phone, shipping_address, subtotal, discount_amount, total, payment_status, order_status, notes, created_at FROM orders ORDER BY id DESC LIMIT 100'
+      'SELECT id, order_number, customer_name, customer_phone, shipping_address, subtotal, discount_amount, total, payment_method, payment_status, order_status, notes, created_at FROM orders ORDER BY id DESC LIMIT 150'
     )
     .all() as Array<{
     id: number;
@@ -681,6 +789,7 @@ function syncRoarCoffeeSqliteIntoErp(): {
     subtotal: number;
     discount_amount: number;
     total: number;
+    payment_method?: string;
     payment_status: string;
     order_status: string;
     notes?: string;
@@ -692,12 +801,15 @@ function syncRoarCoffeeSqliteIntoErp(): {
   );
 
   let ordersSynced = 0;
+  let cashSynced = 0;
   for (const ro of roarOrders) {
     const code = String(ro.order_number || `ROAR-ORD-${ro.id}`).toUpperCase();
     const mappedStatus = mapRoarOrderStatusToErp(ro.order_status);
     const mappedDelivery = mapRoarDeliveryStatusToErp(ro.order_status);
     const mappedPayment: ErpSalesOrder['paymentStatus'] =
       ro.payment_status === 'paid' || ro.payment_status === 'paid_wallet' ? 'paid' : 'unpaid';
+    const orderDateIso = (ro.created_at || now).slice(0, 10);
+    const totalVnd = Math.max(0, Number(ro.total || 0));
 
     const existingSo = salesOrders.find((o) => String(o.code || '').toUpperCase() === code);
     if (existingSo) {
@@ -715,86 +827,559 @@ function syncRoarCoffeeSqliteIntoErp(): {
         changed = true;
       }
       if (changed) ordersSynced++;
-      continue;
+    } else {
+      const rawItems = itemsStmt.all(ro.id) as Array<{
+        id: number;
+        sku?: string;
+        product_name_vi?: string;
+        quantity: number;
+        unit_price_vnd: number;
+        line_total_vnd: number;
+      }>;
+
+      const lines: ErpSalesOrderLine[] = rawItems.map((it, idx) => ({
+        id: `sol_roar_${ro.id}_${it.id || idx}`,
+        sku: String(it.sku || 'ROAR-SKU').toUpperCase(),
+        productName: it.product_name_vi || 'Sản phẩm ROAR Coffee',
+        unit: 'Gói',
+        qty: Math.max(1, Number(it.quantity || 1)),
+        bonusQty: 0,
+        unitPriceVnd: Number(it.unit_price_vnd || 0),
+        discountPct: 0,
+        lineTotalVnd: Number(it.line_total_vnd || 0),
+      }));
+
+      const so: ErpSalesOrder = {
+        id: `so_roar_${ro.id}`,
+        code,
+        customerName: ro.customer_name || 'Khách hàng ROAR Storefront',
+        customerPhone: ro.customer_phone || '',
+        deliveryAddress: ro.shipping_address || 'TP. Hồ Chí Minh',
+        expectedDeliveryDate: orderDateIso,
+        channel: 'retail_store',
+        warehouseId,
+        warehouseName,
+        paymentTerms: 'immediate',
+        dueDate: orderDateIso,
+        lines:
+          lines.length > 0
+            ? lines
+            : [
+                {
+                  id: `sol_roar_${ro.id}_0`,
+                  sku: 'ROAR-ORDER',
+                  productName: `Đơn hàng ${code}`,
+                  unit: 'Đơn',
+                  qty: 1,
+                  bonusQty: 0,
+                  unitPriceVnd: totalVnd,
+                  discountPct: 0,
+                  lineTotalVnd: totalVnd,
+                },
+              ],
+        subtotalVnd: Number(ro.subtotal || totalVnd),
+        discountVnd: Number(ro.discount_amount || 0),
+        totalVnd,
+        status: mappedStatus,
+        deliveryStatus: mappedDelivery,
+        paymentStatus: mappedPayment,
+        salesRep: 'Website ROAR Coffee',
+        note: ro.notes || `Đồng bộ tự động từ Website ROAR Coffee #${code}`,
+        createdAt: ro.created_at || now,
+      };
+
+      salesOrders.unshift(so);
+      ordersSynced++;
     }
 
-    const rawItems = itemsStmt.all(ro.id) as Array<{
+    // Reconcile AR Debt Entry (TK 131) & Cash/Bank Receipt for non-cancelled orders
+    if (mappedStatus !== 'cancelled' && totalVnd > 0) {
+      const existingDebt = debts.find(
+        (d) => d.type === 'receivable' && String(d.sourceDocCode || '').toUpperCase() === code
+      );
+      if (!existingDebt) {
+        debts.unshift({
+          id: `debt_web_${ro.id}`,
+          code: `AR-WEB-${String(ro.id).padStart(4, '0')}`,
+          type: 'receivable',
+          accountCode: '131',
+          partnerName: ro.customer_name || 'Khách hàng Website',
+          partnerChannel: 'Website ROAR Coffee',
+          sourceDocCode: code,
+          sourceModule: 'sales_fmcg',
+          issueDate: orderDateIso,
+          dueDate: orderDateIso,
+          totalAmountVnd: totalVnd,
+          paidAmountVnd: mappedPayment === 'paid' ? totalVnd : 0,
+          remainingAmountVnd: mappedPayment === 'paid' ? 0 : totalVnd,
+          status: mappedPayment === 'paid' ? 'paid' : 'open',
+          payments: [],
+          createdAt: ro.created_at || now,
+        });
+      } else if (mappedPayment === 'paid' && existingDebt.remainingAmountVnd > 0) {
+        existingDebt.paidAmountVnd = existingDebt.totalAmountVnd;
+        existingDebt.remainingAmountVnd = 0;
+        existingDebt.status = 'paid';
+      }
+
+      if (mappedPayment === 'paid') {
+        const txAlready = cashTransactions.some(
+          (tx) => String(tx.linkedDocCode || '').toUpperCase() === code
+        );
+        if (!txAlready) {
+          const isCash = String(ro.payment_method || '').toLowerCase() === 'cod';
+          const targetVault =
+            cashVaults.find((v) => (isCash ? v.accountCode === '111' : v.accountCode === '112')) ||
+            cashVaults[0];
+          if (targetVault) {
+            targetVault.currentBalanceVnd = Number(targetVault.currentBalanceVnd || 0) + totalVnd;
+            targetVault.updatedAt = now;
+            cashTransactions.unshift({
+              id: `ctx_web_${ro.id}`,
+              code: `PT-WEB-${String(ro.id).padStart(4, '0')}`,
+              date: orderDateIso,
+              vaultId: targetVault.id,
+              vaultName: targetVault.name,
+              direction: 'in',
+              category: 'receipt_sales',
+              amountVnd: totalVnd,
+              balanceAfterVnd: targetVault.currentBalanceVnd,
+              counterpartyName: ro.customer_name || 'Khách hàng Website',
+              linkedDocCode: code,
+              paymentMethod: isCash ? 'cash' : 'bank',
+              description: `Thu tiền đơn Website #${code} (${ro.payment_method || 'bank'})`,
+              actorName,
+              createdAt: ro.created_at || now,
+            });
+            cashSynced++;
+          }
+        }
+      }
+    }
+  }
+
+  // 3. Sync Website Members -> ERP Loyalty Members
+  const loyaltyMembers: ErpLoyaltyMember[] = [...(state.loyaltyMembers || [])];
+  const memberByCode = new Map<string, number>();
+  loyaltyMembers.forEach((m, idx) => memberByCode.set(String(m.code || '').toUpperCase(), idx));
+
+  const webUsers = roarDb
+    .prepare(
+      `SELECT u.id, u.full_name, u.phone, u.email, u.member_code, u.tier, u.created_at,
+        COALESCE((SELECT SUM(points) FROM points_ledger pl WHERE pl.user_id = u.id AND pl.entry_type IN ('earn_available', 'redeem', 'reverse', 'expire', 'admin_adjustment')), 0) as pts,
+        COALESCE((SELECT SUM(total) FROM orders o WHERE o.user_id = u.id AND o.order_status <> 'Cancelled'), 0) as spend_vnd,
+        COALESCE((SELECT COUNT(*) FROM orders o WHERE o.user_id = u.id AND o.order_status <> 'Cancelled'), 0) as order_cnt,
+        COALESCE((SELECT MAX(created_at) FROM orders o WHERE o.user_id = u.id), u.created_at) as last_visit
+       FROM users u WHERE u.role <> 'admin' ORDER BY u.id DESC LIMIT 200`
+    )
+    .all() as Array<{
+    id: number;
+    full_name: string;
+    phone?: string;
+    email?: string;
+    member_code?: string;
+    tier?: string;
+    created_at: string;
+    pts: number;
+    spend_vnd: number;
+    order_cnt: number;
+    last_visit: string;
+  }>;
+
+  let loyaltySynced = 0;
+  for (const u of webUsers) {
+    const code = String(u.member_code || `ROAR-MEM-${u.id}`).toUpperCase();
+    const spend = Math.max(0, Number(u.spend_vnd || 0));
+    const pts = Math.max(0, Number(u.pts || 0));
+    const tier = mapRoarTierToErpLoyaltyTier(u.tier, spend);
+    const idx = memberByCode.get(code);
+    if (idx !== undefined) {
+      loyaltyMembers[idx] = {
+        ...loyaltyMembers[idx],
+        fullName: u.full_name || loyaltyMembers[idx].fullName,
+        phone: u.phone || u.email || loyaltyMembers[idx].phone,
+        tier,
+        pointsBalance: Math.max(loyaltyMembers[idx].pointsBalance, pts),
+        lifetimeSpendVnd: Math.max(loyaltyMembers[idx].lifetimeSpendVnd, spend),
+        visitCount: Math.max(loyaltyMembers[idx].visitCount, Number(u.order_cnt || 0)),
+        lastVisitAt: u.last_visit || loyaltyMembers[idx].lastVisitAt,
+      };
+    } else {
+      memberByCode.set(code, loyaltyMembers.length);
+      loyaltyMembers.push({
+        id: `loy_web_${u.id}`,
+        code,
+        fullName: u.full_name || u.email || code,
+        phone: u.phone || u.email || 'Chưa cập nhật SĐT',
+        tier,
+        pointsBalance: pts,
+        lifetimeSpendVnd: spend,
+        visitCount: Math.max(1, Number(u.order_cnt || 0)),
+        lastVisitAt: u.last_visit || u.created_at || now,
+        createdAt: u.created_at || now,
+      });
+    }
+    loyaltySynced++;
+  }
+
+  // 4. Sync Website B2B Inquiries & Corporate Gift Quotes -> ERP CRM / Marketing Leads
+  const marketingLeads: ErpMarketingLead[] = [...(state.marketingLeads || [])];
+  const leadByCode = new Map<string, number>();
+  marketingLeads.forEach((l, idx) => leadByCode.set(String(l.code || '').toUpperCase(), idx));
+
+  let leadsSynced = 0;
+  try {
+    const b2bRows = roarDb
+      .prepare(
+        'SELECT id, inquiry_type, company_name, contact_name, email, phone, estimated_volume, message, status, created_at FROM b2b_inquiries ORDER BY id DESC LIMIT 100'
+      )
+      .all() as Array<{
       id: number;
-      sku?: string;
-      product_name_vi?: string;
-      quantity: number;
-      unit_price_vnd: number;
-      line_total_vnd: number;
+      inquiry_type: string;
+      company_name?: string;
+      contact_name: string;
+      email?: string;
+      phone: string;
+      estimated_volume?: string;
+      message?: string;
+      status?: string;
+      created_at: string;
     }>;
 
-    const lines: ErpSalesOrderLine[] = rawItems.map((it, idx) => ({
-      id: `sol_roar_${ro.id}_${it.id || idx}`,
-      sku: String(it.sku || 'ROAR-SKU').toUpperCase(),
-      productName: it.product_name_vi || 'Sản phẩm ROAR Coffee',
-      unit: 'Gói',
-      qty: Math.max(1, Number(it.quantity || 1)),
-      bonusQty: 0,
-      unitPriceVnd: Number(it.unit_price_vnd || 0),
-      discountPct: 0,
-      lineTotalVnd: Number(it.line_total_vnd || 0),
-    }));
+    for (const row of b2bRows) {
+      const code = `WEB-B2B-${String(row.id).padStart(4, '0')}`;
+      if (leadByCode.has(code)) continue;
+      leadByCode.set(code, marketingLeads.length);
+      marketingLeads.unshift({
+        id: `lead_web_b2b_${row.id}`,
+        code,
+        fullName: row.contact_name || 'Khách B2B Website',
+        phone: row.phone || '',
+        email: row.email || undefined,
+        companyName: row.company_name || undefined,
+        leadType: mapB2bTypeToLeadType(row.inquiry_type),
+        sourceChannel: `Website (${row.inquiry_type})`,
+        stage: mapB2bStatusToLeadStage(row.status),
+        expectedValueVnd: row.inquiry_type === 'export_inquiry' ? 120_000_000 : 25_000_000,
+        ownerName: 'Phòng Kinh doanh B2B ROAR',
+        notes: [row.estimated_volume ? `Sản lượng dự kiến: ${row.estimated_volume}` : '', row.message || '']
+          .filter(Boolean)
+          .join(' · ')
+          .slice(0, 400),
+        createdAt: row.created_at || now,
+      });
+      leadsSynced++;
+    }
+  } catch {
+    // non-fatal
+  }
 
-    const orderDateIso = (ro.created_at || now).slice(0, 10);
-    const so: ErpSalesOrder = {
-      id: `so_roar_${ro.id}`,
-      code,
-      customerName: ro.customer_name || 'Khách hàng ROAR Storefront',
-      customerPhone: ro.customer_phone || '',
-      deliveryAddress: ro.shipping_address || 'TP. Hồ Chí Minh',
-      expectedDeliveryDate: orderDateIso,
-      channel: 'retail_store',
-      warehouseId,
-      warehouseName,
-      paymentTerms: 'immediate',
-      dueDate: orderDateIso,
-      lines:
-        lines.length > 0
-          ? lines
-          : [
-              {
-                id: `sol_roar_${ro.id}_0`,
-                sku: 'ROAR-ORDER',
-                productName: `Đơn hàng ${code}`,
-                unit: 'Đơn',
-                qty: 1,
-                bonusQty: 0,
-                unitPriceVnd: Number(ro.total || 0),
-                discountPct: 0,
-                lineTotalVnd: Number(ro.total || 0),
-              },
-            ],
-      subtotalVnd: Number(ro.subtotal || ro.total || 0),
-      discountVnd: Number(ro.discount_amount || 0),
-      totalVnd: Number(ro.total || 0),
-      status: mappedStatus,
-      deliveryStatus: mappedDelivery,
-      paymentStatus: mappedPayment,
-      salesRep: 'Website ROAR Coffee',
-      note: ro.notes || `Đồng bộ tự động từ Website ROAR Coffee #${code}`,
-      createdAt: ro.created_at || now,
-    };
+  try {
+    const giftRows = roarDb
+      .prepare(
+        'SELECT id, quote_code, company_name, contact_name, phone, email, quantity, final_total_vnd, greeting_note, created_at FROM corporate_gift_quotes ORDER BY id DESC LIMIT 60'
+      )
+      .all() as Array<{
+      id: number;
+      quote_code: string;
+      company_name: string;
+      contact_name: string;
+      phone: string;
+      email?: string;
+      quantity: number;
+      final_total_vnd: number;
+      greeting_note?: string;
+      created_at: string;
+    }>;
 
-    salesOrders.unshift(so);
-    existingOrderCodes.add(code);
-    ordersSynced++;
+    for (const g of giftRows) {
+      const code = String(g.quote_code || `WEB-GIFT-${g.id}`).toUpperCase();
+      if (leadByCode.has(code)) continue;
+      leadByCode.set(code, marketingLeads.length);
+      marketingLeads.unshift({
+        id: `lead_web_gift_${g.id}`,
+        code,
+        fullName: g.contact_name || g.company_name || 'Quà tặng DN',
+        phone: g.phone || '',
+        email: g.email || undefined,
+        companyName: g.company_name || undefined,
+        leadType: 'retail_vip',
+        sourceChannel: 'Website Quà tặng Doanh nghiệp',
+        stage: 'proposal',
+        expectedValueVnd: Math.max(0, Number(g.final_total_vnd || 0)),
+        ownerName: 'Phòng Quà tặng Doanh nghiệp',
+        notes: `Báo giá ${g.quantity} hộp quà · ${g.greeting_note || 'Đồng bộ từ Website'}`,
+        createdAt: g.created_at || now,
+      });
+      leadsSynced++;
+    }
+  } catch {
+    // non-fatal
+  }
+
+  // 5. Sync Active Website Promotions -> ERP Promo Rules
+  const promoRules: ErpPromoRule[] = [...(state.promoRules || [])];
+  const promoByCode = new Map<string, number>();
+  promoRules.forEach((pr, idx) => promoByCode.set(String(pr.code || '').toUpperCase(), idx));
+
+  let promosSynced = 0;
+  try {
+    const webPromos = roarDb
+      .prepare(
+        'SELECT id, code, title_vi, discount_type, discount_value, min_order_value, used_count, active FROM promotions ORDER BY id ASC'
+      )
+      .all() as Array<{
+      id: number;
+      code: string;
+      title_vi: string;
+      discount_type: string;
+      discount_value: number;
+      min_order_value: number;
+      used_count: number;
+      active: number;
+    }>;
+
+    for (const wp of webPromos) {
+      const code = String(wp.code || '').trim().toUpperCase();
+      if (!code) continue;
+      const isPct = wp.discount_type === 'percent';
+      const idx = promoByCode.get(code);
+      const nextRule: ErpPromoRule = {
+        id: idx !== undefined ? promoRules[idx].id : `promo_web_${wp.id}`,
+        code,
+        name: wp.title_vi || code,
+        branchId: 'all',
+        branchName: 'Toàn hệ thống (Website & POS)',
+        channel: 'all',
+        ruleType: isPct ? 'order_discount_pct' : 'combo_fixed',
+        discountPct: isPct ? Number(wp.discount_value || 0) : 0,
+        fixedDiscountVnd: isPct ? 0 : Number(wp.discount_value || 0),
+        minOrderVnd: Number(wp.min_order_value || 0),
+        active: Boolean(wp.active),
+        usageCount: Number(wp.used_count || 0),
+        createdAt: idx !== undefined ? promoRules[idx].createdAt : now,
+      };
+      if (idx !== undefined) {
+        promoRules[idx] = nextRule;
+      } else {
+        promoByCode.set(code, promoRules.length);
+        promoRules.push(nextRule);
+      }
+      promosSynced++;
+    }
+  } catch {
+    // non-fatal
   }
 
   state.productCatalog = catalog;
   state.stockLots = stockLots;
-  state.salesOrders = salesOrders;
+  state.salesOrders = salesOrders.slice(0, 600);
+  state.debtEntries = debts.slice(0, 600);
+  state.cashVaults = cashVaults;
+  state.cashTransactions = cashTransactions.slice(0, 800);
+  state.loyaltyMembers = loyaltyMembers.slice(0, 500);
+  state.marketingLeads = marketingLeads.slice(0, 400);
+  state.promoRules = promoRules;
+  state.activityLogs = [
+    {
+      id: `act_bridge_${Date.now().toString(36)}_${crypto.randomBytes(2).toString('hex')}`,
+      module: 'enterprise_suite' as const,
+      recordCode: 'BRIDGE-SYNC',
+      actorName,
+      summary: `Đồng bộ toàn diện Website → ERP: ${productsSynced} SP (có ảnh thật), ${ordersSynced} đơn hàng, ${loyaltySynced} thành viên, ${leadsSynced} lead B2B/quà tặng, ${promosSynced} khuyến mãi.`,
+      createdAt: now,
+    },
+    ...(state.activityLogs || []),
+  ].slice(0, 150);
+  state.stateVersion = (state.stateVersion || 1) + 1;
   writeJsonFile(ERP_SUITE_STATE_FILE, state);
+
+  broadcastErpRealtimeEvent({
+    type: 'bridge:synced',
+    source: 'web',
+    actor: actorName,
+    summary: `Đồng bộ Website → ERP hoàn tất: ${productsSynced} SP, ${ordersSynced} đơn, ${loyaltySynced} thành viên, ${leadsSynced} lead.`,
+  });
 
   return {
     productsSynced,
     lotsSynced,
     ordersSynced,
+    loyaltySynced,
+    leadsSynced,
+    promosSynced,
+    cashSynced,
     syncedAt: now,
   };
+}
+
+function syncErpCatalogStockToWebsite(actorName = 'ROAR ERP Push'): {
+  updatedProducts: number;
+  priceUpdated: number;
+  stockUpdated: number;
+  imageUpdated: number;
+  syncedAt: string;
+} {
+  const now = new Date().toISOString();
+  const state = loadHydratedErpState();
+  const catalog = state.productCatalog || [];
+  const stockLots = state.stockLots || [];
+
+  const todayIso = now.slice(0, 10);
+  const stockQtyBySku = new Map<string, number>();
+  for (const lot of stockLots) {
+    if (lot.expiryDate && lot.expiryDate < todayIso) continue;
+    const sku = String(lot.sku || '').trim().toUpperCase();
+    stockQtyBySku.set(sku, (stockQtyBySku.get(sku) || 0) + Math.max(0, Number(lot.qtyOnHand || 0)));
+  }
+
+  const findProductStmt = roarDb.prepare(
+    'SELECT id, sku, name_vi, price_vnd, inventory, status, image_key FROM products WHERE UPPER(sku) = ?'
+  );
+  const updateProductStmt = roarDb.prepare(
+    'UPDATE products SET price_vnd = ?, inventory = ?, status = ?, image_key = ? WHERE id = ?'
+  );
+  const insertInvLogStmt = roarDb.prepare(
+    'INSERT INTO inventory_logs (product_id, change_amount, previous_stock, new_stock, reason) VALUES (?, ?, ?, ?, ?)'
+  );
+
+  let updatedProducts = 0;
+  let priceUpdated = 0;
+  let stockUpdated = 0;
+  let imageUpdated = 0;
+
+  for (const prod of catalog) {
+    const sku = String(prod.sku || '').trim().toUpperCase();
+    if (!sku) continue;
+    const webProd = findProductStmt.get(sku) as
+      | {
+          id: number;
+          sku: string;
+          name_vi: string;
+          price_vnd: number;
+          inventory: number;
+          status: string;
+          image_key: string;
+        }
+      | undefined;
+    if (!webProd) continue;
+
+    const nextPrice =
+      Number(prod.baseListPriceVnd || 0) > 0 ? Math.round(Number(prod.baseListPriceVnd)) : webProd.price_vnd;
+    const hasLotStock = stockQtyBySku.has(sku);
+    const nextStock = hasLotStock ? Math.round(stockQtyBySku.get(sku) || 0) : webProd.inventory;
+    const nextStatus = !prod.active ? 'draft' : nextStock <= 0 ? 'out_of_stock' : 'active';
+    const nextImage = String(prod.imageUrl || '').trim() || webProd.image_key;
+
+    const priceDiff = nextPrice !== webProd.price_vnd;
+    const stockDiff = nextStock !== webProd.inventory;
+    const imageDiff = nextImage !== webProd.image_key;
+    const statusDiff = nextStatus !== webProd.status;
+
+    if (priceDiff || stockDiff || imageDiff || statusDiff) {
+      updateProductStmt.run(nextPrice, nextStock, nextStatus, nextImage, webProd.id);
+      updatedProducts++;
+      if (priceDiff) priceUpdated++;
+      if (imageDiff) imageUpdated++;
+      if (stockDiff) {
+        stockUpdated++;
+        try {
+          insertInvLogStmt.run(
+            webProd.id,
+            nextStock - webProd.inventory,
+            webProd.inventory,
+            nextStock,
+            `Đồng bộ tồn kho từ ERP (${actorName})`
+          );
+        } catch {
+          // ignore non-critical inventory log errors
+        }
+      }
+    }
+  }
+
+  state.activityLogs = [
+    {
+      id: `act_push_${Date.now().toString(36)}_${crypto.randomBytes(2).toString('hex')}`,
+      module: 'warehouse_wms' as const,
+      recordCode: 'ERP-TO-WEB',
+      actorName,
+      summary: `Đẩy dữ liệu ERP → Website: cập nhật ${updatedProducts} SP (${priceUpdated} giá niêm yết, ${stockUpdated} tồn kho, ${imageUpdated} ảnh).`,
+      createdAt: now,
+    },
+    ...(state.activityLogs || []),
+  ].slice(0, 150);
+  state.stateVersion = (state.stateVersion || 1) + 1;
+  writeJsonFile(ERP_SUITE_STATE_FILE, state);
+
+  broadcastErpRealtimeEvent({
+    type: 'bridge:synced',
+    source: 'erp',
+    actor: actorName,
+    summary: `Đã đẩy ${updatedProducts} sản phẩm từ ERP ra Website (${priceUpdated} giá, ${stockUpdated} tồn kho).`,
+  });
+
+  return { updatedProducts, priceUpdated, stockUpdated, imageUpdated, syncedAt: now };
+}
+
+export function syncWebsiteLeadToErpRealtime(lead: {
+  code: string;
+  fullName: string;
+  phone: string;
+  email?: string;
+  companyName?: string;
+  sourceChannel: string;
+  inquiryType?: string;
+  expectedValueVnd?: number;
+  notes?: string;
+}): void {
+  try {
+    const now = new Date().toISOString();
+    const state = loadHydratedErpState();
+    const leads = [...(state.marketingLeads || [])];
+    const code = String(lead.code || `WEB-LEAD-${Date.now().toString().slice(-5)}`).toUpperCase();
+    if (leads.some((l) => String(l.code || '').toUpperCase() === code)) return;
+
+    leads.unshift({
+      id: `lead_rt_${Date.now().toString(36)}_${crypto.randomBytes(2).toString('hex')}`,
+      code,
+      fullName: lead.fullName || 'Khách hàng Website',
+      phone: lead.phone || '',
+      email: lead.email || undefined,
+      companyName: lead.companyName || undefined,
+      leadType: mapB2bTypeToLeadType(lead.inquiryType),
+      sourceChannel: lead.sourceChannel || 'Website ROAR Coffee',
+      stage: 'new',
+      expectedValueVnd: Number(lead.expectedValueVnd || 25_000_000),
+      ownerName: 'Phòng Kinh doanh B2B ROAR',
+      notes: String(lead.notes || '').slice(0, 400),
+      createdAt: now,
+    });
+
+    state.marketingLeads = leads.slice(0, 400);
+    state.activityLogs = [
+      {
+        id: `act_lead_${Date.now().toString(36)}_${crypto.randomBytes(2).toString('hex')}`,
+        module: 'marketing_crm_leads' as const,
+        recordCode: code,
+        actorName: 'Website ROAR Coffee',
+        summary: `Lead B2B mới từ Website: ${lead.fullName}${lead.companyName ? ` (${lead.companyName})` : ''} · ${lead.sourceChannel}.`,
+        createdAt: now,
+      },
+      ...(state.activityLogs || []),
+    ].slice(0, 150);
+    state.stateVersion = (state.stateVersion || 1) + 1;
+    writeJsonFile(ERP_SUITE_STATE_FILE, state);
+
+    broadcastErpRealtimeEvent({
+      type: 'bridge:synced',
+      source: 'web',
+      actor: 'Website ROAR Coffee',
+      summary: `Đồng bộ realtime Lead mới ${code}: ${lead.fullName}.`,
+    });
+  } catch {
+    // non-fatal realtime lead sync
+  }
 }
 
 function mapErpOrderStatusToRoarWebsite(so: ErpSalesOrder): {
@@ -1056,7 +1641,13 @@ export function registerRoarErpSuite(
   app: express.Express,
   httpServer?: http.Server
 ): void {
-  ensureZeroBaselineOnBoot();
+  setImmediate(() => {
+    try {
+      ensureZeroBaselineOnBoot();
+    } catch (err) {
+      console.error('[ROAR ERP boot baseline error]', err);
+    }
+  });
 
   // 1. Unified ROAR ERP Auth & Company Session endpoints
   app.get('/api/erp/auth/session', (req, res) => {
@@ -1251,13 +1842,474 @@ export function registerRoarErpSuite(
   });
 
   app.post('/api/erp/roar-bridge/sync', (req, res) => {
-    if (!requireManagerSession(req, res)) return;
+    const session = requireManagerSession(req, res);
+    if (!session) return;
     try {
-      const report = syncRoarCoffeeSqliteIntoErp();
+      const report = syncRoarCoffeeSqliteIntoErp(session.payload.fullName || 'ROAR ERP Manager');
       res.json({ ok: true, report, summary: getRoarBridgeSummary() });
     } catch (err) {
       res.status(500).json({
         error: err instanceof Error ? err.message : 'Đồng bộ ROAR Coffee vào ERP thất bại.',
+      });
+    }
+  });
+
+  app.post('/api/erp/roar-bridge/push-to-website', (req, res) => {
+    const session = requireManagerSession(req, res);
+    if (!session) return;
+    try {
+      const report = syncErpCatalogStockToWebsite(session.payload.fullName || 'ROAR ERP Manager');
+      res.json({ ok: true, report, summary: getRoarBridgeSummary() });
+    } catch (err) {
+      res.status(500).json({
+        error: err instanceof Error ? err.message : 'Đẩy dữ liệu ERP ra Website thất bại.',
+      });
+    }
+  });
+
+  // 2a. Unified Live Partner Directory (Website Members + Online Customers + B2B Leads + ERP Vendors)
+  app.get('/api/erp/partner-directory', (req, res) => {
+    if (!requireMemberSession(req, res)) return;
+    try {
+      const members = (
+        roarDb
+          .prepare(
+            `SELECT id, full_name, email, phone, role, member_code, company_name, city, tier
+             FROM users
+             WHERE TRIM(COALESCE(full_name, '')) <> ''
+             ORDER BY id DESC LIMIT 300`
+          )
+          .all() as Array<Record<string, any>>
+      ).map((u) => ({
+        id: `web_user_${u.id}`,
+        name: String(u.full_name || '').trim(),
+        phone: String(u.phone || '').trim(),
+        email: String(u.email || '').trim(),
+        code: String(u.member_code || `MEM-${u.id}`).trim(),
+        companyName: String(u.company_name || '').trim(),
+        address: String(u.city || '').trim(),
+        tier: String(u.tier || 'Bronze').trim(),
+        role: String(u.role || 'customer').trim(),
+        source: u.role === 'b2b_partner' ? ('b2b_member' as const) : ('web_member' as const),
+      }));
+
+      const webCustomersRaw = roarDb
+        .prepare(
+          `SELECT customer_name, customer_phone, shipping_address, COUNT(*) as order_count, COALESCE(SUM(total), 0) as total_vnd
+           FROM orders
+           WHERE TRIM(COALESCE(customer_name, '')) <> ''
+           GROUP BY LOWER(TRIM(customer_name))
+           ORDER BY MAX(id) DESC LIMIT 200`
+        )
+        .all() as Array<Record<string, any>>;
+
+      const webCustomers = webCustomersRaw.map((o, idx) => ({
+        id: `web_order_cust_${idx}`,
+        name: String(o.customer_name || '').trim(),
+        phone: String(o.customer_phone || '').trim(),
+        email: '',
+        code: '',
+        companyName: '',
+        address: String(o.shipping_address || '').trim(),
+        orderCount: Number(o.order_count || 0),
+        totalVnd: Number(o.total_vnd || 0),
+        source: 'web_customer' as const,
+      }));
+
+      let b2bLeads: Array<Record<string, any>> = [];
+      try {
+        b2bLeads = (
+          roarDb
+            .prepare(
+              `SELECT id, company_name, contact_name, phone, email, inquiry_type
+               FROM b2b_inquiries
+               ORDER BY id DESC LIMIT 120`
+            )
+            .all() as Array<Record<string, any>>
+        )
+          .filter((b) => String(b.company_name || b.contact_name || '').trim())
+          .map((b) => ({
+            id: `b2b_inq_${b.id}`,
+            name: String(b.company_name || b.contact_name || '').trim(),
+            phone: String(b.phone || '').trim(),
+            email: String(b.email || '').trim(),
+            code: `B2B-${b.id}`,
+            companyName: String(b.company_name || '').trim(),
+            address: '',
+            source: 'b2b_lead' as const,
+          }));
+      } catch {
+        b2bLeads = [];
+      }
+
+      res.json({
+        ok: true,
+        members,
+        webCustomers,
+        b2bLeads,
+        counts: {
+          members: members.length,
+          webCustomers: webCustomers.length,
+          b2bLeads: b2bLeads.length,
+        },
+      });
+    } catch (err) {
+      res.status(500).json({
+        error: err instanceof Error ? err.message : 'Không thể tải danh bạ Khách hàng & Thành viên.',
+      });
+    }
+  });
+
+  // 2b-alerts. Realtime Web <-> ERP Smart Operational Alerts
+  app.get('/api/erp/smart-alerts', (req, res) => {
+    if (!requireMemberSession(req, res)) return;
+    try {
+      const todayIso = new Date().toISOString().slice(0, 10);
+      const state = loadHydratedErpState();
+      const alerts: Array<{
+        id: string;
+        severity: 'critical' | 'warning' | 'info' | 'success';
+        title: string;
+        detail: string;
+        metric: string;
+        targetModule: string;
+        ctaLabel: string;
+      }> = [];
+
+      // 1. Low-stock products on Website Storefront
+      const lowStockRows = roarDb
+        .prepare(
+          `SELECT sku, name_vi, inventory, COALESCE(low_stock_threshold, 10) as threshold
+           FROM products
+           WHERE status = 'active' AND inventory <= COALESCE(low_stock_threshold, 10)
+           ORDER BY inventory ASC LIMIT 8`
+        )
+        .all() as Array<{ sku: string; name_vi: string; inventory: number; threshold: number }>;
+
+      if (lowStockRows.length > 0) {
+        const preview = lowStockRows
+          .slice(0, 3)
+          .map((r) => `${r.name_vi} (${r.inventory})`)
+          .join(', ');
+        alerts.push({
+          id: 'alert_low_stock_web',
+          severity: lowStockRows.some((r) => Number(r.inventory) <= 0) ? 'critical' : 'warning',
+          title: `${lowStockRows.length} sản phẩm Website sắp hết / tồn kho thấp`,
+          detail: `Cần nhập bổ sung hoặc đẩy tồn kho ERP → Web: ${preview}${lowStockRows.length > 3 ? '…' : ''}`,
+          metric: `${lowStockRows.length} SKU`,
+          targetModule: 'warehouse_wms',
+          ctaLabel: 'Mở Kho WMS',
+        });
+      }
+
+      // 2. Pending / Unfulfilled Online Orders
+      const pendingOrders = roarDb
+        .prepare(
+          `SELECT COUNT(*) as cnt, COALESCE(SUM(total), 0) as total_vnd
+           FROM orders
+           WHERE LOWER(COALESCE(order_status, '')) IN ('pending', 'processing', 'new', 'confirmed')`
+        )
+        .get() as { cnt: number; total_vnd: number };
+
+      if (Number(pendingOrders?.cnt || 0) > 0) {
+        alerts.push({
+          id: 'alert_pending_orders',
+          severity: 'warning',
+          title: `${pendingOrders.cnt} đơn hàng Online đang chờ xử lý / xuất kho`,
+          detail: `Tổng giá trị ${Math.round(Number(pendingOrders.total_vnd || 0)).toLocaleString('vi-VN')} đ. Đồng bộ và duyệt xuất FEFO ngay.`,
+          metric: `${pendingOrders.cnt} đơn`,
+          targetModule: 'sales_fmcg',
+          ctaLabel: 'Xem Đơn Bán (SO)',
+        });
+      }
+
+      // 3. New B2B Inquiries & Corporate Gift Quotes
+      let openB2b = 0;
+      try {
+        const b2bRow = roarDb
+          .prepare(`SELECT COUNT(*) as cnt FROM b2b_inquiries WHERE LOWER(COALESCE(status, 'new')) IN ('new', 'pending', 'open')`)
+          .get() as { cnt: number };
+        openB2b = Number(b2bRow?.cnt || 0);
+      } catch {
+        openB2b = 0;
+      }
+      if (openB2b > 0) {
+        alerts.push({
+          id: 'alert_open_b2b',
+          severity: 'info',
+          title: `${openB2b} yêu cầu báo giá B2B / Đại lý mới từ Website`,
+          detail: 'Khách hàng sỉ / xuất khẩu đang chờ bộ phận Sales liên hệ báo giá.',
+          metric: `${openB2b} lead`,
+          targetModule: 'marketing_crm_leads',
+          ctaLabel: 'Mở CRM & Leads',
+        });
+      }
+
+      // 4. Overdue ERP AR/AP Debts
+      const overdueDebts = (state.debtEntries || []).filter(
+        (d) => Number(d.remainingAmountVnd || 0) > 0 && d.dueDate && d.dueDate < todayIso
+      );
+      if (overdueDebts.length > 0) {
+        const overdueTotal = overdueDebts.reduce((s, d) => s + Number(d.remainingAmountVnd || 0), 0);
+        alerts.push({
+          id: 'alert_overdue_debts',
+          severity: 'critical',
+          title: `${overdueDebts.length} khoản công nợ đến/quá hạn thanh toán`,
+          detail: `Tổng dư nợ quá hạn ${Math.round(overdueTotal).toLocaleString('vi-VN')} đ cần đối soát thu chi.`,
+          metric: `${overdueDebts.length} khoản`,
+          targetModule: 'accounting_gl',
+          ctaLabel: 'Mở Kế toán GL',
+        });
+      }
+
+      // 5. Live Revenue & Members Pulse
+      const pulse = roarDb
+        .prepare(
+          `SELECT COUNT(*) as total_orders, COALESCE(SUM(total), 0) as total_rev
+           FROM orders WHERE LOWER(COALESCE(order_status, '')) <> 'cancelled'`
+        )
+        .get() as { total_orders: number; total_rev: number };
+      const memberCount = (roarDb.prepare('SELECT COUNT(*) as c FROM users').get() as { c: number })?.c || 0;
+
+      alerts.push({
+        id: 'alert_live_pulse',
+        severity: 'success',
+        title: `Nhịp đồng bộ Web ↔ ERP đang hoạt động`,
+        detail: `${pulse.total_orders || 0} đơn Web (${Math.round(Number(pulse.total_rev || 0)).toLocaleString('vi-VN')} đ) · ${memberCount} thành viên · ${(state.salesOrders || []).length} đơn SO ERP.`,
+        metric: `${memberCount} TV`,
+        targetModule: 'enterprise_suite',
+        ctaLabel: 'Tổng quan CEO',
+      });
+
+      const urgentCount = alerts.filter((a) => a.severity === 'critical' || a.severity === 'warning').length;
+      res.json({
+        ok: true,
+        updatedAt: new Date().toISOString(),
+        urgentCount,
+        alerts,
+      });
+    } catch (err) {
+      res.status(500).json({
+        error: err instanceof Error ? err.message : 'Không thể tổng hợp cảnh báo thông minh ERP.',
+      });
+    }
+  });
+
+  // 2c. 1-Click Quick-Save New Customer / Member / Vendor into ERP Directory
+  app.post('/api/erp/partner-directory/quick-add', (req, res) => {
+    const session = requireMemberSession(req, res);
+    if (!session) return;
+    try {
+      const name = String(req.body?.name || '').trim();
+      const phone = String(req.body?.phone || '').trim();
+      const email = String(req.body?.email || '').trim();
+      const address = String(req.body?.address || '').trim();
+      const type = String(req.body?.type || 'customer').trim() as 'customer' | 'vendor' | 'member';
+
+      if (!name || name.length < 2) {
+        res.status(400).json({ error: 'Vui lòng nhập tên Khách hàng / Thành viên / NCC (tối thiểu 2 ký tự).' });
+        return;
+      }
+
+      const state = loadHydratedErpState();
+      const nowIso = new Date().toISOString();
+      const code = `${type === 'vendor' ? 'NCC' : 'KH'}-${Date.now().toString().slice(-6)}`;
+
+      if (type === 'vendor') {
+        const list = Array.isArray(state.vendorPricelists) ? [...state.vendorPricelists] : [];
+        const exists = list.some((v) => v.vendorName?.toLowerCase() === name.toLowerCase());
+        if (!exists) {
+          list.unshift({
+            id: `vp_quick_${Date.now()}`,
+            code,
+            vendorName: name,
+            sku: 'NVL-COFFEE',
+            productName: 'Nguyên liệu / Hàng hóa NCC mới',
+            unit: 'kg',
+            minQty: 1,
+            contractPriceVnd: 0,
+            leadTimeDays: 3,
+            validFrom: nowIso.slice(0, 10),
+            validTo: `${new Date().getFullYear() + 1}-12-31`,
+            active: true,
+            note: [phone && `SĐT: ${phone}`, email && `Email: ${email}`, address && `Đ/c: ${address}`]
+              .filter(Boolean)
+              .join(' · '),
+          });
+          state.vendorPricelists = list;
+          writeJsonFile(ERP_SUITE_STATE_FILE, state);
+        }
+        res.json({
+          ok: true,
+          partner: {
+            id: `erp_vendor_new_${Date.now()}`,
+            name,
+            phone,
+            email,
+            address,
+            code,
+            source: 'erp_vendor',
+          },
+        });
+        return;
+      }
+
+      const members = Array.isArray(state.loyaltyMembers) ? [...state.loyaltyMembers] : [];
+      const existing = members.find(
+        (m) =>
+          m.fullName.toLowerCase() === name.toLowerCase() &&
+          (!phone || (m.phone || '').replace(/\s+/g, '') === phone.replace(/\s+/g, ''))
+      );
+      let memberId = existing?.id || `lm_quick_${Date.now()}`;
+      if (!existing) {
+        members.unshift({
+          id: memberId,
+          code,
+          fullName: name,
+          phone: phone || 'Chưa cập nhật',
+          tier: 'silver',
+          pointsBalance: 0,
+          lifetimeSpendVnd: 0,
+          visitCount: 0,
+          lastVisitAt: nowIso,
+          createdAt: nowIso,
+        });
+        state.loyaltyMembers = members;
+        writeJsonFile(ERP_SUITE_STATE_FILE, state);
+      }
+
+      res.json({
+        ok: true,
+        partner: {
+          id: memberId,
+          name,
+          phone,
+          email,
+          address,
+          code,
+          tier: 'Bronze',
+          source: type === 'member' ? 'loyalty' : 'erp_customer',
+        },
+      });
+    } catch (err) {
+      res.status(500).json({
+        error: err instanceof Error ? err.message : 'Không thể lưu đối tác vào danh bạ ERP.',
+      });
+    }
+  });
+
+  // 2d. Daily Web <-> ERP Automated Reconciliation Report
+  app.get('/api/erp/daily-reconciliation', (req, res) => {
+    if (!requireMemberSession(req, res)) return;
+    try {
+      const rawDate = String(req.query?.date || '').trim();
+      const targetDate = /^\d{4}-\d{2}-\d{2}$/.test(rawDate) ? rawDate : new Date().toISOString().slice(0, 10);
+      const state = loadHydratedErpState();
+
+      const webOrdersOnDate = roarDb
+        .prepare(
+          `SELECT id, order_number, customer_name, customer_phone, total, payment_method, payment_status, order_status, created_at
+           FROM orders
+           WHERE substr(COALESCE(created_at, ''), 1, 10) = ?
+           ORDER BY id DESC LIMIT 200`
+        )
+        .all(targetDate) as Array<Record<string, any>>;
+
+      const webAllSummary = roarDb
+        .prepare(
+          `SELECT COUNT(*) as total_orders,
+                  COALESCE(SUM(CASE WHEN LOWER(COALESCE(order_status, '')) <> 'cancelled' THEN total ELSE 0 END), 0) as total_revenue,
+                  SUM(CASE WHEN payment_status IN ('paid', 'paid_wallet') THEN 1 ELSE 0 END) as paid_orders
+           FROM orders`
+        )
+        .get() as { total_orders: number; total_revenue: number; paid_orders: number };
+
+      const webDayRevenue = webOrdersOnDate
+        .filter((o) => String(o.order_status || '').toLowerCase() !== 'cancelled')
+        .reduce((s, o) => s + Number(o.total || 0), 0);
+      const webDayPaid = webOrdersOnDate.filter((o) =>
+        ['paid', 'paid_wallet'].includes(String(o.payment_status || '').toLowerCase())
+      ).length;
+
+      const erpSalesOrders = state.salesOrders || [];
+      const erpSoOnDate = erpSalesOrders.filter((so) => String(so.createdAt || '').slice(0, 10) === targetDate);
+      const erpDayRevenue = erpSoOnDate.reduce((s, so) => s + Number(so.totalVnd || 0), 0);
+      const erpAllRevenue = erpSalesOrders.reduce((s, so) => s + Number(so.totalVnd || 0), 0);
+
+      const arRemainingVnd = (state.debtEntries || [])
+        .filter((d) => d.type === 'receivable' && Number(d.remainingAmountVnd || 0) > 0)
+        .reduce((s, d) => s + Number(d.remainingAmountVnd || 0), 0);
+      const apRemainingVnd = (state.debtEntries || [])
+        .filter((d) => d.type === 'payable' && Number(d.remainingAmountVnd || 0) > 0)
+        .reduce((s, d) => s + Number(d.remainingAmountVnd || 0), 0);
+      const cashBalanceVnd = (state.cashVaults || []).reduce((s, v) => s + Number(v.currentBalanceVnd || 0), 0);
+
+      // Compare Web product inventory vs ERP stockLots qty by SKU
+      const erpQtyBySku = new Map<string, number>();
+      for (const lot of state.stockLots || []) {
+        const key = String(lot.sku || '').trim().toUpperCase();
+        if (!key) continue;
+        erpQtyBySku.set(key, (erpQtyBySku.get(key) || 0) + Number(lot.qtyOnHand || 0));
+      }
+
+      const webProducts = roarDb
+        .prepare(`SELECT sku, name_vi, inventory, price_vnd, status FROM products WHERE status = 'active' ORDER BY id ASC`)
+        .all() as Array<{ sku: string; name_vi: string; inventory: number; price_vnd: number; status: string }>;
+
+      const stockDiscrepancies = webProducts
+        .map((p) => {
+          const skuKey = String(p.sku || '').trim().toUpperCase();
+          const webQty = Number(p.inventory || 0);
+          const erpQty = Number(erpQtyBySku.get(skuKey) || 0);
+          return {
+            sku: p.sku,
+            name: p.name_vi,
+            webQty,
+            erpQty,
+            diff: erpQty - webQty,
+            unitPriceVnd: Number(p.price_vnd || 0),
+          };
+        })
+        .filter((row) => row.diff !== 0)
+        .sort((a, b) => Math.abs(b.diff) - Math.abs(a.diff))
+        .slice(0, 40);
+
+      res.json({
+        ok: true,
+        date: targetDate,
+        generatedAt: new Date().toISOString(),
+        summary: {
+          webDayOrders: webOrdersOnDate.length,
+          webDayPaidOrders: webDayPaid,
+          webDayRevenueVnd: Math.round(webDayRevenue),
+          webAllOrders: Number(webAllSummary?.total_orders || 0),
+          webAllPaidOrders: Number(webAllSummary?.paid_orders || 0),
+          webAllRevenueVnd: Math.round(Number(webAllSummary?.total_revenue || 0)),
+          erpDaySalesOrders: erpSoOnDate.length,
+          erpDayRevenueVnd: Math.round(erpDayRevenue),
+          erpAllSalesOrders: erpSalesOrders.length,
+          erpAllRevenueVnd: Math.round(erpAllRevenue),
+          arRemainingVnd: Math.round(arRemainingVnd),
+          apRemainingVnd: Math.round(apRemainingVnd),
+          cashBalanceVnd: Math.round(cashBalanceVnd),
+          stockMismatchCount: stockDiscrepancies.length,
+          activeWebSkus: webProducts.length,
+        },
+        stockDiscrepancies,
+        webOrdersOnDate: webOrdersOnDate.map((o) => ({
+          orderNumber: String(o.order_number || ''),
+          customerName: String(o.customer_name || ''),
+          customerPhone: String(o.customer_phone || ''),
+          totalVnd: Number(o.total || 0),
+          paymentMethod: String(o.payment_method || ''),
+          paymentStatus: String(o.payment_status || ''),
+          orderStatus: String(o.order_status || ''),
+          createdAt: String(o.created_at || ''),
+        })),
+      });
+    } catch (err) {
+      res.status(500).json({
+        error: err instanceof Error ? err.message : 'Không thể tạo báo cáo đối soát cuối ngày.',
       });
     }
   });

@@ -1,6 +1,6 @@
 import type { Express, Response, NextFunction } from 'express';
 import crypto from 'crypto';
-import type { AuthedRequest } from './server/auth';
+import type { AuthedRequest } from './server/auth.ts';
 import {
   GROUP_SLASH_PRODUCTS,
   MASCOT_CARDS,
@@ -10,7 +10,7 @@ import {
   WEEKLY_TOURNAMENT_PRIZES,
   getCurrentVietnamWeekWindow,
   pickWeightedMascotCard,
-} from './src/lib/viralEngagementCatalog';
+} from './src/lib/viralEngagementCatalog.ts';
 
 export interface ViralRoutesDeps {
   requireAuth: (req: AuthedRequest, res: Response, next: NextFunction) => void;

@@ -3,7 +3,7 @@ import {
   GS1_COMPANY_PREFIX,
   isRoarGs1Ean13,
   isValidEan13,
-} from './pricing';
+} from './pricing.ts';
 
 export type CatalogCategoryKey =
   | 'roasted'

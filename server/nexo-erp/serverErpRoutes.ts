@@ -1,11 +1,11 @@
 import crypto from 'crypto';
 import type express from 'express';
-import { hydrateDeliveryOpsState } from './serverErpDeliveryOpsRoutes.js';
-import { hydrateHrProfilesState } from './serverErpHrProfileRoutes.js';
-import { hydrateSupplyChainState } from './serverErpSupplyChainRoutes.js';
-import { hydrateCatalogPricingState } from './serverErpCatalogPricingRoutes.js';
-import { createZeroErpSuiteState, hydrateMasterSetupState } from './serverErpMasterSetupRoutes.js';
-import { maskStateByRbac, resolveRequestEffectiveRole } from './serverErpRbacDemoRoutes.js';
+import { hydrateDeliveryOpsState } from './serverErpDeliveryOpsRoutes.ts';
+import { hydrateHrProfilesState } from './serverErpHrProfileRoutes.ts';
+import { hydrateSupplyChainState } from './serverErpSupplyChainRoutes.ts';
+import { hydrateCatalogPricingState } from './serverErpCatalogPricingRoutes.ts';
+import { createZeroErpSuiteState, hydrateMasterSetupState } from './serverErpMasterSetupRoutes.ts';
+import { maskStateByRbac, resolveRequestEffectiveRole } from './serverErpRbacDemoRoutes.ts';
 import { requireErpSetupPermission } from './serverErpRbacHelper.ts';
 import type {
   ErpAppraisal,
@@ -39,8 +39,8 @@ import type {
 import {
   deductFnbIngredientsOnCheckout,
   syncProcurementPoToWmsAndAp,
-} from './serverErpSupplyChainRoutes.js';
-import { recordCashMovementFromExternal } from './serverErpCashRoutes.js';
+} from './serverErpSupplyChainRoutes.ts';
+import { recordCashMovementFromExternal } from './serverErpCashRoutes.ts';
 
 interface ErpSessionInfo {
   payload: {

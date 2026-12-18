@@ -19,9 +19,9 @@ import type {
   ErpWarehouseTransferLine,
 } from '../../src/nexo-erp/types/erpTypes';
 import type { ErpRouterDeps } from './serverErpRoutes';
-import { recordCashMovementFromExternal } from './serverErpCashRoutes.js';
-import { isAccountingPeriodLocked } from './serverErpStoreOmniRoutes.js';
-import { mergeRoarCoffeeLotsIntoStock } from './serverRoarCoffeeCatalog.js';
+import { recordCashMovementFromExternal } from './serverErpCashRoutes.ts';
+import { isAccountingPeriodLocked } from './serverErpStoreOmniRoutes.ts';
+import { mergeRoarCoffeeLotsIntoStock } from './serverRoarCoffeeCatalog.ts';
 import { requireErpSetupPermission } from './serverErpRbacHelper.ts';
 
 function uid(prefix: string): string {

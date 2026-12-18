@@ -7,6 +7,7 @@ import { GiftVoucherModal } from '../components/GiftVoucherModal';
 import { copyShareText } from '../lib/socialShare';
 import { MediaImage } from '../components/MediaImage';
 import { RecentlyViewedStrip } from '../components/RecentlyViewedStrip';
+import { QuickReorderRefillBar } from '../components/QuickReorderRefillBar';
 import { RoastedCatalogGuideSection } from '../components/RoastedCatalogGuideSection';
 import { RoarCubePromoSection } from '../components/roarcube/RoarCubePromoSection';
 import { SmartBaristaStrip } from '../components/SmartBaristaStrip';
@@ -267,6 +268,7 @@ export const ShopPage: React.FC<ShopPageProps> = ({ defaultCategory = 'all' }) =
   const [intentQuickFilter, setIntentQuickFilter] = useState<'all' | 'eat_clean' | 'under_200k' | 'low_acid' | 'gift'>('all');
   const [toolsMenuOpen, setToolsMenuOpen] = useState(false);
   const [filtersExpanded, setFiltersExpanded] = useState(false);
+  const [extrasExpanded, setExtrasExpanded] = useState(false);
   const toolsMenuRef = useRef<HTMLDivElement | null>(null);
   const [tasteDna, setTasteDna] = useState(() => readTasteDna(user?.id));
 
@@ -456,6 +458,13 @@ export const ShopPage: React.FC<ShopPageProps> = ({ defaultCategory = 'all' }) =
       .then((list) => setProducts(list))
       .finally(() => setLoading(false));
   }, [category, subGroupFilter, search, mascotFilter, gcTypeFilter, gcScreenFilter, gcProcFilter]);
+
+  const categoryTabsRef = useRef<HTMLDivElement | null>(null);
+  const scrollCategoryTabs = (dir: 'left' | 'right') => {
+    const el = categoryTabsRef.current;
+    if (!el) return;
+    el.scrollBy({ left: dir === 'left' ? -220 : 220, behavior: 'smooth' });
+  };
 
   const activeExtraFilterCount =
     (mascotFilter && category !== 'green_bean' && category !== 'nuts_snacks_cacao' ? 1 : 0) +
@@ -697,38 +706,60 @@ export const ShopPage: React.FC<ShopPageProps> = ({ defaultCategory = 'all' }) =
         </div>
       </ScrollReveal>
 
-      {/* Row 2: Single-Row Category Tabs + Search + Collapsible Advanced Filter Toggle */}
+      {/* Row 2: Single-Row Category Tabs (with Left/Right Scroll Arrows) + Search + Collapsible Advanced Filter Toggle */}
       <div className="order-2 space-y-1.5">
+        <QuickReorderRefillBar />
         <div className="flex flex-col lg:flex-row gap-1.5 sm:gap-2 items-stretch lg:items-center justify-between">
-          <div className="flex items-center flex-nowrap overflow-x-auto no-scrollbar gap-0.5 p-1 bg-white dark:bg-[#16221C] border border-[#202020]/10 dark:border-white/10 rounded-lg min-w-0 flex-1">
-            {[
-              { id: 'all', vi: 'Tất cả', en: 'All', to: '/shop' },
-              { id: 'roasted', vi: 'Rang Xay', en: 'Roasted', to: '/coffee/roasted' },
-              { id: 'roasted_beans', vi: 'Hạt Rang (kg)', en: 'Beans (kg)', to: '/coffee/roasted-beans' },
-              { id: 'drip_bag', vi: 'Phin giấy', en: 'Drip Bag', to: '/coffee/ca-phe-phin-giay' },
-              { id: 'green_bean', vi: 'Nhân Xanh', en: 'Green Coffee', to: '/coffee/green-coffee' },
-              { id: 'instant', vi: 'Hòa Tan', en: 'Instant', to: '/coffee/instant' },
-              { id: 'nuts_snacks_cacao', vi: 'Hạt & Cacao', en: 'Nuts & Cacao', to: '/coffee/hat-do-an-nhe-cacao' },
-              { id: 'pepper', vi: 'Tiêu', en: 'Pepper', to: '/coffee/pepper' },
-              { id: 'gift_voucher', vi: 'Quà & Voucher', en: 'Gifts', to: '/coffee/gift-vouchers' },
-            ].map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => {
-                  setCategory(tab.id);
-                  setSubGroupFilter('all');
-                  navigate(localePath(tab.to));
-                }}
-                className={`px-2.5 py-1 sm:py-1.5 text-[11px] sm:text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                  category === tab.id
-                    ? 'bg-[#00552B] text-white shadow-xs'
-                    : 'text-[#202020]/75 dark:text-[#F1EFEA]/75 hover:bg-[#F8F5EF] dark:hover:bg-white/5 hover:text-[#202020] dark:hover:text-white'
-                }`}
-              >
-                {t(tab.vi, tab.en)}
-              </button>
-            ))}
+          <div className="flex items-center gap-1 p-1 bg-white dark:bg-[#16221C] border border-[#202020]/10 dark:border-white/10 rounded-lg min-w-0 flex-1">
+            <button
+              type="button"
+              onClick={() => scrollCategoryTabs('left')}
+              aria-label={t('Cuộn danh mục sang trái', 'Scroll categories left')}
+              className="w-6 h-6 rounded-md flex items-center justify-center shrink-0 text-[#00552B] dark:text-[#C6A667] hover:bg-[#00552B]/10 dark:hover:bg-white/10 transition-colors cursor-pointer"
+            >
+              <ChevronLeft className="w-3.5 h-3.5" />
+            </button>
+            <div
+              ref={categoryTabsRef}
+              className="flex items-center flex-nowrap overflow-x-auto no-scrollbar gap-0.5 min-w-0 flex-1 scroll-smooth"
+            >
+              {[
+                { id: 'all', vi: 'Tất cả', en: 'All', to: '/shop' },
+                { id: 'roasted', vi: 'Rang Xay', en: 'Roasted', to: '/coffee/roasted' },
+                { id: 'roasted_beans', vi: 'Hạt Rang (kg)', en: 'Beans (kg)', to: '/coffee/roasted-beans' },
+                { id: 'drip_bag', vi: 'Phin giấy', en: 'Drip Bag', to: '/coffee/ca-phe-phin-giay' },
+                { id: 'green_bean', vi: 'Nhân Xanh', en: 'Green Coffee', to: '/coffee/green-coffee' },
+                { id: 'instant', vi: 'Hòa Tan', en: 'Instant', to: '/coffee/instant' },
+                { id: 'nuts_snacks_cacao', vi: 'Hạt & Cacao', en: 'Nuts & Cacao', to: '/coffee/hat-do-an-nhe-cacao' },
+                { id: 'pepper', vi: 'Tiêu', en: 'Pepper', to: '/coffee/pepper' },
+                { id: 'gift_voucher', vi: 'Quà & Voucher', en: 'Gifts', to: '/coffee/gift-vouchers' },
+              ].map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => {
+                    setCategory(tab.id);
+                    setSubGroupFilter('all');
+                    navigate(localePath(tab.to));
+                  }}
+                  className={`px-2.5 py-1 sm:py-1.5 text-[11px] sm:text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                    category === tab.id
+                      ? 'bg-[#00552B] text-white shadow-xs'
+                      : 'text-[#202020]/75 dark:text-[#F1EFEA]/75 hover:bg-[#F8F5EF] dark:hover:bg-white/5 hover:text-[#202020] dark:hover:text-white'
+                  }`}
+                >
+                  {t(tab.vi, tab.en)}
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={() => scrollCategoryTabs('right')}
+              aria-label={t('Cuộn danh mục sang phải', 'Scroll categories right')}
+              className="w-6 h-6 rounded-md flex items-center justify-center shrink-0 text-[#00552B] dark:text-[#C6A667] hover:bg-[#00552B]/10 dark:hover:bg-white/10 transition-colors cursor-pointer"
+            >
+              <ChevronRight className="w-3.5 h-3.5" />
+            </button>
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
@@ -1029,19 +1060,52 @@ export const ShopPage: React.FC<ShopPageProps> = ({ defaultCategory = 'all' }) =
         );
       })()}
 
-      {/* Promo & Discovery Stack: Cleanly placed BELOW Product Grid on both Mobile & Desktop so products show above the fold */}
-      <div className="order-5 space-y-2.5 sm:space-y-3 pt-2">
-        <RoarCubePromoSection compact />
+      {/* Collapsible Promo, Discovery & Catalog Guide Bar (collapsed by default to keep Shop ultra-compact & fast) */}
+      <div className="order-5 pt-2">
+        <div className="rounded-xl border border-[#202020]/10 dark:border-white/10 bg-white dark:bg-[#16221C] overflow-hidden">
+          <button
+            type="button"
+            onClick={() => setExtrasExpanded((v) => !v)}
+            aria-expanded={extrasExpanded}
+            className="w-full px-3.5 py-2.5 sm:px-4 flex items-center justify-between gap-3 text-left hover:bg-[#F8F5EF]/70 dark:hover:bg-white/[0.03] transition-colors cursor-pointer"
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              <Sparkles className="w-3.5 h-3.5 text-[#00552B] dark:text-[#C6A667] shrink-0" />
+              <span className="text-xs sm:text-sm font-semibold text-[#202020] dark:text-[#F1EFEA] truncate">
+                {t(
+                  'Khám phá thêm: Sảnh Game · Gợi ý Barista · Hướng dẫn chọn gu & Đã xem',
+                  'Explore More: Arcade · Smart Barista · Buying Guide & Recently Viewed'
+                )}
+              </span>
+            </div>
+            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#00552B] dark:text-[#C6A667] shrink-0 whitespace-nowrap">
+              <span>{extrasExpanded ? t('Thu gọn', 'Collapse') : t('Mở rộng', 'Expand')}</span>
+              <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${extrasExpanded ? 'rotate-180' : ''}`} />
+            </span>
+          </button>
 
-        {products.length > 0 && category !== 'green_bean' && (
-          <SmartBaristaStrip
-            products={products}
-            onQuickCategory={(cat) => {
-              setCategory(cat);
-              setMascotFilter('');
-            }}
-          />
-        )}
+          {extrasExpanded && (
+            <div className="border-t border-[#202020]/10 dark:border-white/10 p-3 sm:p-4 space-y-3 bg-[#F8F5EF]/45 dark:bg-[#0E1512]/50">
+              <RoarCubePromoSection compact />
+
+              {products.length > 0 && category !== 'green_bean' && (
+                <SmartBaristaStrip
+                  products={products}
+                  onQuickCategory={(cat) => {
+                    setCategory(cat);
+                    setMascotFilter('');
+                  }}
+                />
+              )}
+
+              {(category === 'roasted' || category === 'roasted_beans') && (
+                <RoastedCatalogGuideSection />
+              )}
+
+              <RecentlyViewedStrip />
+            </div>
+          )}
+        </div>
       </div>
 
       {/* Inline Green Coffee Technical Sub-Filters (always right above products on Mobile & Desktop) */}
@@ -1168,12 +1232,12 @@ export const ShopPage: React.FC<ShopPageProps> = ({ defaultCategory = 'all' }) =
         const isAllGrid = category === 'all';
         const gridClass = isAllGrid
           ? 'grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 sm:gap-4'
-          : 'grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-5 lg:gap-6';
+          : 'grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-4 lg:gap-5';
 
         if (loading) {
           return (
             <div className={gridClass}>
-              {(isAllGrid ? [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] : [1, 2, 3, 4, 5, 6]).map((n) => (
+              {(isAllGrid ? [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] : [1, 2, 3, 4, 5, 6, 7, 8]).map((n) => (
                 <div key={n} className="h-64 sm:h-80 rounded-xl bg-white/70 dark:bg-[#16221C]/70 animate-pulse border border-[#202020]/5 dark:border-white/10" />
               ))}
             </div>
@@ -1232,11 +1296,12 @@ export const ShopPage: React.FC<ShopPageProps> = ({ defaultCategory = 'all' }) =
                       ? activeVar?.shellNoteEn || p.roast_profile_en
                       : activeVar?.shellNoteVi || p.roast_profile_vi)
                   : '';
+              const inlineBannerEvery = isAllGrid ? 15 : 8;
               const showInlineBannerAfter =
-                displayedProducts.length > 9 &&
-                (idx + 1) % 9 === 0 &&
+                displayedProducts.length > inlineBannerEvery &&
+                (idx + 1) % inlineBannerEvery === 0 &&
                 idx < displayedProducts.length - 1;
-              const inlineBannerSlot = Math.floor((idx + 1) / 9) - 1;
+              const inlineBannerSlot = Math.floor((idx + 1) / inlineBannerEvery) - 1;
               const cmsInlineBanner = showInlineBannerAfter
                 ? matchingCategoryBanners[inlineBannerSlot + 1]
                 : undefined;
@@ -1246,7 +1311,12 @@ export const ShopPage: React.FC<ShopPageProps> = ({ defaultCategory = 'all' }) =
 
               return (
                 <React.Fragment key={p.id}>
-                <ScrollReveal variant="card" staggerIndex={idx} columns={isAllGrid ? 5 : 3} className="h-full">
+                <ScrollReveal
+                  variant="card"
+                  staggerIndex={idx}
+                  columns={isAllGrid ? 5 : 4}
+                  className={`h-full ${idx >= 8 ? 'roar-cv-auto' : ''}`}
+                >
                 <div
                   onMouseEnter={() => prefetchRoute(`/product/${p.slug}`)}
                   className="h-full bg-white dark:bg-[#16221C] rounded-xl border border-[#202020]/8 dark:border-white/10 overflow-hidden flex flex-col group hover:-translate-y-0.5 hover:shadow-lg hover:border-[#00552B]/25 dark:hover:border-[#C6A667]/30 transition-all duration-200"
@@ -1258,6 +1328,7 @@ export const ShopPage: React.FC<ShopPageProps> = ({ defaultCategory = 'all' }) =
                           imageKey={cardImageKey}
                           alt={lang === 'vi' ? p.name_vi : p.name_en}
                           brandMark="bottom-left"
+                          priority={idx < 4}
                           className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
                         />
                       </Link>
@@ -1800,48 +1871,48 @@ export const ShopPage: React.FC<ShopPageProps> = ({ defaultCategory = 'all' }) =
                 </ScrollReveal>
 
                 {showInlineBannerAfter && editorialBanner && (
-                  <div className="col-span-full my-1.5 sm:my-3">
+                  <div className="col-span-full my-1 sm:my-1.5">
                     {cmsInlineBanner ? (
                       <Link
                         to={localePath(cmsInlineBanner.ctaPath || '/promotions')}
-                        className="group relative block rounded-2xl overflow-hidden border border-[#C6A667]/35 bg-[#003D25] shadow-md hover:shadow-xl transition-all"
+                        className="group relative block rounded-xl overflow-hidden border border-[#C6A667]/35 bg-[#003D25] shadow-sm hover:shadow-md transition-all"
                       >
-                        <div className="grid grid-cols-1 md:grid-cols-12 items-stretch">
-                          <div className="md:col-span-7 p-5 sm:p-7 flex flex-col justify-center space-y-2.5 text-[#F8F5EF]">
-                            {(cmsInlineBanner.eyebrowVi || cmsInlineBanner.eyebrowEn) && (
-                              <span className="inline-flex items-center gap-1.5 text-[10.5px] font-mono font-bold uppercase tracking-[0.18em] text-[#C6A667]">
-                                <Sparkles className="w-3.5 h-3.5" />
-                                {lang === 'vi' ? cmsInlineBanner.eyebrowVi : cmsInlineBanner.eyebrowEn}
-                              </span>
-                            )}
-                            <h3 className="text-lg sm:text-2xl font-bold leading-tight text-balance">
-                              {lang === 'vi' ? cmsInlineBanner.titleVi : cmsInlineBanner.titleEn}
-                            </h3>
-                            {(cmsInlineBanner.subtitleVi || cmsInlineBanner.subtitleEn) && (
-                              <p className="text-xs sm:text-sm text-[#F8F5EF]/80 leading-relaxed line-clamp-2 max-w-xl">
-                                {lang === 'vi' ? cmsInlineBanner.subtitleVi : cmsInlineBanner.subtitleEn}
-                              </p>
-                            )}
-                            <div className="pt-1">
-                              <span className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#C6A667] text-[#111111] text-xs font-bold group-hover:bg-[#d8bb7f] transition-colors">
-                                <span>{lang === 'vi' ? cmsInlineBanner.ctaLabelVi || 'Khám phá ngay' : cmsInlineBanner.ctaLabelEn || 'Explore Now'}</span>
-                                <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
-                              </span>
+                        <div className="grid grid-cols-12 items-stretch min-h-[72px] sm:h-[86px]">
+                          <div className="col-span-9 sm:col-span-9 md:col-span-9 px-3.5 py-2.5 sm:px-5 sm:py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-4 text-[#F8F5EF] min-w-0">
+                            <div className="min-w-0 space-y-0.5">
+                              {(cmsInlineBanner.eyebrowVi || cmsInlineBanner.eyebrowEn) && (
+                                <span className="inline-flex items-center gap-1 text-[9.5px] font-mono font-bold uppercase tracking-[0.16em] text-[#C6A667]">
+                                  <Sparkles className="w-3 h-3 shrink-0" />
+                                  <span className="truncate">{lang === 'vi' ? cmsInlineBanner.eyebrowVi : cmsInlineBanner.eyebrowEn}</span>
+                                </span>
+                              )}
+                              <h3 className="text-sm sm:text-base font-bold leading-snug truncate">
+                                {lang === 'vi' ? cmsInlineBanner.titleVi : cmsInlineBanner.titleEn}
+                              </h3>
+                              {(cmsInlineBanner.subtitleVi || cmsInlineBanner.subtitleEn) && (
+                                <p className="hidden sm:block text-xs text-[#F8F5EF]/75 leading-snug truncate max-w-2xl">
+                                  {lang === 'vi' ? cmsInlineBanner.subtitleVi : cmsInlineBanner.subtitleEn}
+                                </p>
+                              )}
                             </div>
+                            <span className="self-start sm:self-center shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#C6A667] text-[#111111] text-[11px] sm:text-xs font-bold group-hover:bg-[#d8bb7f] transition-colors whitespace-nowrap">
+                              <span>{lang === 'vi' ? cmsInlineBanner.ctaLabelVi || 'Khám phá' : cmsInlineBanner.ctaLabelEn || 'Explore'}</span>
+                              <ArrowRight className="w-3 h-3 group-hover:translate-x-0.5 transition-transform" />
+                            </span>
                           </div>
-                          <div className="md:col-span-5 relative min-h-[160px] sm:min-h-[200px] overflow-hidden bg-[#0E1512]">
+                          <div className="col-span-3 sm:col-span-3 md:col-span-3 relative overflow-hidden bg-[#0E1512]">
                             <MediaImage
                               imageKey={cmsInlineBanner.imageUrl}
                               alt={lang === 'vi' ? cmsInlineBanner.titleVi : cmsInlineBanner.titleEn}
                               className="w-full h-full object-cover group-hover:scale-[1.04] transition-transform duration-500"
                             />
-                            <div className="hidden md:block absolute inset-y-0 left-0 w-16 bg-gradient-to-r from-[#003D25] to-transparent pointer-events-none" />
+                            <div className="absolute inset-y-0 left-0 w-10 sm:w-14 bg-gradient-to-r from-[#003D25] to-transparent pointer-events-none" />
                           </div>
                         </div>
                       </Link>
                     ) : (
                       <div
-                        className={`relative rounded-2xl overflow-hidden border shadow-md transition-all ${
+                        className={`relative rounded-xl overflow-hidden border shadow-sm transition-all ${
                           editorialBanner.tone === 'espresso'
                             ? 'bg-gradient-to-r from-[#1A1612] via-[#241E18] to-[#14110E] border-[#C6A667]/35 text-[#F8F5EF]'
                             : editorialBanner.tone === 'gold'
@@ -1849,63 +1920,62 @@ export const ShopPage: React.FC<ShopPageProps> = ({ defaultCategory = 'all' }) =
                               : 'bg-gradient-to-r from-[#003D25] via-[#004D2B] to-[#002D1B] border-[#C6A667]/35 text-[#F8F5EF]'
                         }`}
                       >
-                        <div className="grid grid-cols-1 md:grid-cols-12 items-stretch">
-                          <div className="md:col-span-7 p-5 sm:p-7 flex flex-col justify-center space-y-2.5">
-                            <span
-                              className={`inline-flex items-center gap-1.5 text-[10.5px] font-mono font-bold uppercase tracking-[0.18em] ${
-                                editorialBanner.tone === 'gold'
-                                  ? 'text-[#00552B] dark:text-[#C6A667]'
-                                  : 'text-[#C6A667]'
-                              }`}
-                            >
-                              <Sparkles className="w-3.5 h-3.5 shrink-0" />
-                              <span>{lang === 'vi' ? editorialBanner.eyebrowVi : editorialBanner.eyebrowEn}</span>
-                            </span>
-                            <h3 className="text-lg sm:text-2xl font-bold leading-snug text-balance">
-                              {lang === 'vi' ? editorialBanner.titleVi : editorialBanner.titleEn}
-                            </h3>
-                            <p
-                              className={`text-xs sm:text-sm leading-relaxed max-w-xl ${
-                                editorialBanner.tone === 'gold'
-                                  ? 'text-[#202020]/75 dark:text-[#F8F5EF]/80'
-                                  : 'text-[#F8F5EF]/82'
-                              }`}
-                            >
-                              {lang === 'vi' ? editorialBanner.descVi : editorialBanner.descEn}
-                            </p>
-                            <div className="pt-1.5 flex flex-wrap items-center gap-2.5">
-                              <Link
-                                to={localePath(editorialBanner.to)}
-                                className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-bold transition-colors ${
+                        <div className="grid grid-cols-12 items-stretch min-h-[72px] sm:h-[86px]">
+                          <div className="col-span-9 px-3.5 py-2.5 sm:px-5 sm:py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-4 min-w-0">
+                            <div className="min-w-0 space-y-0.5">
+                              <div className="flex items-center gap-2 min-w-0">
+                                <span
+                                  className={`inline-flex items-center gap-1 text-[9.5px] font-mono font-bold uppercase tracking-[0.16em] truncate ${
+                                    editorialBanner.tone === 'gold'
+                                      ? 'text-[#00552B] dark:text-[#C6A667]'
+                                      : 'text-[#C6A667]'
+                                  }`}
+                                >
+                                  <Sparkles className="w-3 h-3 shrink-0" />
+                                  <span className="truncate">{lang === 'vi' ? editorialBanner.eyebrowVi : editorialBanner.eyebrowEn}</span>
+                                </span>
+                                <span
+                                  className={`hidden lg:inline text-[10px] font-mono opacity-65 tabular-nums shrink-0 ${
+                                    editorialBanner.tone === 'gold' ? 'text-[#202020] dark:text-[#F8F5EF]' : 'text-[#F8F5EF]'
+                                  }`}
+                                >
+                                  · {idx + 1}/{displayedProducts.length}
+                                </span>
+                              </div>
+                              <h3 className="text-sm sm:text-base font-bold leading-snug truncate">
+                                {lang === 'vi' ? editorialBanner.titleVi : editorialBanner.titleEn}
+                              </h3>
+                              <p
+                                className={`hidden sm:block text-xs leading-snug truncate max-w-2xl ${
                                   editorialBanner.tone === 'gold'
-                                    ? 'bg-[#00552B] text-white hover:bg-[#003D25]'
-                                    : 'bg-[#C6A667] text-[#111111] hover:bg-[#d8bb7f]'
+                                    ? 'text-[#202020]/75 dark:text-[#F8F5EF]/80'
+                                    : 'text-[#F8F5EF]/80'
                                 }`}
                               >
-                                <span>{lang === 'vi' ? editorialBanner.ctaVi : editorialBanner.ctaEn}</span>
-                                <ArrowRight className="w-3.5 h-3.5" />
-                              </Link>
-                              <span
-                                className={`text-[11px] font-mono opacity-70 ${
-                                  editorialBanner.tone === 'gold' ? 'text-[#202020] dark:text-[#F8F5EF]' : 'text-[#F8F5EF]'
-                                }`}
-                              >
-                                {t(
-                                  `Đang xem ${idx + 1}/${displayedProducts.length} sản phẩm · Tiếp tục khám phá bên dưới`,
-                                  `Showing ${idx + 1}/${displayedProducts.length} items · Continue browsing below`
-                                )}
-                              </span>
+                                {lang === 'vi' ? editorialBanner.descVi : editorialBanner.descEn}
+                              </p>
                             </div>
+                            <Link
+                              to={localePath(editorialBanner.to)}
+                              className={`self-start sm:self-center shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold transition-colors whitespace-nowrap ${
+                                editorialBanner.tone === 'gold'
+                                  ? 'bg-[#00552B] text-white hover:bg-[#003D25]'
+                                  : 'bg-[#C6A667] text-[#111111] hover:bg-[#d8bb7f]'
+                              }`}
+                            >
+                              <span>{lang === 'vi' ? editorialBanner.ctaVi : editorialBanner.ctaEn}</span>
+                              <ArrowRight className="w-3 h-3" />
+                            </Link>
                           </div>
 
-                          <div className="md:col-span-5 relative h-44 sm:h-52 md:h-auto overflow-hidden">
+                          <div className="col-span-3 relative overflow-hidden">
                             <MediaImage
                               imageKey={editorialBanner.imageKey}
                               alt={lang === 'vi' ? editorialBanner.titleVi : editorialBanner.titleEn}
                               className="w-full h-full object-cover"
                             />
                             <div
-                              className={`hidden md:block absolute inset-y-0 left-0 w-16 pointer-events-none ${
+                              className={`absolute inset-y-0 left-0 w-10 sm:w-14 pointer-events-none ${
                                 editorialBanner.tone === 'espresso'
                                   ? 'bg-gradient-to-r from-[#241E18] to-transparent'
                                   : editorialBanner.tone === 'gold'
@@ -1925,13 +1995,6 @@ export const ShopPage: React.FC<ShopPageProps> = ({ defaultCategory = 'all' }) =
           </div>
         );
       })()}
-      </div>
-
-      <div className="order-6 md:order-7 space-y-3">
-        {(category === 'roasted' || category === 'roasted_beans') && (
-          <RoastedCatalogGuideSection />
-        )}
-        <RecentlyViewedStrip />
       </div>
 
       {/* Shared Wishlist Banner (if opened via ?wishlist=slug1,slug2) */}

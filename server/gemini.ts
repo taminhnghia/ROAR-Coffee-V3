@@ -151,6 +151,7 @@ export interface BaristaChatResponse {
   reply: string;
   recommendedSlugs: string[];
   quickLinks: Array<{ label: string; to: string }>;
+  followUpPrompts: string[];
 }
 
 export async function chatWithRoarBarista(params: {
@@ -158,57 +159,77 @@ export async function chatWithRoarBarista(params: {
   history?: Array<{ role: 'user' | 'assistant'; text: string }>;
   lang?: 'vi' | 'en';
   catalogSummary?: string;
+  currentPath?: string;
 }): Promise<BaristaChatResponse> {
   const ai = getGeminiClient();
   const isEn = params.lang === 'en';
   const historyText = (params.history || [])
-    .slice(-6)
-    .map((m) => `${m.role === 'user' ? 'Customer' : 'ROAR Barista'}: ${m.text}`)
+    .slice(-10)
+    .map((m) => `${m.role === 'user' ? 'User' : 'ROAR AI'}: ${m.text}`)
     .join('\n');
 
-  const prompt = `${historyText ? `Previous conversation:\n${historyText}\n\n` : ''}Customer: ${params.message}`;
+  const prompt = `${historyText ? `Conversation history so far:\n${historyText}\n\n` : ''}${
+    params.currentPath ? `[Current page: ${params.currentPath}]\n` : ''
+  }User message: ${params.message}`;
 
-  const timeoutMs = 8000;
-  const response = await Promise.race([
-    ai.models.generateContent({
-      model: 'gemini-4-hydrogen',
-      contents: prompt,
-      config: {
-        systemInstruction:
-          `You are ROAR COFFEE® Senior AI Barista & Sales Advisor in Vietnam. Reply warmly, accurately, and concisely in ${
-            isEn ? 'English' : 'Vietnamese'
-          }. ` +
-          `You can answer ANY question about ROAR COFFEE: taste/gu uống recommendations, 8 Brand Personalities (Tiger/Hổ, Lion/Sư Tử, Fox/Cáo, Eagle/Đại Bàng, Owl/Cú Mèo, Wolf/Sói, Black Panther/Báo Đen Signature Reserve, and Dragon/Rồng Việt Nam), ` +
-          `exact retail & 5-tier kg wholesale quotes (1kg, 5–19kg, 20–49kg, 50–99kg, ≥100kg) for the 6 Roasted Coffee Bean SKUs, 27 B2B Green Coffee SKUs (S14/S16/S18 Natural/Honey/CBU Washed), brewing methods, promotions/vouchers, shipping fees, and order tracking. ` +
-          `Always calculate exact quotes when the customer mentions a kg quantity (e.g. 25kg × tier price/kg). ` +
-          `Return JSON with: "reply" (your helpful answer), "recommendedSlugs" (1 to 3 exact product slugs from the catalog context that best match the customer's taste/question), and "quickLinks" (0 to 2 helpful site links such as /coffee/roasted-beans, /coffee/green-beans, /personalities, /gift, /brewing, /promotions, /orders/track, /partners).` +
-          (params.catalogSummary ? `\n\nLive ROAR COFFEE Catalog & Pricing Context:\n${params.catalogSummary}` : ''),
-        thinkingConfig: {
-          thinkingLevel: ThinkingLevel.LOW,
-        },
-        responseMimeType: 'application/json',
-        responseSchema: {
-          type: Type.OBJECT,
+  const trimmedCatalog = (params.catalogSummary || '').slice(0, 6500);
+  const systemInstruction =
+    `You are ROAR AI — a warm, intelligent, natural conversational chatbot and coffee/business advisor built for ROAR COFFEE® Vietnam.\n` +
+    `Language: Always reply in the SAME language the user writes in (default ${isEn ? 'English' : 'Vietnamese'}). In Vietnamese, use a friendly, natural, respectful tone ("mình / bạn" or matching the user's vibe).\n\n` +
+    `HOW TO BEHAVE LIKE A REAL CHATBOT:\n` +
+    `1. Answer ANY question naturally and thoughtfully — casual greetings, coffee taste & health/caffeine advice, brewing science, café/F&B business consulting, gifting ideas, general questions, OR any detail about ROAR COFFEE® products, pricing, vouchers, games, brewing handbook, B2B/export, or ROAR ERP.\n` +
+    `2. NEVER sound like a rigid database dump, sales brochure, or keyword matcher. Directly address the user's real need first, explain clearly why, and offer practical advice (e.g., if they feel sleepy but fear caffeine jitters, explain Arabica vs Robusta caffeine, suggest gentle Arabica/Cold Brew/eating first, and recommend 1–2 matching ROAR products).\n` +
+    `3. Keep replies conversational, concise (~100–220 words unless a detailed quote/recipe is requested), well-structured, and easy to skim (short paragraphs, **bold** key points, clean bullet points). If a question is open-ended, answer helpfully and ask 1 gentle clarifying question.\n` +
+    `4. Ground EVERY ROAR COFFEE® price, SKU, wholesale kg tier (always calculate exact totals when asked for kg quantities!), voucher code, and route strictly in the Live Site Context below. Never invent fake prices, fake voucher codes, or non-existent routes.\n` +
+    `5. Product detail links MUST use singular "/product/<slug>" (NEVER "/products/...").\n` +
+    `6. Context awareness: If "ACTIVE PRODUCT USER IS CURRENTLY VIEWING" is present and the user refers to "loại này / sản phẩm này / this one", answer directly about that exact product. If "LOGGED-IN MEMBER PROFILE" is present, warmly use their name/tier/recent orders when relevant (without sounding creepy).\n\n` +
+    `OUTPUT JSON FIELDS:\n` +
+    `- "reply": Natural, helpful conversational answer in ${isEn ? 'English' : 'Vietnamese'}.\n` +
+    `- "recommendedSlugs": 0 to 3 exact product slugs from the Live Site Context ONLY when recommending specific ROAR products genuinely helps the user (use [] for casual greetings, general chat, ERP/contact/policy questions, or non-product questions).\n` +
+    `- "quickLinks": 0 to 2 exact internal routes starting with "/" (e.g. "/shop", "/product/<slug>", "/brewing-handbook", "/partners", "/erp") ONLY when helpful.\n` +
+    `- "followUpPrompts": 2 to 3 short, natural next questions the user might want to ask next.` +
+    (trimmedCatalog ? `\n\n${trimmedCatalog}` : '');
+
+  const timeoutMs = 30000;
+  const interaction = await Promise.race([
+    ai.interactions.create({
+      model: 'gemini-3.5-flash-lite',
+      system_instruction: systemInstruction,
+      input: prompt,
+      store: false,
+      response_format: {
+        type: 'text',
+        mime_type: 'application/json',
+        schema: {
+          type: 'object',
           properties: {
-            reply: { type: Type.STRING, description: 'Helpful barista response with exact pricing/taste advice' },
+            reply: {
+              type: 'string',
+              description: 'Natural, friendly, helpful conversational answer addressing the user directly',
+            },
             recommendedSlugs: {
-              type: Type.ARRAY,
-              items: { type: Type.STRING },
-              description: 'Up to 3 exact product slugs from the provided catalog context',
+              type: 'array',
+              items: { type: 'string' },
+              description: '0 to 3 exact product slugs from the context only when relevant, otherwise empty array',
             },
             quickLinks: {
-              type: Type.ARRAY,
+              type: 'array',
               items: {
-                type: Type.OBJECT,
+                type: 'object',
                 properties: {
-                  label: { type: Type.STRING },
-                  to: { type: Type.STRING },
+                  label: { type: 'string' },
+                  to: { type: 'string' },
                 },
                 required: ['label', 'to'],
               },
             },
+            followUpPrompts: {
+              type: 'array',
+              items: { type: 'string' },
+              description: '2 to 3 short natural follow-up questions the user can tap next',
+            },
           },
-          required: ['reply'],
+          required: ['reply', 'recommendedSlugs', 'quickLinks', 'followUpPrompts'],
         },
       },
     }),
@@ -217,7 +238,12 @@ export async function chatWithRoarBarista(params: {
     ),
   ]);
 
-  const rawText = (response.text || '{}').trim();
+  const rawText = String(interaction.output_text || '{}').trim();
+  const normalizeRoute = (to: string) => {
+    const clean = String(to || '').trim();
+    if (clean.startsWith('/products/')) return clean.replace('/products/', '/product/');
+    return clean;
+  };
   try {
     const parsed = JSON.parse(rawText);
     return {
@@ -227,12 +253,16 @@ export async function chatWithRoarBarista(params: {
         : [],
       quickLinks: Array.isArray(parsed.quickLinks)
         ? parsed.quickLinks
-            .filter((l: any) => l && typeof l.label === 'string' && typeof l.to === 'string' && l.to.startsWith('/'))
+            .map((l: any) => ({ label: String(l?.label || '').trim(), to: normalizeRoute(l?.to) }))
+            .filter((l: any) => l.label && l.to.startsWith('/'))
             .slice(0, 2)
+        : [],
+      followUpPrompts: Array.isArray(parsed.followUpPrompts)
+        ? parsed.followUpPrompts.map((s: any) => String(s || '').trim()).filter(Boolean).slice(0, 3)
         : [],
     };
   } catch {
-    return { reply: rawText, recommendedSlugs: [], quickLinks: [] };
+    return { reply: rawText, recommendedSlugs: [], quickLinks: [], followUpPrompts: [] };
   }
 }
 

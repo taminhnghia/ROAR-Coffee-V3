@@ -14,7 +14,7 @@ import type {
   PosChainProState,
   PosHardwareProfile,
   ReservationWaitlistEntry,
-} from '../../src/nexo-erp/types/posChainPro.js';
+} from '../../src/nexo-erp/types/posChainPro.ts';
 
 interface StoredPosChainProFile extends Omit<PosChainProState, 'hasCustomPin'> {
   managerPinHash: string;

@@ -18,22 +18,22 @@ import type {
   ErpScheduledActivity,
   ErpSuiteState,
 } from '../../src/nexo-erp/types/erpTypes';
-import type { ErpRouterDeps } from './serverErpRoutes.js';
+import type { ErpRouterDeps } from './serverErpRoutes.ts';
 import {
   computeActualPurchaseValuation,
   computeActualSalesValuation,
   hydrateSupplyChainState,
   reconcileOrderDebtAndDeposits,
-} from './serverErpSupplyChainRoutes.js';
-import { hydrateProcSalesProState } from './serverErpProcSalesProRoutes.js';
-import { hydrateWmsAcctProState } from './serverErpWmsAcctProRoutes.js';
-import { recordCashMovementFromExternal } from './serverErpCashRoutes.js';
-import { isAccountingPeriodLocked } from './serverErpStoreOmniRoutes.js';
+} from './serverErpSupplyChainRoutes.ts';
+import { hydrateProcSalesProState } from './serverErpProcSalesProRoutes.ts';
+import { hydrateWmsAcctProState } from './serverErpWmsAcctProRoutes.ts';
+import { recordCashMovementFromExternal } from './serverErpCashRoutes.ts';
+import { isAccountingPeriodLocked } from './serverErpStoreOmniRoutes.ts';
 import {
   buildRoarCoffeeProductCatalog,
   mergeRoarCoffeeCatalogIntoProducts,
   mergeRoarCoffeeLotsIntoStock,
-} from './serverRoarCoffeeCatalog.js';
+} from './serverRoarCoffeeCatalog.ts';
 
 function uid(prefix: string): string {
   return `${prefix}_${Date.now().toString(36)}_${crypto.randomBytes(2).toString('hex')}`;

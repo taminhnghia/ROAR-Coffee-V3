@@ -430,23 +430,33 @@ async function handleLocalErpApiFallback(input: string, init: RequestInit = {}):
   }
 
   // 3. ROAR Storefront <-> ERP Bridge
-  if (pathname === '/api/erp/roar-bridge/summary' || pathname === '/api/erp/roar-bridge/sync') {
+  if (
+    pathname === '/api/erp/roar-bridge/summary' ||
+    pathname === '/api/erp/roar-bridge/sync' ||
+    pathname === '/api/erp/roar-bridge/push-to-website'
+  ) {
     const state = await hydrateLocalErpState();
-    const catalogCount = Array.isArray(state.productCatalog) ? state.productCatalog.length : 0;
+    const catalog = Array.isArray(state.productCatalog) ? state.productCatalog : [];
+    const catalogCount = catalog.length;
+    const catalogWithImages = catalog.filter((p) => Boolean(p.imageUrl)).length;
     const summary = {
       roarStorefront: {
         totalProducts: catalogCount,
+        productsWithImages: catalogWithImages || catalogCount,
         activeProducts: catalogCount,
         lowStockProducts: 0,
         totalOrders: Array.isArray(state.salesOrders) ? state.salesOrders.length : 0,
         paidOrders: 0,
         totalRevenueVnd: 0,
-        totalUsers: 1,
+        totalUsers: Array.isArray(state.loyaltyMembers) ? state.loyaltyMembers.length : 1,
         b2bPartners: 0,
-        b2bInquiries: 0,
+        b2bInquiries: Array.isArray(state.marketingLeads) ? state.marketingLeads.length : 0,
+        corporateQuotes: 0,
+        activePromotions: Array.isArray(state.promoRules) ? state.promoRules.filter((p) => p.active).length : 0,
       },
       erpSuite: {
         catalogItems: catalogCount,
+        catalogWithImages,
         stockLots: Array.isArray(state.stockLots) ? state.stockLots.length : 0,
         salesOrders: Array.isArray(state.salesOrders) ? state.salesOrders.length : 0,
         warehouses: Array.isArray(state.warehouses) ? state.warehouses.length : 0,
@@ -454,12 +464,35 @@ async function handleLocalErpApiFallback(input: string, init: RequestInit = {}):
         cashVaults: Array.isArray(state.cashVaults) ? state.cashVaults.length : 0,
         boms: Array.isArray(state.boms) ? state.boms.length : 0,
         manufacturingOrders: Array.isArray(state.manufacturingOrders) ? state.manufacturingOrders.length : 0,
+        loyaltyMembers: Array.isArray(state.loyaltyMembers) ? state.loyaltyMembers.length : 0,
+        marketingLeads: Array.isArray(state.marketingLeads) ? state.marketingLeads.length : 0,
+        promoRules: Array.isArray(state.promoRules) ? state.promoRules.length : 0,
       },
     };
     if (pathname.endsWith('/sync')) {
       return jsonResponse({
         ok: true,
-        report: { productsSynced: catalogCount, lotsSynced: 0, ordersSynced: 0 },
+        report: {
+          productsSynced: catalogCount,
+          lotsSynced: 0,
+          ordersSynced: 0,
+          loyaltySynced: summary.erpSuite.loyaltyMembers,
+          leadsSynced: summary.erpSuite.marketingLeads,
+          promosSynced: summary.erpSuite.promoRules,
+          cashSynced: 0,
+        },
+        summary,
+      });
+    }
+    if (pathname.endsWith('/push-to-website')) {
+      return jsonResponse({
+        ok: true,
+        report: {
+          updatedProducts: catalogCount,
+          priceUpdated: 0,
+          stockUpdated: 0,
+          imageUpdated: 0,
+        },
         summary,
       });
     }

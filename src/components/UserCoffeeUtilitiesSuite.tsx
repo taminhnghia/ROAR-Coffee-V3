@@ -1,10 +1,12 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   Activity,
   ArrowUpRight,
   Check,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Coffee,
   Copy,
   Dices,
@@ -1422,10 +1424,38 @@ export const UserCoffeeUtilitiesPage: React.FC<{ initialTool?: UserUtilityKey }>
   const [active, setActive] = useState<UserUtilityKey>(initialTool);
   const location = useLocation();
   const navigate = useNavigate();
+  const tabScrollRef = useRef<HTMLDivElement | null>(null);
+  const [canScrollLeft, setCanScrollLeft] = useState(false);
+  const [canScrollRight, setCanScrollRight] = useState(true);
+
+  const updateTabScrollState = useCallback(() => {
+    const el = tabScrollRef.current;
+    if (!el) return;
+    setCanScrollLeft(el.scrollLeft > 4);
+    setCanScrollRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 4);
+  }, []);
 
   useEffect(() => {
     setActive(initialTool);
   }, [initialTool]);
+
+  useEffect(() => {
+    updateTabScrollState();
+    const el = tabScrollRef.current;
+    if (!el) return;
+    const activeBtn = el.querySelector<HTMLButtonElement>('[data-active-tab="true"]');
+    if (activeBtn) {
+      activeBtn.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+    }
+    window.addEventListener('resize', updateTabScrollState);
+    return () => window.removeEventListener('resize', updateTabScrollState);
+  }, [active, updateTabScrollState]);
+
+  const scrollTabs = (dir: -1 | 1) => {
+    const el = tabScrollRef.current;
+    if (!el) return;
+    el.scrollBy({ left: dir * 260, behavior: 'smooth' });
+  };
 
   const handleSelect = (item: (typeof USER_UTILITIES)[number]) => {
     setActive(item.key);
@@ -1535,30 +1565,67 @@ export const UserCoffeeUtilitiesPage: React.FC<{ initialTool?: UserUtilityKey }>
           </div>
         </div>
 
-        <div className="px-3 py-2.5 sm:px-4 bg-[#002E17]/75 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-          {USER_UTILITIES.map((item) => {
-            const Icon = item.icon;
-            const isActive = item.key === active;
-            return (
-              <button
-                key={item.key}
-                type="button"
-                onClick={() => handleSelect(item)}
-                className={`shrink-0 px-3 py-1.5 rounded-lg border inline-flex items-center gap-1.5 text-xs transition-all cursor-pointer whitespace-nowrap ${
-                  isActive
-                    ? 'bg-[#F8F5EF] text-[#003D1F] border-[#C6A667] font-bold shadow-xs'
-                    : 'bg-white/6 text-[#E4EFE8] border-white/10 hover:bg-white/12 font-semibold'
-                }`}
-              >
-                <Icon
-                  className={`w-3.5 h-3.5 shrink-0 ${
-                    isActive ? 'text-[#00552B]' : 'text-[#C6A667]'
+        <div className="relative bg-[#002E17]/80 px-2 py-2 sm:px-2.5 flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => scrollTabs(-1)}
+            disabled={!canScrollLeft}
+            aria-label="Cuộn sang trái"
+            title="Xem tiện ích bên trái"
+            className={`shrink-0 w-7 h-7 rounded-lg border flex items-center justify-center transition-colors ${
+              canScrollLeft
+                ? 'bg-[#003D1F] border-[#C6A667]/45 text-[#F8F5EF] hover:bg-[#00552B] hover:border-[#C6A667] cursor-pointer'
+                : 'bg-white/5 border-white/10 text-white/30 cursor-not-allowed'
+            }`}
+          >
+            <ChevronLeft className="w-4 h-4" />
+          </button>
+
+          <div
+            ref={tabScrollRef}
+            onScroll={updateTabScrollState}
+            className="flex-1 min-w-0 flex items-center gap-1.5 overflow-x-auto no-scrollbar scroll-smooth"
+          >
+            {USER_UTILITIES.map((item) => {
+              const Icon = item.icon;
+              const isActive = item.key === active;
+              return (
+                <button
+                  key={item.key}
+                  type="button"
+                  data-active-tab={isActive ? 'true' : undefined}
+                  onClick={() => handleSelect(item)}
+                  className={`shrink-0 px-3 py-1.5 rounded-lg border inline-flex items-center gap-1.5 text-xs transition-all cursor-pointer whitespace-nowrap ${
+                    isActive
+                      ? 'bg-[#F8F5EF] text-[#003D1F] border-[#C6A667] font-bold shadow-xs'
+                      : 'bg-white/6 text-[#E4EFE8] border-white/10 hover:bg-white/12 font-semibold'
                   }`}
-                />
-                <span>{item.label}</span>
-              </button>
-            );
-          })}
+                >
+                  <Icon
+                    className={`w-3.5 h-3.5 shrink-0 ${
+                      isActive ? 'text-[#00552B]' : 'text-[#C6A667]'
+                    }`}
+                  />
+                  <span>{item.label}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => scrollTabs(1)}
+            disabled={!canScrollRight}
+            aria-label="Cuộn sang phải"
+            title="Xem thêm tiện ích bên phải"
+            className={`shrink-0 w-7 h-7 rounded-lg border flex items-center justify-center transition-colors ${
+              canScrollRight
+                ? 'bg-[#003D1F] border-[#C6A667]/45 text-[#F8F5EF] hover:bg-[#00552B] hover:border-[#C6A667] cursor-pointer'
+                : 'bg-white/5 border-white/10 text-white/30 cursor-not-allowed'
+            }`}
+          >
+            <ChevronRight className="w-4 h-4" />
+          </button>
         </div>
       </section>
 

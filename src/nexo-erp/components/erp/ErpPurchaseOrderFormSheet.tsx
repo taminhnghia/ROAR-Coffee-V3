@@ -14,6 +14,10 @@ import { memberAuthFetch } from '../../utils/memberAuth';
 import { safeReadApiJson } from '../../utils/safeApiJson';
 import { ErpStagePipeline } from '../ui/CompactTabBar';
 import { ErpSmartProductPicker, type SmartProductOption } from './ErpSmartProductPicker';
+import {
+  ErpPartnerDirectoryPicker,
+  type PartnerDirectoryOption,
+} from './ErpPartnerDirectoryPicker';
 
 interface ErpPurchaseOrderFormSheetProps {
   state: ErpSuiteState;
@@ -90,6 +94,49 @@ export const ErpPurchaseOrderFormSheet: React.FC<ErpPurchaseOrderFormSheetProps>
     }
     return Array.from(set);
   }, [vendorPricelists, state.rfqs, state.debtEntries]);
+
+  const purchasePartnerOptions = useMemo<PartnerDirectoryOption[]>(() => {
+    const out: PartnerDirectoryOption[] = vendorDirectory.map((v, idx) => ({
+      id: `erp_vendor_${idx}_${v.toLowerCase()}`,
+      name: v,
+      source: 'erp_vendor',
+    }));
+    for (const c of state.franchiseContracts || []) {
+      if (c.partnerName) {
+        out.push({
+          id: `po_franchise_${c.id}`,
+          name: c.partnerName,
+          phone: c.phone || '',
+          code: c.code || '',
+          address: c.branchOrRegion || '',
+          source: 'erp_customer',
+        });
+      }
+    }
+    for (const so of state.salesOrders || []) {
+      if (so.customerName) {
+        out.push({
+          id: `po_so_cust_${so.id}`,
+          name: so.customerName,
+          phone: so.customerPhone || '',
+          code: so.customerCode || '',
+          source: 'erp_customer',
+        });
+      }
+    }
+    for (const m of state.loyaltyMembers || []) {
+      if (m.fullName) {
+        out.push({
+          id: `po_loyalty_${m.id}`,
+          name: m.fullName,
+          phone: m.phone || '',
+          code: m.id.slice(0, 10).toUpperCase(),
+          source: 'loyalty',
+        });
+      }
+    }
+    return out;
+  }, [vendorDirectory, state.franchiseContracts, state.salesOrders, state.loyaltyMembers]);
 
   // Selectable Buyers from HRM contracts
   const buyerOptions = useMemo(() => {
@@ -533,21 +580,18 @@ export const ErpPurchaseOrderFormSheet: React.FC<ErpPurchaseOrderFormSheetProps>
           <div className="space-y-3">
             <div className="grid grid-cols-12 items-center gap-2">
               <label className="col-span-4 font-medium text-slate-600 dark:text-slate-400">
-                Nhà cung cấp (NCC) <span className="text-rose-500">*</span>
+                NCC / Khách hàng / Thành viên <span className="text-rose-500">*</span>
               </label>
-              <input
-                type="text"
-                list="erp-po-vendor-list"
-                value={vendorName}
-                onChange={(e) => handleVendorChange(e.target.value)}
-                placeholder="Chọn từ danh bạ NCC hoặc nhập tên NCC mới..."
-                className="col-span-8 h-9 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium dark:border-slate-700 dark:bg-slate-950"
-              />
-              <datalist id="erp-po-vendor-list">
-                {vendorDirectory.map((v) => (
-                  <option key={v} value={v} />
-                ))}
-              </datalist>
+              <div className="col-span-8">
+                <ErpPartnerDirectoryPicker
+                  mode="purchase"
+                  value={vendorName}
+                  onChangeName={handleVendorChange}
+                  onSelectPartner={(partner) => handleVendorChange(partner.name)}
+                  localOptions={purchasePartnerOptions}
+                  placeholder="Chọn từ danh bạ NCC, Khách hàng, Thành viên hoặc nhập mới..."
+                />
+              </div>
             </div>
 
             <div className="grid grid-cols-12 items-center gap-2">

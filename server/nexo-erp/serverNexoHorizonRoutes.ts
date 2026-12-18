@@ -9,7 +9,7 @@ import type {
   HorizonReverseAuction,
   HorizonVrpRoutePlan,
   NexoHorizonState,
-} from '../../src/nexo-erp/types/nexoHorizon.js';
+} from '../../src/nexo-erp/types/nexoHorizon.ts';
 
 interface MemberSessionInfo {
   payload?: { username?: string; role?: string; fullName?: string };

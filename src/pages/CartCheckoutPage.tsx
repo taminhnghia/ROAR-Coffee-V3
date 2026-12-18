@@ -37,6 +37,7 @@ import {
 import { MediaImage } from '../components/MediaImage';
 import { RecentlyViewedStrip } from '../components/RecentlyViewedStrip';
 import { clearUnfinishedOrderReminder, saveUnfinishedOrderReminder } from '../components/UnfinishedOrderReminder';
+import { saveLastOrderSnapshot } from '../components/QuickReorderRefillBar';
 import { PostSaleNpsWidget } from '../components/PostSaleNpsWidget';
 import { useI18n } from '../i18n/I18nContext';
 import { type Product, useStore } from '../context/StoreContext';
@@ -2003,6 +2004,23 @@ export const CheckoutPage: React.FC = () => {
       const d = await res.json();
       if (res.ok) {
         checkoutIdemKeyRef.current = '';
+        saveLastOrderSnapshot({
+          orderCode: String(d.order?.orderNumber || d.order?.order_number || `ROAR-${Date.now().toString().slice(-6)}`),
+          createdAt: new Date().toISOString(),
+          totalVnd: Number(d.order?.total || d.order?.total_vnd || d.totalVnd || 0),
+          items: cart.map((c) => ({
+            productId: c.productId,
+            slug: c.slug,
+            sku: c.sku,
+            nameVi: c.nameVi,
+            nameEn: c.nameEn,
+            variantLabel: c.variantLabel,
+            quantity: c.quantity,
+            unitPriceVnd: c.unitPriceVnd,
+            unitPriceUsd: c.unitPriceUsd,
+            imageKey: c.imageKey,
+          })),
+        });
         trackSocialFlowUtmConversion({
           eventType: 'order',
           revenueVnd: Number(d.order?.total_vnd || d.totalVnd || 0),

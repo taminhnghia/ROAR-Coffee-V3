@@ -25,14 +25,14 @@ import type {
   ErpWavePick,
   ErpWavePickItem,
 } from '../../src/nexo-erp/types/erpTypes';
-import type { ErpRouterDeps } from './serverErpRoutes.js';
-import { hydrateSupplyChainState } from './serverErpSupplyChainRoutes.js';
-import { hydrateProcSalesProState } from './serverErpProcSalesProRoutes.js';
-import { hydrateWmsAcctProState } from './serverErpWmsAcctProRoutes.js';
-import { hydrateCatalogPricingState } from './serverErpCatalogPricingRoutes.js';
-import { enforceErpRoleFlag } from './serverErpRbacDemoRoutes.js';
-import { recordCashMovementFromExternal } from './serverErpCashRoutes.js';
-import { isAccountingPeriodLocked } from './serverErpStoreOmniRoutes.js';
+import type { ErpRouterDeps } from './serverErpRoutes.ts';
+import { hydrateSupplyChainState } from './serverErpSupplyChainRoutes.ts';
+import { hydrateProcSalesProState } from './serverErpProcSalesProRoutes.ts';
+import { hydrateWmsAcctProState } from './serverErpWmsAcctProRoutes.ts';
+import { hydrateCatalogPricingState } from './serverErpCatalogPricingRoutes.ts';
+import { enforceErpRoleFlag } from './serverErpRbacDemoRoutes.ts';
+import { recordCashMovementFromExternal } from './serverErpCashRoutes.ts';
+import { isAccountingPeriodLocked } from './serverErpStoreOmniRoutes.ts';
 
 function uid(prefix: string): string {
   return `${prefix}_${Date.now().toString(36)}_${crypto.randomBytes(2).toString('hex')}`;

@@ -30,6 +30,7 @@ import {
 } from '../../utils/offlinePosQueue';
 import { CompactTabBar } from '../ui/CompactTabBar';
 import { ROAR_COFFEE_CATEGORIES } from '../../data/roarCoffeeCategories';
+import { resolveErpProductImage } from '../../utils/erpProductImage';
 
 interface ErpRetailLoyaltyPanelProps {
   state: ErpSuiteState;
@@ -143,6 +144,7 @@ export const ErpRetailLoyaltyPanel: React.FC<ErpRetailLoyaltyPanelProps> = ({
         totalQty: number;
         catalogGroup?: string;
         catalogGroupKey?: string;
+        imageUrl?: string;
         isPosRetail: boolean;
         isLinked3: boolean;
         posRetailCategory?: string;
@@ -177,6 +179,7 @@ export const ErpRetailLoyaltyPanel: React.FC<ErpRetailLoyaltyPanelProps> = ({
         totalQty: stk?.totalQty || 0,
         catalogGroup: prod.catalogGroup,
         catalogGroupKey: prod.catalogGroupKey,
+        imageUrl: prod.imageUrl,
         isPosRetail,
         isLinked3,
         posRetailCategory: prod.posRetailCategory,
@@ -692,23 +695,32 @@ export const ErpRetailLoyaltyPanel: React.FC<ErpRetailLoyaltyPanelProps> = ({
                       key={prod.sku}
                       type="button"
                       onClick={() => addSkuToCart(prod.sku)}
-                      className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white p-3 text-left transition-colors hover:border-slate-400 hover:bg-slate-50 cursor-pointer dark:border-slate-800 dark:bg-slate-900 dark:hover:border-slate-600"
+                      className="flex items-center justify-between gap-2.5 rounded-xl border border-slate-200 bg-white p-2.5 text-left transition-colors hover:border-slate-400 hover:bg-slate-50 cursor-pointer dark:border-slate-800 dark:bg-slate-900 dark:hover:border-slate-600"
                     >
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-1.5">
-                          <span className="truncate text-xs font-semibold text-slate-900 dark:text-slate-100">
-                            {prod.productName}
-                          </span>
-                          {prod.isLinked3 && (
-                            <span className="shrink-0 text-[10px] font-bold text-emerald-700 dark:text-emerald-400">
-                              · 3 Kênh
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <img
+                          src={resolveErpProductImage(prod)}
+                          alt={prod.productName}
+                          loading="lazy"
+                          referrerPolicy="no-referrer"
+                          className="h-11 w-11 shrink-0 rounded-lg border border-slate-200 bg-slate-50 object-cover dark:border-slate-700 dark:bg-slate-800"
+                        />
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <span className="truncate text-xs font-semibold text-slate-900 dark:text-slate-100">
+                              {prod.productName}
                             </span>
-                          )}
-                        </div>
-                        <div className="mt-0.5 truncate text-[11px] text-slate-500">
-                          <span className="font-mono">{prod.sku}</span>
-                          {prod.posRetailShelfTag ? ` · ${prod.posRetailShelfTag}` : ''}
-                          {prod.barcode ? ` · ${prod.barcode}` : ''} · Kho: {prod.totalQty} {prod.unit}
+                            {prod.isLinked3 && (
+                              <span className="shrink-0 text-[10px] font-bold text-emerald-700 dark:text-emerald-400">
+                                · 3 Kênh
+                              </span>
+                            )}
+                          </div>
+                          <div className="mt-0.5 truncate text-[11px] text-slate-500">
+                            <span className="font-mono">{prod.sku}</span>
+                            {prod.posRetailShelfTag ? ` · ${prod.posRetailShelfTag}` : ''}
+                            {prod.barcode ? ` · ${prod.barcode}` : ''} · Kho: {prod.totalQty} {prod.unit}
+                          </div>
                         </div>
                       </div>
                       <div className="shrink-0 text-right">

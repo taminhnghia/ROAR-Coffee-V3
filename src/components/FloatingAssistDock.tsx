@@ -25,9 +25,12 @@ import {
   MailOpen,
   Maximize2,
   MessageCircle,
+  Mic,
+  MicOff,
   PackageSearch,
   PhoneCall,
   Pin,
+  RotateCcw,
   Search,
   Send,
   ShoppingBag,
@@ -91,6 +94,7 @@ interface ChatMessage {
   text: string;
   recommendedProducts?: RecommendedProductCard[];
   quickLinks?: Array<{ label: string; to: string }>;
+  followUpPrompts?: string[];
 }
 
 const RecommendedProductStrip: React.FC<{
@@ -154,8 +158,10 @@ const RecommendedProductStrip: React.FC<{
               <Link to={localePath(p.to)} onClick={onNavigate} className="shrink-0">
                 <img
                   src={resolveMediaUrl(p.image_key)}
-                  alt={p.name_vi}
-                  className="w-9 h-9 rounded-md object-cover border border-[#202020]/10"
+                  alt={lang === 'en' ? p.name_en : p.name_vi}
+                  loading="lazy"
+                  referrerPolicy="no-referrer"
+                  className="w-11 h-11 rounded-lg object-cover border border-[#202020]/10 dark:border-white/15 bg-[#F4F1EA]"
                 />
               </Link>
               <div className="flex-1 min-w-0">
@@ -498,18 +504,143 @@ export const FloatingAssistDock: React.FC = () => {
     });
     return `https://calendar.google.com/calendar/render?${params.toString()}`;
   };
+  const makeWelcomeMessage = (curLang: 'vi' | 'en'): ChatMessage => ({
+    id: `welcome-${Date.now()}`,
+    role: 'assistant',
+    text:
+      curLang === 'en'
+        ? "Hi! I'm ROAR AI 👋 Ask me anything — coffee taste advice, brewing recipes, caffeine tips, wholesale quotes, promotions, or anything on ROAR COFFEE®."
+        : 'Chào bạn! Mình là ROAR AI 👋 Bạn cứ hỏi bất cứ điều gì nhé — từ chọn gu cà phê, cách pha ngon, giải đáp caffeine/sức khỏe đến báo giá sỉ, ưu đãi hay mọi thông tin trên ROAR COFFEE®.',
+  });
+
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
-  const [messages, setMessages] = useState<ChatMessage[]>([
-    {
-      id: 'welcome',
-      role: 'assistant',
-      text:
-        lang === 'en'
-          ? 'Hello! I am ROAR COFFEE® AI Barista. Ask me about our 7 Brand Personalities, Roasted Coffee Beans (5-tier kg pricing), 27 B2B Green Coffee SKUs, or brewing tips!'
-          : 'Xin chào! Mình là Trợ lý AI Barista của ROAR COFFEE®. Bạn cần tư vấn chọn cà phê theo gu, bảng giá Cà phê Hạt rang theo kg, Nhân xanh B2B hay cách pha Phin / Espresso ạ?',
-    },
-  ]);
+  const [listeningVoice, setListeningVoice] = useState(false);
+  const [messages, setMessages] = useState<ChatMessage[]>(() => [makeWelcomeMessage(lang)]);
+  const chatInputRef = useRef<HTMLInputElement | null>(null);
+  const speechRecRef = useRef<any>(null);
+
+  const stopVoiceInput = () => {
+    try {
+      speechRecRef.current?.stop?.();
+    } catch {
+      // ignore stop errors
+    }
+    speechRecRef.current = null;
+    setListeningVoice(false);
+  };
+
+  const toggleVoiceInput = () => {
+    if (listeningVoice) {
+      stopVoiceInput();
+      return;
+    }
+    if (typeof window === 'undefined') return;
+    const SpeechRec = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+    if (!SpeechRec) {
+      showToast(
+        t(
+          'Trình duyệt hiện tại chưa hỗ trợ nhập giọng nói (hãy dùng Chrome/Safari/Edge).',
+          'Voice input is not supported on this browser (try Chrome/Safari/Edge).'
+        )
+      );
+      return;
+    }
+    try {
+      const rec = new SpeechRec();
+      rec.lang = lang === 'en' ? 'en-US' : 'vi-VN';
+      rec.continuous = false;
+      rec.interimResults = true;
+      rec.onstart = () => setListeningVoice(true);
+      rec.onresult = (event: any) => {
+        let transcript = '';
+        for (let i = 0; i < event.results.length; i += 1) {
+          transcript += event.results[i]?.[0]?.transcript || '';
+        }
+        if (transcript.trim()) {
+          setInput(transcript.trim());
+        }
+      };
+      rec.onerror = () => {
+        setListeningVoice(false);
+        speechRecRef.current = null;
+      };
+      rec.onend = () => {
+        setListeningVoice(false);
+        speechRecRef.current = null;
+        window.setTimeout(() => chatInputRef.current?.focus(), 40);
+      };
+      speechRecRef.current = rec;
+      rec.start();
+    } catch {
+      setListeningVoice(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!chatOpen && listeningVoice) {
+      stopVoiceInput();
+    }
+  }, [chatOpen, listeningVoice]);
+
+  useEffect(() => () => stopVoiceInput(), []);
+
+  const renderChatText = (raw: string) => {
+    const lines = String(raw || '').split('\n');
+    const renderInline = (line: string, keyPrefix: string) => {
+      const parts = line.split(/(\*\*[^*]+\*\*)/g);
+      return parts.map((part, i) => {
+        if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
+          return (
+            <strong key={`${keyPrefix}-b-${i}`} className="font-bold">
+              {part.slice(2, -2)}
+            </strong>
+          );
+        }
+        return <React.Fragment key={`${keyPrefix}-t-${i}`}>{part}</React.Fragment>;
+      });
+    };
+
+    return (
+      <div className="space-y-1.5">
+        {lines.map((line, idx) => {
+          const trimmed = line.trim();
+          if (!trimmed) return <div key={`sp-${idx}`} className="h-1" />;
+          const headingMatch = trimmed.match(/^#{1,3}\s+(.*)$/);
+          if (headingMatch) {
+            return (
+              <p key={`h-${idx}`} className="font-bold text-[#00552B] dark:text-[#C6A667] pt-0.5">
+                {renderInline(headingMatch[1], `h-${idx}`)}
+              </p>
+            );
+          }
+          const bulletMatch = trimmed.match(/^([•\-\*]|\d+\.)\s+(.*)$/);
+          if (bulletMatch) {
+            return (
+              <div key={`li-${idx}`} className="flex items-start gap-1.5 pl-0.5">
+                <span className="text-[#00552B] dark:text-[#C6A667] font-bold shrink-0">
+                  {bulletMatch[1] === '-' || bulletMatch[1] === '*' ? '•' : bulletMatch[1]}
+                </span>
+                <span className="min-w-0 flex-1">{renderInline(bulletMatch[2], `li-${idx}`)}</span>
+              </div>
+            );
+          }
+          return (
+            <p key={`p-${idx}`} className="leading-relaxed">
+              {renderInline(trimmed, `p-${idx}`)}
+            </p>
+          );
+        })}
+      </div>
+    );
+  };
+
+  const resetChat = () => {
+    if (sending) return;
+    setMessages([makeWelcomeMessage(lang)]);
+    setInput('');
+    window.setTimeout(() => chatInputRef.current?.focus(), 60);
+  };
 
   const scrollEndRef = useRef<HTMLDivElement | null>(null);
   const lastScrollYRef = useRef(0);
@@ -551,16 +682,16 @@ export const FloatingAssistDock: React.FC = () => {
   const quickPrompts =
     lang === 'en'
       ? [
-          'Recommend a coffee for Vietnamese Phin',
-          'Roasted coffee beans 5-tier kg pricing',
-          'Tell me about Signature Reserve',
-          'B2B green coffee S18 CBU inquiry',
+          'Sleepy morning — what wakes me up without caffeine jitters?',
+          'Recommend a bold Vietnamese Phin coffee',
+          'Quote 25kg Roasted Coffee Beans S18',
+          'How to brew smooth Phin without sourness?',
         ]
       : [
-          'Tư vấn cà phê pha Phin đậm đà',
-          'Bảng giá Cà phê Hạt rang 5 mức kg',
-          'Giới thiệu dòng Signature Reserve',
-          'Báo giá Nhân xanh B2B S18 CBU',
+          'Sáng buồn ngủ, uống gì tỉnh táo mà không say cafein?',
+          'Tư vấn gu cà phê pha Phin đậm thơm',
+          'Báo giá 25kg Hạt rang S18 cho quán',
+          'Cách pha Phin ngon không bị chua hay đắng gắt',
         ];
 
   const sendMessage = async (textOverride?: string) => {
@@ -574,7 +705,7 @@ export const FloatingAssistDock: React.FC = () => {
     setSending(true);
 
     const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), 12000);
+    const timer = window.setTimeout(() => controller.abort(), 50000);
     try {
       const res = await apiFetch('/api/ai/chat', {
         method: 'POST',
@@ -583,7 +714,11 @@ export const FloatingAssistDock: React.FC = () => {
         body: JSON.stringify({
           message: text,
           lang,
-          history: nextHistory.slice(-6).map((m) => ({ role: m.role, text: m.text })),
+          currentPath: pathname,
+          history: nextHistory
+            .filter((m) => !m.id.startsWith('welcome'))
+            .slice(-10)
+            .map((m) => ({ role: m.role, text: m.text })),
         }),
       });
       window.clearTimeout(timer);
@@ -592,7 +727,7 @@ export const FloatingAssistDock: React.FC = () => {
         d.reply ||
         t(
           'Xin lỗi, hệ thống AI đang bận. Bạn có thể liên hệ trực tiếp qua Zalo hoặc Hotline nhé!',
-          'Sorry, AI Barista is briefly busy. Feel free to reach us via Zalo or Hotline!'
+          'Sorry, ROAR AI is briefly busy. Feel free to reach us via Zalo or Hotline!'
         );
       setMessages((prev) => [
         ...prev,
@@ -602,6 +737,7 @@ export const FloatingAssistDock: React.FC = () => {
           text: reply,
           recommendedProducts: Array.isArray(d.recommendedProducts) ? d.recommendedProducts : [],
           quickLinks: Array.isArray(d.quickLinks) ? d.quickLinks : [],
+          followUpPrompts: Array.isArray(d.followUpPrompts) ? d.followUpPrompts : [],
         },
       ]);
     } catch {
@@ -622,7 +758,7 @@ export const FloatingAssistDock: React.FC = () => {
     <>
       {/* AI Chat Panel */}
       {chatOpen && (
-        <div className="fixed bottom-[calc(124px+var(--roar-unfinished-bar-h,0px)+env(safe-area-inset-bottom,0px))] lg:bottom-24 right-4 sm:right-6 z-50 w-[calc(100vw-2rem)] sm:w-[370px] max-h-[72vh] bg-white dark:bg-[#131F19] border border-[#00552B]/25 dark:border-[#C6A667]/30 rounded-2xl shadow-2xl flex flex-col overflow-hidden">
+        <div className="fixed bottom-[calc(124px+var(--roar-unfinished-bar-h,0px)+env(safe-area-inset-bottom,0px))] lg:bottom-24 right-4 sm:right-6 z-50 w-[calc(100vw-2rem)] sm:w-[395px] max-h-[76vh] bg-white dark:bg-[#131F19] border border-[#00552B]/25 dark:border-[#C6A667]/30 rounded-2xl shadow-2xl flex flex-col overflow-hidden">
           {/* Header */}
           <div className="px-4 py-3 bg-[#003D25] text-white flex items-center justify-between gap-2">
             <div className="flex items-center gap-2.5 min-w-0">
@@ -630,23 +766,36 @@ export const FloatingAssistDock: React.FC = () => {
                 <Bot className="w-4 h-4" />
               </div>
               <div className="min-w-0">
-                <p className="text-xs font-bold truncate">ROAR AI Barista</p>
+                <p className="text-xs font-bold truncate">{t('ROAR AI · Trợ lý Toàn diện', 'ROAR AI · Smart Assistant')}</p>
                 <p className="text-[10px] text-[#C6A667] truncate">
-                  {t('Tư vấn cà phê & báo giá 24/7', '24/7 Coffee & Pricing Advisor')}
+                  {t('Hỏi đáp & tư vấn tự nhiên 24/7', 'Natural Q&A & 24/7 Coffee Advisor')}
                 </p>
               </div>
             </div>
-            <button
-              type="button"
-              onClick={() => setChatOpen(false)}
-              className="p-1.5 rounded-lg hover:bg-white/15 text-white cursor-pointer"
-              aria-label={t('Đóng khung chat AI', 'Close AI chat')}
-            >
-              <X className="w-4 h-4" />
-            </button>
+            <div className="flex items-center gap-1">
+              {chatMode === 'ai' && messages.length > 1 && (
+                <button
+                  type="button"
+                  onClick={resetChat}
+                  title={t('Cuộc trò chuyện mới', 'New conversation')}
+                  className="p-1.5 rounded-lg hover:bg-white/15 text-white/85 hover:text-white cursor-pointer"
+                  aria-label={t('Bắt đầu cuộc trò chuyện mới', 'Start new chat')}
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setChatOpen(false)}
+                className="p-1.5 rounded-lg hover:bg-white/15 text-white cursor-pointer"
+                aria-label={t('Đóng khung chat AI', 'Close AI chat')}
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
           </div>
 
-          {/* Mode Switcher: AI Barista vs Real-Time Live CSKH */}
+          {/* Mode Switcher: AI Assistant vs Real-Time Live CSKH */}
           <div className="grid grid-cols-2 border-b border-[#202020]/10 dark:border-white/10 bg-[#F8F5EF] dark:bg-[#0E1512] p-1 gap-1">
             <button
               type="button"
@@ -657,7 +806,7 @@ export const FloatingAssistDock: React.FC = () => {
                   : 'text-[#202020]/70 dark:text-[#F1EFEA]/70 hover:bg-white/70 dark:hover:bg-white/5'
               }`}
             >
-              {t('Trợ lý AI Barista', 'AI Barista')}
+              {t('ROAR AI Toàn diện', 'ROAR AI Assistant')}
             </button>
             <button
               type="button"
@@ -683,13 +832,13 @@ export const FloatingAssistDock: React.FC = () => {
             {messages.map((m) => (
               <div key={m.id} className={`flex flex-col ${m.role === 'user' ? 'items-end' : 'items-start'} gap-2`}>
                 <div
-                  className={`max-w-[88%] rounded-2xl px-3.5 py-2.5 leading-relaxed whitespace-pre-line ${
+                  className={`max-w-[90%] rounded-2xl px-3.5 py-2.5 leading-relaxed ${
                     m.role === 'user'
-                      ? 'bg-[#00552B] text-white rounded-br-sm'
+                      ? 'bg-[#00552B] text-white rounded-br-sm whitespace-pre-line'
                       : 'bg-white dark:bg-[#16221C] text-[#202020] dark:text-[#F1EFEA] border border-[#202020]/10 dark:border-white/10 rounded-bl-sm'
                   }`}
                 >
-                  {m.text}
+                  {m.role === 'assistant' ? renderChatText(m.text) : m.text}
                 </div>
 
                 {/* Compact Horizontal Product Recommendation Strip */}
@@ -739,6 +888,23 @@ export const FloatingAssistDock: React.FC = () => {
                     ))}
                   </div>
                 )}
+
+                {/* Contextual Follow-Up Question Suggestions */}
+                {m.role === 'assistant' && m.followUpPrompts && m.followUpPrompts.length > 0 && (
+                  <div className="flex flex-wrap gap-1 max-w-[96%]">
+                    {m.followUpPrompts.slice(0, 3).map((fp) => (
+                      <button
+                        key={fp}
+                        type="button"
+                        disabled={sending}
+                        onClick={() => sendMessage(fp)}
+                        className="px-2 py-1 rounded-lg bg-white dark:bg-[#16221C] hover:bg-[#00552B]/8 dark:hover:bg-white/10 text-[#202020]/80 dark:text-[#F1EFEA]/85 border border-[#202020]/12 dark:border-white/15 text-[10px] font-medium text-left transition-colors cursor-pointer disabled:opacity-50"
+                      >
+                        {fp}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
             ))}
             {sending && (
@@ -752,36 +918,62 @@ export const FloatingAssistDock: React.FC = () => {
             <div ref={scrollEndRef} />
           </div>
 
-          {/* Quick Suggestion Chips */}
-          <div className="px-3 py-2 bg-white dark:bg-[#131F19] border-t border-[#202020]/10 dark:border-white/10 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-            {quickPrompts.map((qp) => (
-              <button
-                key={qp}
-                type="button"
-                disabled={sending}
-                onClick={() => sendMessage(qp)}
-                className="px-2.5 py-1 rounded-full bg-[#F8F5EF] dark:bg-white/10 hover:bg-[#00552B]/10 text-[#00552B] dark:text-[#C6A667] border border-[#00552B]/15 dark:border-[#C6A667]/25 text-[10px] font-medium whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                {qp}
-              </button>
-            ))}
-          </div>
+          {/* Starter Prompts — shown cleanly before first question */}
+          {messages.length <= 1 && (
+            <div className="px-3 py-2 bg-white dark:bg-[#131F19] border-t border-[#202020]/10 dark:border-white/10 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+              {quickPrompts.map((qp) => (
+                <button
+                  key={qp}
+                  type="button"
+                  disabled={sending}
+                  onClick={() => sendMessage(qp)}
+                  className="px-2.5 py-1 rounded-full bg-[#F8F5EF] dark:bg-white/10 hover:bg-[#00552B]/10 text-[#00552B] dark:text-[#C6A667] border border-[#00552B]/15 dark:border-[#C6A667]/25 text-[10px] font-medium whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  {qp}
+                </button>
+              ))}
+            </div>
+          )}
 
           {/* Input */}
           <form
             onSubmit={(e) => {
               e.preventDefault();
+              if (listeningVoice) stopVoiceInput();
               sendMessage();
             }}
-            className="p-2.5 bg-white dark:bg-[#131F19] border-t border-[#202020]/10 dark:border-white/10 flex items-center gap-2"
+            className="p-2.5 bg-white dark:bg-[#131F19] border-t border-[#202020]/10 dark:border-white/10 flex items-center gap-1.5"
           >
             <input
+              ref={chatInputRef}
               type="text"
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder={t('Hỏi về cà phê, giá sỉ kg, cách pha...', 'Ask about coffee, kg pricing, brewing...')}
-              className="flex-1 bg-[#F8F5EF] dark:bg-[#0E1512] border border-[#202020]/15 dark:border-white/15 rounded-xl px-3 py-2 text-xs text-[#202020] dark:text-[#F1EFEA] focus:outline-none focus:border-[#00552B]"
+              placeholder={
+                listeningVoice
+                  ? t('Đang nghe bạn nói...', 'Listening...')
+                  : t('Nhập hoặc bấm micro để hỏi ROAR AI...', 'Type or tap mic to ask ROAR AI...')
+              }
+              className="flex-1 min-w-0 bg-[#F8F5EF] dark:bg-[#0E1512] border border-[#202020]/15 dark:border-white/15 rounded-xl px-3 py-2 text-xs text-[#202020] dark:text-[#F1EFEA] focus:outline-none focus:border-[#00552B]"
             />
+            <button
+              type="button"
+              onClick={toggleVoiceInput}
+              disabled={sending}
+              title={
+                listeningVoice
+                  ? t('Dừng ghi âm giọng nói', 'Stop voice input')
+                  : t('Hỏi bằng giọng nói (Tiếng Việt / English)', 'Ask by voice')
+              }
+              aria-label={listeningVoice ? t('Dừng ghi âm', 'Stop listening') : t('Hỏi bằng giọng nói', 'Voice input')}
+              className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 transition-colors cursor-pointer disabled:opacity-40 ${
+                listeningVoice
+                  ? 'bg-rose-600 text-white animate-pulse'
+                  : 'bg-[#F8F5EF] dark:bg-[#0E1512] text-[#00552B] dark:text-[#C6A667] border border-[#202020]/15 dark:border-white/15 hover:bg-[#00552B]/10'
+              }`}
+            >
+              {listeningVoice ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
+            </button>
             <button
               type="submit"
               disabled={sending || !input.trim()}
@@ -904,7 +1096,7 @@ export const FloatingAssistDock: React.FC = () => {
                     >
                       <span className="inline-flex items-center gap-2">
                         <MessageCircle className="w-4 h-4 text-[#C6A667] shrink-0" />
-                        <span>{t('Chat AI Barista 24/7', 'AI Barista Chat 24/7')}</span>
+                        <span>{t('ROAR AI Toàn diện 24/7', 'ROAR AI Assistant 24/7')}</span>
                       </span>
                       <span className="px-1.5 py-0.5 rounded bg-[#C6A667] text-[#111111] text-[9px] font-extrabold">
                         AI

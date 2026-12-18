@@ -1,10 +1,13 @@
 import React, { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
+  AlertTriangle,
   ArrowLeft,
   ArrowRight,
+  Bell,
   Building2,
   CheckCircle2,
+  Command,
   Database,
   Grid2x2,
   LayoutDashboard,
@@ -19,6 +22,7 @@ import {
   Sun,
   Users,
   UtensilsCrossed,
+  X,
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import type { ErpModulesConfig, ErpSubModuleId } from '../nexo-erp/types/erpTypes';
@@ -51,6 +55,7 @@ import type { ErpLauncherTarget } from '../nexo-erp/components/ErpAppLauncherMod
 import type { WorkspaceNavTarget } from '../nexo-erp/components/erp/erpInterlinkConfig';
 import { ErpPrintPreviewModal } from '../nexo-erp/components/erp/ErpPrintPreviewModal';
 import { ErpExternalPortalView } from '../nexo-erp/components/erp/ErpExternalPortalView';
+import { ErpDailyReconciliationPanel } from '../nexo-erp/components/erp/ErpDailyReconciliationPanel';
 
 import { lazyNamedWithRetry } from '../lib/lazyWithRetry';
 
@@ -83,6 +88,7 @@ interface ErpSessionUser {
 interface RoarBridgeSummary {
   roarStorefront: {
     totalProducts: number;
+    productsWithImages?: number;
     activeProducts: number;
     lowStockProducts: number;
     totalOrders: number;
@@ -91,18 +97,57 @@ interface RoarBridgeSummary {
     totalUsers: number;
     b2bPartners: number;
     b2bInquiries: number;
+    corporateQuotes?: number;
+    activePromotions?: number;
   };
   erpSuite: {
     catalogItems: number;
+    catalogWithImages?: number;
     stockLots: number;
     salesOrders: number;
     warehouses: number;
     employees: number;
     cashVaults: number;
+    totalCashBalanceVnd?: number;
     boms: number;
     manufacturingOrders: number;
+    loyaltyMembers?: number;
+    marketingLeads?: number;
+    promoRules?: number;
   };
 }
+
+interface ErpSmartAlertItem {
+  id: string;
+  severity: 'critical' | 'warning' | 'info' | 'success';
+  title: string;
+  detail: string;
+  metric: string;
+  targetModule: string;
+  ctaLabel: string;
+}
+
+const ERP_PALETTE_MODULES: Array<{
+  id: ErpSubModuleId;
+  title: string;
+  group: string;
+  keywords: string;
+}> = [
+  { id: 'enterprise_suite', title: 'Tổng quan Điều hành CEO / KPI', group: 'Điều hành', keywords: 'ceo kpi tong quan dashboard' },
+  { id: 'sales_fmcg', title: 'Bán hàng & Đơn Bán (SO / B2B)', group: 'Kinh doanh', keywords: 'ban hang sales so don ban khach hang' },
+  { id: 'procurement_rfq', title: 'Mua hàng & Đơn Mua (PO / RFQ)', group: 'Cung ứng', keywords: 'mua hang po rfq ncc nha cung cap' },
+  { id: 'warehouse_wms', title: 'Kho hàng WMS & Lô FEFO', group: 'Kho vận', keywords: 'kho wms ton kho fefo xuat nhap' },
+  { id: 'accounting_gl', title: 'Kế toán Tổng hợp & Công nợ (GL / 131 / 331)', group: 'Tài chính', keywords: 'ke toan gl cong no hoa don vat' },
+  { id: 'cash_treasury', title: 'Quỹ Tiền mặt & Ngân hàng (Treasury)', group: 'Tài chính', keywords: 'quy tien mat ngan hang thu chi' },
+  { id: 'mrp_qc', title: 'Sản xuất Rang xay MRP & QC', group: 'Sản xuất', keywords: 'san xuat mrp rang xay bom qc' },
+  { id: 'marketing_crm_leads', title: 'CRM, Leads B2B & Khách hàng', group: 'Kinh doanh', keywords: 'crm marketing leads khach hang b2b' },
+  { id: 'hrm_suite', title: 'Nhân sự HRM, Chấm công & Lương', group: 'Nội bộ', keywords: 'nhan su hrm luong cham cong nghi phep' },
+  { id: 'chain_ops', title: 'Vận hành Chuỗi Café & KDS', group: 'Chuỗi F&B', keywords: 'chuoi cafe kds bar bep chi nhanh' },
+  { id: 'retail_loyalty', title: 'Bán lẻ & Thành viên Loyalty', group: 'Bán lẻ', keywords: 'ban le loyalty thanh vien diem thuong' },
+  { id: 'dms_franchise', title: 'Phân phối DMS & Nhượng quyền', group: 'Phân phối', keywords: 'dms dai ly nhuong quyen franchise' },
+  { id: 'approvals', title: 'Phê duyệt Chứng từ Nội bộ', group: 'Điều hành', keywords: 'phe duyet approval duyet chi' },
+  { id: 'system_setup', title: 'Cấu hình Hệ thống & Danh mục SP', group: 'Hệ thống', keywords: 'cau hinh setup san pham phan quyen' },
+];
 
 const DEFAULT_MODULES_CONFIG: ErpModulesConfig = {
   preset: 'all',
@@ -147,8 +192,17 @@ export function RoarErpPage() {
   const [bridgeOpen, setBridgeOpen] = useState(false);
   const [bridgeSummary, setBridgeSummary] = useState<RoarBridgeSummary | null>(null);
   const [syncBusy, setSyncBusy] = useState(false);
+  const [pushBusy, setPushBusy] = useState(false);
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
   const [erpReloadKey, setErpReloadKey] = useState(0);
+
+  const [alertsOpen, setAlertsOpen] = useState(false);
+  const [smartAlerts, setSmartAlerts] = useState<ErpSmartAlertItem[]>([]);
+  const [urgentAlertsCount, setUrgentAlertsCount] = useState(0);
+  const [alertsLoading, setAlertsLoading] = useState(false);
+
+  const [cmdOpen, setCmdOpen] = useState(false);
+  const [cmdQuery, setCmdQuery] = useState('');
 
   const [posState, setPosState] = useState<PosChainProState | null>(null);
   const [posLoading, setPosLoading] = useState(false);
@@ -234,6 +288,27 @@ export function RoarErpPage() {
     }
   }, []);
 
+  const loadSmartAlerts = useCallback(async () => {
+    setAlertsLoading(true);
+    try {
+      const res = await memberAuthFetch('/api/erp/smart-alerts');
+      if (!res.ok) return;
+      const data = (await res.json()) as {
+        ok?: boolean;
+        urgentCount?: number;
+        alerts?: ErpSmartAlertItem[];
+      };
+      if (data.ok && Array.isArray(data.alerts)) {
+        setSmartAlerts(data.alerts);
+        setUrgentAlertsCount(Number(data.urgentCount || 0));
+      }
+    } catch {
+      // ignore transient alerts fetch error
+    } finally {
+      setAlertsLoading(false);
+    }
+  }, []);
+
   const loadModulesConfig = useCallback(async () => {
     try {
       const res = await memberAuthFetch('/api/erp/modules-config');
@@ -294,15 +369,33 @@ export function RoarErpPage() {
     if (!erpUser) return;
     loadModulesConfig();
     loadBridgeSummary();
+    loadSmartAlerts();
     const unsubscribe = subscribeErpRealtime({
       onEvent: (ev) => {
         if (ev.type === 'order:web_to_erp' || ev.type === 'order:erp_to_web' || ev.type === 'bridge:synced') {
           void loadBridgeSummary();
+          void loadSmartAlerts();
         }
       },
     });
     return unsubscribe;
-  }, [erpUser, loadModulesConfig, loadBridgeSummary]);
+  }, [erpUser, loadModulesConfig, loadBridgeSummary, loadSmartAlerts]);
+
+  useEffect(() => {
+    if (!erpUser) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setCmdOpen((v) => !v);
+        setAlertsOpen(false);
+      } else if (e.key === 'Escape') {
+        setCmdOpen(false);
+        setAlertsOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [erpUser]);
 
   useEffect(() => {
     if (erpUser && activeSurface === 'pos' && !posState) {
@@ -435,7 +528,15 @@ export function RoarErpPage() {
       });
       const data = (await res.json()) as {
         ok?: boolean;
-        report?: { productsSynced: number; lotsSynced: number; ordersSynced: number };
+        report?: {
+          productsSynced: number;
+          lotsSynced: number;
+          ordersSynced: number;
+          loyaltySynced?: number;
+          leadsSynced?: number;
+          promosSynced?: number;
+          cashSynced?: number;
+        };
         summary?: RoarBridgeSummary;
         error?: string;
       };
@@ -446,13 +547,47 @@ export function RoarErpPage() {
       if (data.summary) setBridgeSummary(data.summary);
       const r = data.report;
       setSyncNotice(
-        `Đã đồng bộ ${r?.productsSynced ?? 0} sản phẩm, ${r?.lotsSynced ?? 0} lô kho mới và ${r?.ordersSynced ?? 0} đơn hàng từ ROAR Storefront vào ERP.`
+        `Đã đồng bộ Website → ERP: ${r?.productsSynced ?? 0} SP (kèm ảnh thật), ${r?.lotsSynced ?? 0} lô kho mới, ${r?.ordersSynced ?? 0} đơn hàng, ${r?.loyaltySynced ?? 0} thành viên, ${r?.leadsSynced ?? 0} lead B2B/quà tặng và ${r?.promosSynced ?? 0} mã khuyến mãi.`
       );
       setErpReloadKey((k) => k + 1);
     } catch {
       setSyncNotice('Lỗi kết nối khi đồng bộ ROAR Coffee → ERP.');
     } finally {
       setSyncBusy(false);
+    }
+  };
+
+  const handlePushErpToWebsite = async () => {
+    setPushBusy(true);
+    setSyncNotice(null);
+    try {
+      const res = await memberAuthFetch('/api/erp/roar-bridge/push-to-website', {
+        method: 'POST',
+      });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        report?: {
+          updatedProducts: number;
+          priceUpdated: number;
+          stockUpdated: number;
+          imageUpdated: number;
+        };
+        summary?: RoarBridgeSummary;
+        error?: string;
+      };
+      if (!res.ok || !data.ok) {
+        setSyncNotice(data.error || 'Chỉ tài khoản cấp Quản lý (Manager/CEO) mới có quyền đẩy dữ liệu ERP → Website.');
+        return;
+      }
+      if (data.summary) setBridgeSummary(data.summary);
+      const r = data.report;
+      setSyncNotice(
+        `Đã đẩy dữ liệu ERP → Website: cập nhật ${r?.updatedProducts ?? 0} sản phẩm (${r?.priceUpdated ?? 0} giá niêm yết, ${r?.stockUpdated ?? 0} tồn kho WMS, ${r?.imageUpdated ?? 0} ảnh sản phẩm).`
+      );
+    } catch {
+      setSyncNotice('Lỗi kết nối khi đẩy dữ liệu ERP → Website.');
+    } finally {
+      setPushBusy(false);
     }
   };
 
@@ -686,16 +821,18 @@ export function RoarErpPage() {
 
   if (portalPayload) {
     return (
-      <ErpExternalPortalView
-        payload={portalPayload}
-        onExitPreview={() => navigate('/erp', { replace: true })}
-      />
+      <div className="roar-erp-cip">
+        <ErpExternalPortalView
+          payload={portalPayload}
+          onExitPreview={() => navigate('/erp', { replace: true })}
+        />
+      </div>
     );
   }
 
   if (checkingSession) {
     return (
-      <div className="min-h-screen bg-[#F8F5EF] dark:bg-[#0B120F] flex items-center justify-center p-6">
+      <div className="roar-erp-cip min-h-screen bg-[#F8F5EF] dark:bg-[#0B120F] flex items-center justify-center p-6">
         <div className="flex items-center gap-3 text-sm font-medium text-[#00552B] dark:text-[#C6A667]">
           <Loader2 className="w-5 h-5 animate-spin" />
           <span>Đang kết nối hệ thống ROAR COFFEE® Enterprise ERP...</span>
@@ -706,8 +843,8 @@ export function RoarErpPage() {
 
   if (!erpUser) {
     return (
-      <div className="min-h-screen bg-[#F8F5EF] dark:bg-[#0B120F] text-[#202020] dark:text-slate-100 flex flex-col">
-        <header className="border-b border-[#202020]/10 dark:border-white/10 bg-white/95 dark:bg-[#111A16]/95 backdrop-blur px-6 py-4 flex items-center justify-between gap-6">
+      <div className="roar-erp-cip min-h-screen bg-[#F8F5EF] dark:bg-[#0B120F] text-[#202020] dark:text-[#F1EFEA] flex flex-col">
+        <header className="border-b border-[#00552B]/15 dark:border-[#C6A667]/20 bg-white/95 dark:bg-[#111A16]/95 backdrop-blur px-6 py-4 flex items-center justify-between gap-6">
           <Link
             to="/"
             className="text-base font-bold tracking-tight text-[#00552B] dark:text-[#C6A667] whitespace-nowrap shrink-0"
@@ -799,9 +936,9 @@ export function RoarErpPage() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
+    <div className="roar-erp-cip min-h-screen flex flex-col bg-[#F8F5EF] dark:bg-[#0B120F] text-[#202020] dark:text-[#F1EFEA]">
       {/* Unified ROAR COFFEE Enterprise ERP Top Bar */}
-      <header className="sticky top-0 z-40 border-b border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur px-3 lg:px-5 h-11 flex items-center justify-between gap-3">
+      <header className="sticky top-0 z-40 border-b border-[#00552B]/15 dark:border-[#C6A667]/20 bg-white/95 dark:bg-[#111A16]/95 backdrop-blur px-3 lg:px-5 h-11 flex items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0 shrink-0">
           <button
             type="button"
@@ -891,7 +1028,131 @@ export function RoarErpPage() {
           </button>
         </nav>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          {/* Ctrl+K Quick ERP Command Palette Trigger */}
+          <button
+            type="button"
+            onClick={() => {
+              setCmdOpen(true);
+              setAlertsOpen(false);
+            }}
+            title="Tìm nhanh phân hệ ERP, 34 tài khoản & thao tác (Ctrl+K)"
+            className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-md border border-[#00552B]/20 dark:border-[#C6A667]/30 bg-[#F8F5EF] dark:bg-[#0D1612] text-xs text-slate-600 dark:text-slate-300 hover:border-[#00552B] dark:hover:border-[#C6A667] transition-colors cursor-pointer"
+          >
+            <Search className="w-3.5 h-3.5 text-[#00552B] dark:text-[#C6A667]" />
+            <span className="hidden xl:inline text-[11px]">Tìm nhanh...</span>
+            <kbd className="hidden sm:inline-flex items-center gap-0.5 px-1 py-0.5 rounded bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono text-[10px] text-slate-500 dark:text-slate-300">
+              <Command className="w-2.5 h-2.5" />K
+            </kbd>
+          </button>
+
+          {/* Realtime Web <-> ERP Smart Alerts Bell */}
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => {
+                setAlertsOpen((v) => !v);
+                if (!alertsOpen) void loadSmartAlerts();
+              }}
+              title="Cảnh báo thông minh Web ↔ ERP"
+              className={`relative p-1.5 rounded-md transition-colors cursor-pointer ${
+                alertsOpen
+                  ? 'bg-[#00552B] text-white'
+                  : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+              }`}
+            >
+              <Bell className="w-4 h-4" />
+              {urgentAlertsCount > 0 && (
+                <span className="absolute -top-0.5 -right-0.5 min-w-[15px] h-[15px] px-1 rounded-full bg-rose-600 text-white text-[9px] font-bold flex items-center justify-center tabular-nums">
+                  {urgentAlertsCount}
+                </span>
+              )}
+            </button>
+
+            {alertsOpen && (
+              <div className="absolute right-0 top-[calc(100%+8px)] z-50 w-[min(92vw,380px)] rounded-xl border border-[#00552B]/20 dark:border-[#C6A667]/30 bg-white dark:bg-[#131E19] shadow-2xl overflow-hidden">
+                <div className="px-3.5 py-2.5 bg-[#003D25] text-white flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Bell className="w-3.5 h-3.5 text-[#C6A667] shrink-0" />
+                    <span className="text-xs font-bold truncate">Cảnh báo thông minh Web ↔ ERP</span>
+                  </div>
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => void loadSmartAlerts()}
+                      className="p-1 rounded hover:bg-white/15 cursor-pointer"
+                      title="Làm mới cảnh báo"
+                    >
+                      <RefreshCw className={`w-3.5 h-3.5 ${alertsLoading ? 'animate-spin' : ''}`} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setAlertsOpen(false)}
+                      className="p-1 rounded hover:bg-white/15 cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+                <div className="max-h-[380px] overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
+                  {smartAlerts.length === 0 ? (
+                    <div className="p-5 text-center text-xs text-slate-500">
+                      {alertsLoading ? 'Đang quét dữ liệu Web & ERP...' : 'Không có cảnh báo khẩn cấp.'}
+                    </div>
+                  ) : (
+                    smartAlerts.map((al) => (
+                      <button
+                        key={al.id}
+                        type="button"
+                        onClick={() => {
+                          setAlertsOpen(false);
+                          setActiveSurface('erp');
+                          setDefaultRoleHomeOpen(false);
+                          setActiveSubModule(al.targetModule as ErpSubModuleId);
+                        }}
+                        className="w-full p-3 text-left hover:bg-[#F8F5EF] dark:hover:bg-white/5 transition-colors flex items-start gap-2.5 cursor-pointer"
+                      >
+                        <span
+                          className={`mt-0.5 w-6 h-6 rounded-md flex items-center justify-center shrink-0 ${
+                            al.severity === 'critical'
+                              ? 'bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300'
+                              : al.severity === 'warning'
+                                ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
+                                : al.severity === 'success'
+                                  ? 'bg-[#00552B]/15 text-[#00552B] dark:bg-[#00552B]/35 dark:text-[#C6A667]'
+                                  : 'bg-sky-100 text-sky-700 dark:bg-sky-950/50 dark:text-sky-300'
+                          }`}
+                        >
+                          {al.severity === 'success' ? (
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                          ) : (
+                            <AlertTriangle className="w-3.5 h-3.5" />
+                          )}
+                        </span>
+                        <div className="min-w-0 flex-1 space-y-0.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <p className="text-xs font-bold text-slate-900 dark:text-slate-100 leading-snug">
+                              {al.title}
+                            </p>
+                            <span className="font-mono text-[10px] font-bold text-[#00552B] dark:text-[#C6A667] shrink-0">
+                              {al.metric}
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed">
+                            {al.detail}
+                          </p>
+                          <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#00552B] dark:text-[#C6A667]">
+                            {al.ctaLabel} <ArrowRight className="w-2.5 h-2.5" />
+                          </span>
+                        </div>
+                      </button>
+                    ))
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+
           {/* Direct 34-Account Workspace Quick Switcher */}
           <div className="hidden sm:flex items-center gap-1.5">
             <ShieldCheck className="w-3.5 h-3.5 text-[#00552B] dark:text-[#C6A667] shrink-0" />
@@ -944,7 +1205,7 @@ export function RoarErpPage() {
       </header>
 
       {/* Mobile / Tablet Quick Surface Strip */}
-      <div className="lg:hidden border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 py-2 flex items-center gap-1.5 overflow-x-auto">
+      <div className="lg:hidden border-b border-[#00552B]/15 dark:border-[#C6A667]/20 bg-white dark:bg-[#111A16] px-3 py-2 flex items-center gap-1.5 overflow-x-auto">
         <button
           type="button"
           onClick={() => {
@@ -1007,26 +1268,70 @@ export function RoarErpPage() {
 
       {/* Collapsible Live ROAR Storefront <-> ERP Data Bridge Bar */}
       {bridgeOpen && (
-        <section className="border-b border-slate-200 dark:border-slate-800 bg-[#F8F5EF] dark:bg-[#111A16] px-4 lg:px-6 py-4">
+        <section className="border-b border-[#00552B]/15 dark:border-[#C6A667]/20 bg-[#F4EFE4] dark:bg-[#111A16] px-4 lg:px-6 py-4">
           <div className="max-w-[1440px] mx-auto flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-            <div className="space-y-1">
+            <div className="space-y-1.5">
               <div className="flex items-center gap-2 text-xs font-semibold text-[#00552B] dark:text-[#C6A667]">
                 <Database className="w-3.5 h-3.5" />
-                <span>Cầu nối dữ liệu trực tiếp ROAR Storefront (SQLite) ↔ ROAR Enterprise ERP</span>
+                <span>Cầu nối đồng bộ 2 chiều Realtime · Website ROAR COFFEE (SQLite) ↔ ROAR Enterprise ERP</span>
               </div>
               {bridgeSummary ? (
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600 dark:text-slate-300 tabular-nums">
-                  <span>
-                    Storefront: <strong className="text-slate-900 dark:text-white">{bridgeSummary.roarStorefront.totalProducts}</strong> sản phẩm
-                  </span>
-                  <span aria-hidden="true">·</span>
-                  <span>
-                    Đơn Online: <strong className="text-slate-900 dark:text-white">{bridgeSummary.roarStorefront.totalOrders}</strong> ({fmtVnd(bridgeSummary.roarStorefront.totalRevenueVnd)})
-                  </span>
-                  <span aria-hidden="true">·</span>
-                  <span>
-                    ERP Master: <strong className="text-slate-900 dark:text-white">{bridgeSummary.erpSuite.catalogItems}</strong> SKU · <strong className="text-slate-900 dark:text-white">{bridgeSummary.erpSuite.salesOrders}</strong> đơn bán SO · <strong className="text-slate-900 dark:text-white">{bridgeSummary.erpSuite.warehouses}</strong> kho
-                  </span>
+                <div className="space-y-1 text-xs text-slate-600 dark:text-slate-300 tabular-nums">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <span>
+                      Website: <strong className="text-slate-900 dark:text-white">{bridgeSummary.roarStorefront.totalProducts}</strong> SP
+                      {typeof bridgeSummary.roarStorefront.productsWithImages === 'number' && (
+                        <> ({bridgeSummary.roarStorefront.productsWithImages} ảnh thật)</>
+                      )}
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span>
+                      Đơn Online: <strong className="text-slate-900 dark:text-white">{bridgeSummary.roarStorefront.totalOrders}</strong> ({fmtVnd(bridgeSummary.roarStorefront.totalRevenueVnd)})
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span>
+                      Thành viên: <strong className="text-slate-900 dark:text-white">{bridgeSummary.roarStorefront.totalUsers}</strong>
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span>
+                      Leads B2B &amp; Quà tặng:{' '}
+                      <strong className="text-slate-900 dark:text-white">
+                        {bridgeSummary.roarStorefront.b2bInquiries + (bridgeSummary.roarStorefront.corporateQuotes || 0)}
+                      </strong>
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span>
+                      Voucher: <strong className="text-slate-900 dark:text-white">{bridgeSummary.roarStorefront.activePromotions ?? 0}</strong>
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500 dark:text-slate-400">
+                    <span>
+                      ERP Master: <strong className="text-slate-800 dark:text-slate-200">{bridgeSummary.erpSuite.catalogItems}</strong> SKU
+                      {typeof bridgeSummary.erpSuite.catalogWithImages === 'number' && (
+                        <> ({bridgeSummary.erpSuite.catalogWithImages} có ảnh)</>
+                      )}
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span>
+                      <strong className="text-slate-800 dark:text-slate-200">{bridgeSummary.erpSuite.stockLots}</strong> lô kho
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span>
+                      <strong className="text-slate-800 dark:text-slate-200">{bridgeSummary.erpSuite.salesOrders}</strong> đơn bán SO
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span>
+                      <strong className="text-slate-800 dark:text-slate-200">{bridgeSummary.erpSuite.loyaltyMembers ?? 0}</strong> Loyalty
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span>
+                      <strong className="text-slate-800 dark:text-slate-200">{bridgeSummary.erpSuite.marketingLeads ?? 0}</strong> CRM Leads
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span>
+                      <strong className="text-slate-800 dark:text-slate-200">{bridgeSummary.erpSuite.promoRules ?? 0}</strong> KM POS
+                    </span>
+                  </div>
                 </div>
               ) : (
                 <p className="text-xs text-slate-500">Đang tải thống kê đồng bộ giữa Storefront và ERP...</p>
@@ -1039,17 +1344,29 @@ export function RoarErpPage() {
               )}
             </div>
 
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
               <button
                 type="button"
-                disabled={syncBusy}
+                disabled={syncBusy || pushBusy}
                 onClick={handleSyncRoarToErp}
-                className="px-4 py-2 rounded-lg bg-[#00552B] hover:bg-[#003D25] text-white text-xs font-semibold transition-colors inline-flex items-center gap-2 whitespace-nowrap cursor-pointer disabled:opacity-60"
+                className="px-3.5 py-2 rounded-lg bg-[#00552B] hover:bg-[#003D25] text-white text-xs font-semibold transition-colors inline-flex items-center gap-2 whitespace-nowrap cursor-pointer disabled:opacity-60"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${syncBusy ? 'animate-spin' : ''}`} />
-                <span>{syncBusy ? 'Đang đồng bộ...' : 'Đồng bộ sản phẩm & đơn ROAR → ERP'}</span>
+                <span>{syncBusy ? 'Đang đồng bộ...' : 'Website → ERP (Toàn bộ)'}</span>
+              </button>
+              <button
+                type="button"
+                disabled={pushBusy || syncBusy}
+                onClick={handlePushErpToWebsite}
+                className="px-3.5 py-2 rounded-lg border border-[#00552B] dark:border-[#C6A667] bg-white dark:bg-slate-900 text-[#00552B] dark:text-[#C6A667] hover:bg-[#00552B]/5 dark:hover:bg-[#C6A667]/10 text-xs font-semibold transition-colors inline-flex items-center gap-2 whitespace-nowrap cursor-pointer disabled:opacity-60"
+              >
+                <ArrowRight className={`w-3.5 h-3.5 ${pushBusy ? 'animate-pulse' : ''}`} />
+                <span>{pushBusy ? 'Đang đẩy...' : 'Đẩy Giá & Tồn ERP → Web'}</span>
               </button>
             </div>
+          </div>
+          <div className="max-w-[1440px] mx-auto">
+            <ErpDailyReconciliationPanel />
           </div>
         </section>
       )}
@@ -1057,7 +1374,7 @@ export function RoarErpPage() {
       {/* Main ERP / 34 Accounts / POS Surface */}
       <main className="flex-1 max-w-[1680px] w-full mx-auto px-2.5 sm:px-4 py-2">
         {activeSurface === 'accounts' ? (
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 sm:p-6">
+          <div className="bg-white dark:bg-[#131E19] border border-[#00552B]/15 dark:border-[#C6A667]/20 rounded-xl p-5 sm:p-6">
             {renderAccountsDirectory(false)}
           </div>
         ) : (
@@ -1128,6 +1445,172 @@ export function RoarErpPage() {
         )}
       </Suspense>
       <ErpPrintPreviewModal />
+
+      {/* Global Ctrl/Cmd + K ERP Command Palette */}
+      {cmdOpen && (() => {
+        const q = cmdQuery.trim().toLowerCase();
+        const matchedModules = ERP_PALETTE_MODULES.filter(
+          (m) => !q || `${m.title} ${m.group} ${m.keywords}`.toLowerCase().includes(q)
+        );
+        const matchedAccounts = COMPANY_DEMO_ACCOUNTS.filter(
+          (a) =>
+            !q ||
+            `${a.fullName} ${a.titleVi} ${a.employeeCode} ${a.departmentName}`.toLowerCase().includes(q)
+        ).slice(0, q ? 10 : 5);
+
+        return (
+          <div
+            className="fixed inset-0 z-[70] bg-black/50 backdrop-blur-xs flex items-start justify-center pt-[10vh] px-4"
+            onClick={() => setCmdOpen(false)}
+          >
+            <div
+              className="w-full max-w-xl rounded-2xl border border-[#00552B]/25 dark:border-[#C6A667]/30 bg-white dark:bg-[#131E19] shadow-2xl overflow-hidden"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center gap-2.5 bg-[#F8F5EF]/70 dark:bg-[#0D1511]">
+                <Search className="w-4 h-4 text-[#00552B] dark:text-[#C6A667] shrink-0" />
+                <input
+                  type="text"
+                  autoFocus
+                  value={cmdQuery}
+                  onChange={(e) => setCmdQuery(e.target.value)}
+                  placeholder="Tìm nhanh phân hệ ERP (SO, PO, Kho, Kế toán...), 34 tài khoản, POS, Đồng bộ..."
+                  className="flex-1 bg-transparent text-sm text-slate-900 dark:text-white focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => setCmdOpen(false)}
+                  className="p-1 rounded-md text-slate-400 hover:text-slate-700 dark:hover:text-white cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="max-h-[62vh] overflow-y-auto p-2 space-y-3 text-xs">
+                {/* Quick Actions */}
+                {(!q || 'đồng bộ sync pos cms web storefront'.includes(q)) && (
+                  <div className="space-y-1">
+                    <div className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                      Thao tác nhanh
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 px-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCmdOpen(false);
+                          setBridgeOpen(true);
+                          void loadBridgeSummary();
+                        }}
+                        className="px-2.5 py-2 rounded-lg border border-slate-200 dark:border-slate-800 hover:border-[#00552B] text-left font-semibold text-slate-800 dark:text-slate-200 flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <Database className="w-3.5 h-3.5 text-[#00552B] dark:text-[#C6A667] shrink-0" />
+                        <span className="truncate">Đồng bộ ROAR</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCmdOpen(false);
+                          setActiveSurface('pos');
+                        }}
+                        className="px-2.5 py-2 rounded-lg border border-slate-200 dark:border-slate-800 hover:border-[#00552B] text-left font-semibold text-slate-800 dark:text-slate-200 flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <UtensilsCrossed className="w-3.5 h-3.5 text-[#00552B] dark:text-[#C6A667] shrink-0" />
+                        <span className="truncate">Mở POS F&amp;B</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCmdOpen(false);
+                          navigate('/admin');
+                        }}
+                        className="px-2.5 py-2 rounded-lg border border-slate-200 dark:border-slate-800 hover:border-[#00552B] text-left font-semibold text-slate-800 dark:text-slate-200 flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <Store className="w-3.5 h-3.5 text-[#00552B] dark:text-[#C6A667] shrink-0" />
+                        <span className="truncate">Quản trị CMS</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCmdOpen(false);
+                          navigate('/');
+                        }}
+                        className="px-2.5 py-2 rounded-lg border border-slate-200 dark:border-slate-800 hover:border-[#00552B] text-left font-semibold text-slate-800 dark:text-slate-200 flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <ArrowLeft className="w-3.5 h-3.5 text-[#00552B] dark:text-[#C6A667] shrink-0" />
+                        <span className="truncate">Về Storefront</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {/* ERP Modules */}
+                {matchedModules.length > 0 && (
+                  <div className="space-y-0.5">
+                    <div className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                      Phân hệ ROAR ERP ({matchedModules.length})
+                    </div>
+                    {matchedModules.map((m) => (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => {
+                          setCmdOpen(false);
+                          setCmdQuery('');
+                          setActiveSurface('erp');
+                          setDefaultRoleHomeOpen(false);
+                          setActiveSubModule(m.id);
+                        }}
+                        className="w-full px-3 py-2 rounded-lg hover:bg-[#F8F5EF] dark:hover:bg-white/5 flex items-center justify-between gap-2 text-left cursor-pointer"
+                      >
+                        <span className="font-semibold text-slate-900 dark:text-slate-100">{m.title}</span>
+                        <span className="text-[10px] font-medium text-[#00552B] dark:text-[#C6A667]">{m.group}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {/* 34 Company Accounts */}
+                {matchedAccounts.length > 0 && (
+                  <div className="space-y-0.5">
+                    <div className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                      Chuyển nhanh Bàn làm việc Phòng ban
+                    </div>
+                    {matchedAccounts.map((acc) => (
+                      <button
+                        key={acc.roleId}
+                        type="button"
+                        onClick={() => {
+                          setCmdOpen(false);
+                          setCmdQuery('');
+                          void handleOpenAccountWorkspace(acc.roleId);
+                        }}
+                        className="w-full px-3 py-2 rounded-lg hover:bg-[#F8F5EF] dark:hover:bg-white/5 flex items-center justify-between gap-2 text-left cursor-pointer"
+                      >
+                        <div className="min-w-0">
+                          <span className="font-semibold text-slate-900 dark:text-slate-100">
+                            {acc.employeeCode} · {acc.titleVi}
+                          </span>
+                          <span className="ml-2 text-[11px] text-slate-500">{acc.fullName}</span>
+                        </div>
+                        <span className="text-[10px] text-slate-500 shrink-0">{acc.departmentName}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {matchedModules.length === 0 && matchedAccounts.length === 0 && (
+                  <div className="py-8 text-center text-slate-500">Không tìm thấy phân hệ hoặc tài khoản phù hợp.</div>
+                )}
+              </div>
+
+              <div className="px-4 py-2 border-t border-slate-200 dark:border-slate-800 bg-[#F8F5EF]/50 dark:bg-[#0D1511] flex items-center justify-between text-[10px] text-slate-500">
+                <span>Phím tắt: Ctrl/Cmd + K mở · ESC đóng</span>
+                <span>ROAR COFFEE® Enterprise ERP</span>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }

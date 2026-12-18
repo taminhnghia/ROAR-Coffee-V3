@@ -7,7 +7,7 @@ import type {
   FrontierOcrDocument,
   FrontierTraceabilityPassport,
   NexoFrontierState,
-} from '../../src/nexo-erp/types/nexoFrontier.js';
+} from '../../src/nexo-erp/types/nexoFrontier.ts';
 
 interface MemberSessionInfo {
   payload?: { username?: string; role?: string };

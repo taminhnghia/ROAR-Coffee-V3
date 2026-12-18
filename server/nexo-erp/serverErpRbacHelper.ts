@@ -4,7 +4,6 @@ import {
   findCompanyAccountByIdentifier,
   findCompanyAccountByRoleId,
 } from '../../src/nexo-erp/data/erpCompanyOrgMatrix.ts';
-import { deriveRoleEditDeleteDefaults } from '../../src/nexo-erp/utils/erpRbacContext.ts';
 import type {
   ErpProductMaster,
   ErpRolePermissionMatrix,
@@ -51,6 +50,79 @@ const ACTION_LABELS_VI: Record<ErpSetupAction, string> = {
   edit_config: 'thêm / chỉnh sửa cấu hình hệ thống',
   delete_config: 'xóa cấu hình hoặc khôi phục mặc định',
 };
+
+function deriveRoleEditDeleteDefaults(
+  roleId: string,
+  flags: {
+    canManagePricing: boolean;
+    canClosePeriod: boolean;
+    canOverrideGuardrail: boolean;
+    canEditProducts?: boolean;
+    canDeleteProducts?: boolean;
+    canEditSystemConfig?: boolean;
+    canDeleteSystemConfig?: boolean;
+  }
+): {
+  canEditProducts: boolean;
+  canDeleteProducts: boolean;
+  canEditSystemConfig: boolean;
+  canDeleteSystemConfig: boolean;
+} {
+  const id = String(roleId || '').toLowerCase();
+  const isExecutiveOrAdmin = [
+    'ceo',
+    'bod_member',
+    'system_admin',
+    'it_admin',
+    'erp_admin',
+    'coo',
+  ].includes(id);
+
+  const canEditProducts =
+    typeof flags.canEditProducts === 'boolean'
+      ? flags.canEditProducts
+      : isExecutiveOrAdmin ||
+        flags.canManagePricing ||
+        flags.canOverrideGuardrail ||
+        [
+          'cmo',
+          'cco',
+          'sales_director',
+          'supply_chain_director',
+          'trade_marketing_manager',
+          'brand_manager',
+          'procurement_manager',
+          'store_operations_manager',
+          'fnb_operations_manager',
+        ].includes(id);
+
+  const canDeleteProducts =
+    typeof flags.canDeleteProducts === 'boolean'
+      ? flags.canDeleteProducts
+      : isExecutiveOrAdmin ||
+        flags.canOverrideGuardrail ||
+        ['cfo', 'cco', 'sales_director', 'supply_chain_director'].includes(id);
+
+  const canEditSystemConfig =
+    typeof flags.canEditSystemConfig === 'boolean'
+      ? flags.canEditSystemConfig
+      : isExecutiveOrAdmin ||
+        flags.canOverrideGuardrail ||
+        flags.canClosePeriod ||
+        ['cfo', 'hr_director', 'chief_accountant', 'supply_chain_director'].includes(id);
+
+  const canDeleteSystemConfig =
+    typeof flags.canDeleteSystemConfig === 'boolean'
+      ? flags.canDeleteSystemConfig
+      : isExecutiveOrAdmin || flags.canOverrideGuardrail;
+
+  return {
+    canEditProducts,
+    canDeleteProducts,
+    canEditSystemConfig,
+    canDeleteSystemConfig,
+  };
+}
 
 /**
  * Resolves the caller's authoritative server-side ERP RBAC permissions from

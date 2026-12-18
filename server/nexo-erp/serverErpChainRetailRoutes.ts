@@ -19,9 +19,9 @@ import type {
   ErpSuiteState,
   ErpWastageRecord,
 } from '../../src/nexo-erp/types/erpTypes';
-import { getDefaultErpSuiteState, type ErpRouterDeps } from './serverErpRoutes.js';
-import { hydrateSupplyChainState } from './serverErpSupplyChainRoutes.js';
-import { hydrateCashTreasuryState, recordCashMovementFromExternal } from './serverErpCashRoutes.js';
+import { getDefaultErpSuiteState, type ErpRouterDeps } from './serverErpRoutes.ts';
+import { hydrateSupplyChainState } from './serverErpSupplyChainRoutes.ts';
+import { hydrateCashTreasuryState, recordCashMovementFromExternal } from './serverErpCashRoutes.ts';
 
 function uid(prefix: string): string {
   return `${prefix}_${Date.now().toString(36)}_${crypto.randomBytes(2).toString('hex')}`;

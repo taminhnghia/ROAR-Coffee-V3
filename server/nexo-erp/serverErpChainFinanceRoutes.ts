@@ -12,10 +12,10 @@ import type {
   ErpSubModuleId,
   ErpSuiteState,
 } from '../../src/nexo-erp/types/erpTypes';
-import { getDefaultErpSuiteState, type ErpRouterDeps } from './serverErpRoutes.js';
-import { hydrateSupplyChainState } from './serverErpSupplyChainRoutes.js';
-import { hydrateCashTreasuryState } from './serverErpCashRoutes.js';
-import { hydrateChainRetailState } from './serverErpChainRetailRoutes.js';
+import { getDefaultErpSuiteState, type ErpRouterDeps } from './serverErpRoutes.ts';
+import { hydrateSupplyChainState } from './serverErpSupplyChainRoutes.ts';
+import { hydrateCashTreasuryState } from './serverErpCashRoutes.ts';
+import { hydrateChainRetailState } from './serverErpChainRetailRoutes.ts';
 
 function uid(prefix: string): string {
   return `${prefix}_${Date.now().toString(36)}_${crypto.randomBytes(2).toString('hex')}`;

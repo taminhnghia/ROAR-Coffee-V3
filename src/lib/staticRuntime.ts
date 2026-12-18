@@ -2147,13 +2147,15 @@ export async function handleStaticApiFallback(
     return jsonResponse({ ok: true, user: toPublicUser(found), token: `static-token-${found.id}` });
   }
 
-  // 2c. AI Barista Chat (Smart catalog-aware advisor on static hosting)
+  // 2c. Omniscient Site-Wide ROAR AI Assistant (Offline / Static Hosting Fallback)
   if (pathname === '/api/ai/chat' && method === 'POST') {
-    const q = String(body.message || '').toLowerCase();
+    const qRaw = String(body.message || '').trim();
+    const q = qRaw.toLowerCase();
     const isEn = body.lang === 'en';
     const kgMatch = q.match(/(\d+)\s*kg/);
     const requestedKg = kgMatch ? Math.max(1, Number(kgMatch[1])) : null;
     const allProds = (snap?.tables?.products || []).filter((p: any) => p.status !== 'draft');
+    const promos = (snap?.tables?.promotions || []).filter((pr: any) => Number(pr.active) === 1);
 
     const hydrate = (p: any) => ({
       id: p.id,
@@ -2173,11 +2175,109 @@ export async function handleStaticApiFallback(
       to: `/product/${p.slug}`,
     });
 
-    let matched = allProds.filter((p: any) => p.category !== 'green_bean');
+    const norm = (s: string) =>
+      String(s || '')
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/đ/g, 'd');
+    const qNorm = norm(qRaw);
+    const qTokens = qNorm.split(/[^a-z0-9]+/).filter((w) => w.length >= 2);
+    const rankedProds = allProds
+      .map((p: any) => {
+        const hay = norm(`${p.sku} ${p.name_vi} ${p.name_en} ${p.category} ${p.sub_category} ${p.tasting_notes_vi} ${p.origin_region}`);
+        let sc = hay.includes(qNorm) && qNorm.length >= 3 ? 10 : 0;
+        for (const tk of qTokens) if (hay.includes(tk)) sc += 3;
+        return { p, sc };
+      })
+      .filter((x: any) => x.sc > 0)
+      .sort((a: any, b: any) => b.sc - a.sc)
+      .map((x: any) => x.p);
+
+    let matched: any[] = [];
     let quickLinks: Array<{ label: string; to: string }> = [];
+    let followUpPrompts: string[] = [];
     let reply = '';
 
-    if (q.includes('kg') || q.includes('sỉ') || q.includes('hạt rang') || q.includes('s18') || q.includes('báo giá') || q.includes('wholesale')) {
+    if (q.includes('erp') || q.includes('đồng bộ') || q.includes('kế toán') || q.includes('hrm') || q.includes('nhân sự') || q.includes('wms') || q.includes('odoo')) {
+      reply = isEn
+        ? 'ROAR Enterprise ERP (/erp) integrates 40+ modules (Sales, Procurement, WMS/FEFO, Roastery MRP, TT200/TT133 Accounting, VietQR Treasury, POS, HRM QR/GPS Attendance, CRM, Odoo-style Realtime BI) with 2-way real-time sync to the ROAR Storefront.'
+        : 'Hệ thống ROAR Enterprise ERP (/erp) tích hợp hơn 40 phân hệ chuẩn Odoo (Bán hàng SO, Mua hàng PO, Kho WMS/FEFO, Sản xuất Rang/BOM, Kế toán TT200/TT133, Quỹ VietQR, POS, HRM Chấm công QR/GPS, CRM & Báo cáo BI Realtime) và đồng bộ 2 chiều trực tiếp với Website ROAR COFFEE.';
+      quickLinks = [
+        { label: isEn ? 'Open ROAR ERP' : 'Mở ROAR Enterprise ERP', to: '/erp' },
+        { label: isEn ? 'Café Chain BOM & KDS' : 'Chuỗi Quán ROAR Café', to: '/roar-cafe-chain' },
+      ];
+      followUpPrompts = ['Bộ 22 công cụ F&B cho chủ quán', 'Gói nhượng quyền ROAR Café', 'Bảng giá hạt rang sỉ 5 mức kg'];
+    } else if (q.includes('game') || q.includes('chơi') || q.includes('pvp') || q.includes('săn mã')) {
+      reply = isEn
+        ? 'ROAR Play & Win (/play) hosts 133+ free mini-games and Live PvP Arena (/pvp) to earn ROAR points, coffee gifts, and discount vouchers (-10%, -25K, Freeship) every day!'
+        : 'Sảnh ROAR Play & Win (/play) có hơn 133 Mini-Game miễn phí & Đấu trường PvP (/pvp) giúp bạn tích điểm ROAR, săn quà cà phê và mã giảm giá (-10%, -25K, Freeship) mỗi ngày!';
+      quickLinks = [
+        { label: isEn ? 'Enter 133+ Mini-Games' : 'Vào sảnh 133+ Mini-Game', to: '/play' },
+        { label: isEn ? 'Live PvP Arena' : 'Đấu trường PvP', to: '/pvp' },
+        { label: isEn ? 'All Vouchers' : 'Xem Voucher khuyến mãi', to: '/promotions' },
+      ];
+      followUpPrompts = ['Các mã voucher đang áp dụng', 'Cách tích & đổi điểm thành viên ROAR', 'Xem cà phê bán chạy nhất'];
+    } else if (q.includes('phin giấy') || q.includes('drip')) {
+      matched = allProds.filter((p: any) => p.category === 'drip_bag').slice(0, 4);
+      reply = isEn
+        ? 'ROAR Drip Bag Coffee (10g individually sealed per drip bag) comes in Bold, Viet Style, and Smooth profiles — available in 10-bag trial boxes and 30-bag daily zip packs:'
+        : 'Cà phê Phin giấy ROAR (10g/phin bọc kín riêng tiện lợi cho văn phòng & du lịch) gồm các gu Đậm Vị, Gu Việt, Vị Thanh — có Hộp 10 phin dùng thử và Túi zip 30 phin tiết kiệm:';
+      quickLinks = [{ label: isEn ? 'All Drip Bag Coffee' : 'Xem Cà phê Phin giấy', to: '/coffee/ca-phe-phin-giay' }];
+      followUpPrompts = ['Cách pha phin giấy ngon nhất', 'Cà phê hòa tan & cà phê muối', 'Combo tự chọn giảm 15%'];
+    } else if (q.includes('hạt') && (q.includes('điều') || q.includes('mắc ca') || q.includes('macca') || q.includes('cacao') || q.includes('granola') || q.includes('hạnh nhân') || q.includes('óc chó') || q.includes('ăn nhẹ') || q.includes('eat'))) {
+      matched = allProds.filter((p: any) => p.category === 'nuts_snacks').slice(0, 4);
+      reply = isEn
+        ? 'ROAR Nuts, Snacks & Pure Cacao features 22 clean-eating SKUs: Dak Lak Macadamia, Salted Cashews, Almonds, Walnuts, Pistachios, Granola, Dried Mango, and 100% Pure Cacao Powder:'
+        : 'Danh mục Hạt dinh dưỡng, Đồ ăn nhẹ & Cacao ROAR có 22 sản phẩm tuyển chọn: Hạt điều vỏ lụa, Mắc ca Đắk Lắk, Hạnh nhân, Óc chó, Dẻ cười, Granola Eat-Clean, Xoài sấy & Bột Cacao nguyên chất:';
+      quickLinks = [{ label: isEn ? 'Nuts, Snacks & Cacao (22 SKUs)' : 'Xem 22 mã Hạt & Cacao', to: '/coffee/hat-do-an-nhe-cacao' }];
+      followUpPrompts = ['Tiêu Tây Nguyên ROAR', 'Đặt hộp quà doanh nghiệp', 'Các mã voucher hôm nay'];
+    } else if (q.includes('nhân xanh') || q.includes('green bean') || q.includes('fob') || q.includes('cif') || q.includes('xuất khẩu') || q.includes('oem') || q.includes('b2b')) {
+      matched = allProds.filter((p: any) => p.category === 'green_bean').slice(0, 4);
+      reply = isEn
+        ? 'ROAR B2B & Export supplies 27 Green Coffee SKUs (Robusta/Arabica/Culi × S14/S16/S18 × Natural/Honey/CBU Washed) with COA, OEM private-label roasting, and an FOB/CIF Container Calculator (/xuat-khau-fob-cif).'
+        : 'ROAR COFFEE® B2B cung ứng 27 mã Cà phê Nhân xanh chuẩn xuất khẩu (Robusta/Arabica/Culi × S14/S16/S18 × Natural/Honey/CBU Washed) đủ COA, nhận rang gia công OEM và có công cụ tính container FOB/CIF (/xuat-khau-fob-cif).';
+      quickLinks = [
+        { label: isEn ? '27 Green Coffee SKUs' : 'Ma trận 27 mã Nhân xanh', to: '/coffee/green-beans' },
+        { label: isEn ? 'FOB/CIF Calculator' : 'Tính FOB/CIF Xuất khẩu', to: '/xuat-khau-fob-cif' },
+        { label: isEn ? 'B2B Partners' : 'Đăng ký Đối tác B2B', to: '/partners' },
+      ];
+      followUpPrompts = ['Đặt bộ mẫu thử quán 200g × 3', 'Báo giá 50kg hạt rang S18', 'Gói nhượng quyền ROAR Café'];
+    } else if (q.includes('nhượng quyền') || q.includes('franchise') || q.includes('mở quán') || q.includes('fnb') || q.includes('văn phòng')) {
+      reply = isEn
+        ? 'ROAR offers 3 Franchise packages (Takeaway Cart 39M VND, Office Kiosk 95M VND, Standard Café 280M VND) with ROI calculator (/nhuong-quyen-roar-cafe), Office Pantry & Coffee Break Catering (/ca-phe-van-phong-su-kien), plus 22 free F&B Café Tools (/cong-cu-quan-fnb).'
+        : 'ROAR COFFEE® có 3 gói Nhượng quyền ROAR Café (Xe Takeaway 39tr, Kiosk Văn phòng 95tr, Quán Standard 280tr) kèm tính hoàn vốn ROI, gói Cà phê Văn phòng/Coffee Break và Bộ 22 công cụ quản lý quán F&B miễn phí.';
+      quickLinks = [
+        { label: isEn ? 'Franchise & ROI' : 'Nhượng quyền ROAR Café', to: '/nhuong-quyen-roar-cafe' },
+        { label: isEn ? '22 Free F&B Tools' : '22 Công cụ Quán F&B', to: '/cong-cu-quan-fnb' },
+        { label: isEn ? 'Office & Catering' : 'Cà phê Văn phòng & Sự kiện', to: '/ca-phe-van-phong-su-kien' },
+      ];
+      followUpPrompts = ['Đặt bộ mẫu thử quán 200g × 3', 'Hệ thống chuỗi quán BOM & KDS', 'Mở ROAR Enterprise ERP'];
+    } else if (q.includes('voucher') || q.includes('khuyến mãi') || q.includes('mã giảm') || q.includes('freeship')) {
+      const pLines = promos
+        .slice(0, 5)
+        .map((pr: any) => `• ${pr.code}: ${pr.title_vi} (từ ${Number(pr.min_order_value || 0).toLocaleString('vi-VN')}₫)`)
+        .join('\n');
+      reply = isEn
+        ? `Active ROAR COFFEE® Vouchers:\n${pLines || 'Visit Promotions for our latest deals!'}`
+        : `Các mã Voucher ưu đãi đang áp dụng tại ROAR COFFEE®:\n${pLines || 'Xem chi tiết tại trang Khuyến mãi!'}`;
+      quickLinks = [
+        { label: isEn ? 'Promotions & Vouchers' : 'Xem tất cả Khuyến mãi', to: '/promotions' },
+        { label: isEn ? 'Play 133+ Games for Vouchers' : 'Chơi 133+ Mini-Game săn mã', to: '/play' },
+      ];
+      followUpPrompts = ['Chính sách giao hàng & Freeship', 'Tra cứu đơn hàng', 'Gợi ý cà phê bán chạy'];
+    } else if (q.includes('pha chế') || q.includes('cách pha') || q.includes('cẩm nang') || q.includes('đồng hồ') || q.includes('brew') || q.includes('v60')) {
+      reply = isEn
+        ? 'ROAR Brewing Handbook (/brewing-handbook) has 50 expert guides + a voice-guided Brew Timer (/dong-ho-pha-che) and AI Barista Lens (/ai-barista-lens):\n• Phin: 25g coffee + 25ml bloom (30s) + 65ml at 92–95°C\n• Espresso: 18g → 36g in 27–30s at 93°C\n• V60: 15g + 240ml at 91–93°C'
+        : 'Cẩm nang Pha chế ROAR (/brewing-handbook) có 50 bài chuyên sâu kèm Đồng hồ pha chế có giọng đọc (/dong-ho-pha-che) & AI Barista Lens (/ai-barista-lens):\n• Pha Phin: 25g cà phê + ủ 25ml (30s) + rót 65ml nước 92–95°C\n• Espresso: 18g → 36g trong 27–30 giây ở 93°C\n• V60: 15g + 240ml nước 91–93°C';
+      matched = allProds.filter((p: any) => p.category === 'roasted' || p.category === 'drip_bag').slice(0, 3);
+      quickLinks = [
+        { label: isEn ? '50 Brewing Guides' : 'Cẩm nang Pha chế (50 bài)', to: '/brewing-handbook' },
+        { label: isEn ? 'Guided Brew Timer' : 'Đồng hồ pha chế giọng nói', to: '/dong-ho-pha-che' },
+        { label: 'AI Barista Lens', to: '/ai-barista-lens' },
+      ];
+      followUpPrompts = ['Tư vấn cà phê pha Phin đậm đà', 'So sánh các dòng cà phê trên Radar 5 trục', 'Xem Tạp chí ROAR Journal'];
+    } else if (q.includes('kg') || q.includes('sỉ') || q.includes('hạt rang') || q.includes('s18') || q.includes('báo giá') || q.includes('wholesale')) {
       const beans = allProds.filter((p: any) => {
         if (p.category !== 'roasted_beans') return false;
         const tiers = Array.isArray(p.pricing_tiers) ? p.pricing_tiers : JSON.parse(p.pricing_tiers_json || '[]');
@@ -2211,36 +2311,45 @@ export async function handleStaticApiFallback(
           : 'Danh mục Cà phê Hạt rang ROAR gồm 6 mã S18 với 5 mức giá tự động theo kg (1kg, 5–19kg, 20–49kg, 50–99kg, Sỉ ≥100kg từ 180.000 ₫/kg). Bạn bấm chọn sản phẩm bên dưới nhé:';
       }
       quickLinks = [{ label: isEn ? 'All Roasted Beans (kg)' : 'Xem tất cả Cà phê Hạt rang (kg)', to: '/coffee/roasted-beans' }];
-    } else if (q.includes('phin') || q.includes('đậm') || q.includes('mạnh') || q.includes('sữa đá') || q.includes('robusta')) {
-      matched = allProds.filter((p: any) => p.slug.includes('lion') || p.slug.includes('tiger') || p.slug.includes('robusta')).slice(0, 3);
+      followUpPrompts = ['Đặt bộ mẫu thử quán 200g × 3', 'Xem 27 mã Nhân xanh B2B', 'Mở ROAR Enterprise ERP'];
+    } else if (q.includes('liên hệ') || q.includes('hotline') || q.includes('zalo') || q.includes('địa chỉ') || q.includes('ship') || q.includes('đơn hàng') || q.includes('tra cứu')) {
       reply = isEn
-        ? 'For bold Vietnamese Phin or iced milk coffee, try Lion (Sư Tử), Tiger (Hổ), or Robusta S18 below:'
-        : 'Với gu đậm đà pha Phin hoặc cà phê sữa đá, mình gợi ý Sư Tử (Lion), Hổ (Tiger) hoặc Robusta S18 bên dưới nhé:';
-      quickLinks = [{ label: isEn ? 'Brewing Guide' : 'Hướng dẫn pha Phin chuẩn', to: '/brewing' }];
-    } else if (q.includes('espresso') || q.includes('arabica') || q.includes('chua thanh') || q.includes('nhẹ') || q.includes('quà') || q.includes('signature')) {
-      matched = allProds
-        .filter((p: any) => p.slug.includes('signature') || p.slug.includes('fox') || p.slug.includes('eagle') || p.slug.includes('arabica'))
-        .slice(0, 3);
-      reply = isEn
-        ? 'For smooth Espresso, aromatic Arabica, or executive gifting, explore Black Panther Signature Reserve, Fox Espresso, or Arabica S18 CBU:'
-        : 'Với gu Espresso hậu ngọt, thơm thanh hoặc làm quà biếu, bạn xem Báo Đen Signature Reserve, Cáo Espresso hoặc Arabica S18 CBU bên dưới nhé:';
-      quickLinks = [{ label: isEn ? '8 Brand Personalities' : 'Khám phá 8 Linh Vật ROAR', to: '/personalities' }];
-    } else {
-      matched = allProds.filter((p: any) => p.category === 'roasted' || p.category === 'roasted_beans').slice(0, 3);
-      reply = isEn
-        ? 'Welcome to ROAR COFFEE® AI Barista! Tell me your taste preference (bold Phin, smooth Espresso, kg wholesale quote, or B2B green beans) and I will recommend the best products!'
-        : 'Chào bạn đến với ROAR COFFEE® AI Barista! Hãy cho mình biết gu uống (đậm đà pha Phin, thơm mượt Espresso, báo giá hạt rang theo kg hay nhân xanh B2B) để mình gợi ý sản phẩm & báo giá chính xác nhé!';
+        ? 'ROAR COFFEE® Support: Hotline/Zalo 0904313192 · Email hello@roarcoffee.vn (B2B: b2b@roarcoffee.vn) · Hours 08:00–17:30 Mon–Sat. Nationwide delivery 1–3 days (2–4h HCMC). Track orders anytime at /orders/track.'
+        : 'Liên hệ ROAR COFFEE®: Hotline/Zalo 0904313192 · Email hello@roarcoffee.vn (B2B: b2b@roarcoffee.vn) · Giờ làm việc 08:00–17:30 (T2–T7). Giao hàng toàn quốc 1–3 ngày (nội thành HCM 2–4h), tra cứu đơn bằng Mã đơn / SĐT / Email tại /orders/track.';
       quickLinks = [
-        { label: isEn ? 'Roasted Beans (5-tier kg)' : 'Cà phê Hạt rang (5 mức kg)', to: '/coffee/roasted-beans' },
-        { label: isEn ? 'Vouchers & Promos' : 'Xem Voucher ưu đãi', to: '/promotions' },
+        { label: isEn ? 'Track Order' : 'Tra cứu đơn hàng', to: '/orders/track' },
+        { label: isEn ? 'Contact Us' : 'Trang Liên hệ', to: '/contact' },
       ];
+      followUpPrompts = ['Xem mã Voucher khuyến mãi', 'Khám phá Cửa hàng ROAR', 'Chơi 133+ Mini-Game săn quà'];
+    } else if (rankedProds.length > 0) {
+      matched = rankedProds.slice(0, 4);
+      const prodLines = matched
+        .map((p: any) => `• ${isEn ? p.name_en : p.name_vi} (${p.sku}): ${Number(p.price_vnd || 0).toLocaleString('vi-VN')}₫`)
+        .join('\n');
+      reply = isEn
+        ? `Matching ROAR COFFEE® products for your search:\n${prodLines}`
+        : `Sản phẩm ROAR COFFEE® phù hợp với yêu cầu của bạn:\n${prodLines}`;
+      quickLinks = [{ label: isEn ? 'Browse Full Shop' : 'Xem toàn bộ Cửa hàng', to: '/shop' }];
+      followUpPrompts = ['Báo giá sỉ hạt rang 20kg', 'Xem Cẩm nang pha chế 50 bài', 'Các mã voucher đang có'];
+    } else {
+      matched = allProds.filter((p: any) => p.category === 'roasted' || p.category === 'drip_bag' || p.category === 'roasted_beans').slice(0, 3);
+      reply = isEn
+        ? 'Hello! I am ROAR AI — your all-in-one assistant for the entire ROAR COFFEE® platform: all coffee/nuts/cacao/pepper products, 5-tier kg quotes, 27 green coffee SKUs, 50 brewing guides, 133+ mini-games, vouchers, B2B/franchise, 22 F&B tools, order tracking, and ROAR ERP!'
+        : 'Xin chào! Mình là ROAR AI Toàn diện — bạn có thể hỏi bất kỳ nội dung nào trên website: tất cả sản phẩm (cà phê rang xay, hạt rang kg, phin giấy, 27 nhân xanh, hòa tan, 22 hạt & cacao, tiêu, quà tặng), 50 bài pha chế, 133+ Mini-Game, voucher, B2B/nhượng quyền, 22 công cụ F&B hay hệ thống ROAR ERP!';
+      quickLinks = [
+        { label: isEn ? 'All Products' : 'Cửa hàng ROAR COFFEE', to: '/shop' },
+        { label: isEn ? 'ROAR Tools Hub' : 'Trung tâm Tiện ích', to: '/tools' },
+        { label: 'ROAR Enterprise ERP', to: '/erp' },
+      ];
+      followUpPrompts = ['Tư vấn cà phê pha Phin đậm đà', 'Báo giá 25kg hạt rang S18', 'Website có những game & công cụ gì?'];
     }
 
     return jsonResponse({
       ok: true,
       reply,
-      recommendedProducts: matched.slice(0, 3).map(hydrate),
+      recommendedProducts: matched.slice(0, 4).map(hydrate),
       quickLinks,
+      followUpPrompts,
       fallback: true,
     });
   }

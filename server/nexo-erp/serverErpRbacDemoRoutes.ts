@@ -1,5 +1,5 @@
 import type express from 'express';
-import type { ErpRolePermissionMatrix, ErpSuiteState } from '../../src/nexo-erp/types/erpTypes.js';
+import type { ErpRolePermissionMatrix, ErpSuiteState } from '../../src/nexo-erp/types/erpTypes.ts';
 import {
   buildDefaultEnterpriseRoleMatrix,
   COMPANY_DEMO_ACCOUNTS,
@@ -7,14 +7,14 @@ import {
   findCompanyAccountByIdentifier,
   findCompanyAccountByRoleId,
   type CompanyAccountRoleSpec,
-} from '../../src/nexo-erp/data/erpCompanyOrgMatrix.js';
-import { hydrateSupplyChainState } from './serverErpSupplyChainRoutes.js';
-import { hydrateProcSalesProState } from './serverErpProcSalesProRoutes.js';
-import { hydrateWmsAcctProState } from './serverErpWmsAcctProRoutes.js';
-import { hydrateCatalogPricingState } from './serverErpCatalogPricingRoutes.js';
-import { hydrateEnterpriseState } from './serverErpEnterpriseRoutes.js';
-import { hydrateDeliveryOpsState } from './serverErpDeliveryOpsRoutes.js';
-import { hydrateHrProfilesState } from './serverErpHrProfileRoutes.js';
+} from '../../src/nexo-erp/data/erpCompanyOrgMatrix.ts';
+import { hydrateSupplyChainState } from './serverErpSupplyChainRoutes.ts';
+import { hydrateProcSalesProState } from './serverErpProcSalesProRoutes.ts';
+import { hydrateWmsAcctProState } from './serverErpWmsAcctProRoutes.ts';
+import { hydrateCatalogPricingState } from './serverErpCatalogPricingRoutes.ts';
+import { hydrateEnterpriseState } from './serverErpEnterpriseRoutes.ts';
+import { hydrateDeliveryOpsState } from './serverErpDeliveryOpsRoutes.ts';
+import { hydrateHrProfilesState } from './serverErpHrProfileRoutes.ts';
 
 export interface StoredMemberLike {
   id: string;

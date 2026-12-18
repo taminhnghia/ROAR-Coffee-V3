@@ -21,17 +21,17 @@ import type {
   ErpSuiteState,
   ErpWorkspaceDocItem,
 } from '../../src/nexo-erp/types/erpTypes';
-import { getDefaultErpSuiteState, type ErpRouterDeps } from './serverErpRoutes.js';
-import { hydrateSupplyChainState } from './serverErpSupplyChainRoutes.js';
-import { hydrateCashTreasuryState } from './serverErpCashRoutes.js';
-import { hydrateChainRetailState } from './serverErpChainRetailRoutes.js';
-import { hydrateChainFinanceState } from './serverErpChainFinanceRoutes.js';
-import { hydrateStoreOmniState } from './serverErpStoreOmniRoutes.js';
-import { hydrateDmsGovState } from './serverErpDmsGovRoutes.js';
-import { hydrateProcSalesProState } from './serverErpProcSalesProRoutes.js';
-import { hydrateWmsAcctProState } from './serverErpWmsAcctProRoutes.js';
-import { hydrateCatalogPricingState } from './serverErpCatalogPricingRoutes.js';
-import { hydrateEnterpriseState } from './serverErpEnterpriseRoutes.js';
+import { getDefaultErpSuiteState, type ErpRouterDeps } from './serverErpRoutes.ts';
+import { hydrateSupplyChainState } from './serverErpSupplyChainRoutes.ts';
+import { hydrateCashTreasuryState } from './serverErpCashRoutes.ts';
+import { hydrateChainRetailState } from './serverErpChainRetailRoutes.ts';
+import { hydrateChainFinanceState } from './serverErpChainFinanceRoutes.ts';
+import { hydrateStoreOmniState } from './serverErpStoreOmniRoutes.ts';
+import { hydrateDmsGovState } from './serverErpDmsGovRoutes.ts';
+import { hydrateProcSalesProState } from './serverErpProcSalesProRoutes.ts';
+import { hydrateWmsAcctProState } from './serverErpWmsAcctProRoutes.ts';
+import { hydrateCatalogPricingState } from './serverErpCatalogPricingRoutes.ts';
+import { hydrateEnterpriseState } from './serverErpEnterpriseRoutes.ts';
 
 function uid(prefix: string): string {
   return `${prefix}_${Date.now().toString(36)}_${crypto.randomBytes(2).toString('hex')}`;

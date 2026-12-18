@@ -25,6 +25,7 @@ import type {
 import { ROAR_COFFEE_CATEGORIES } from '../../data/roarCoffeeCategories';
 import { memberAuthFetch } from '../../utils/memberAuth';
 import { safeReadApiJson } from '../../utils/safeApiJson';
+import { resolveErpProductImage } from '../../utils/erpProductImage';
 import type { ErpDetailTarget } from './ErpRecordDetailDrawer';
 
 interface ErpProductCatalogTabProps {
@@ -873,17 +874,13 @@ export const ErpProductCatalogTab: React.FC<ErpProductCatalogTabProps> = ({
                     <tr className="hover:bg-slate-50/70 dark:hover:bg-slate-800/30">
                       <td className="px-3.5 py-3">
                         <div className="flex items-start gap-2.5">
-                          {prod.imageUrl && (
-                            <img
-                              src={prod.imageUrl}
-                              alt={prod.name}
-                              loading="lazy"
-                              onError={(e) => {
-                                (e.currentTarget as HTMLImageElement).style.display = 'none';
-                              }}
-                              className="h-9 w-9 shrink-0 rounded-md border border-slate-200 bg-slate-50 object-cover dark:border-slate-700 dark:bg-slate-800"
-                            />
-                          )}
+                          <img
+                            src={resolveErpProductImage(prod)}
+                            alt={prod.name}
+                            loading="lazy"
+                            referrerPolicy="no-referrer"
+                            className="h-10 w-10 shrink-0 rounded-lg border border-slate-200 bg-slate-50 object-cover dark:border-slate-700 dark:bg-slate-800"
+                          />
                           <div className="min-w-0">
                             <div className="font-semibold text-slate-900 dark:text-slate-100">{prod.name}</div>
                             <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">

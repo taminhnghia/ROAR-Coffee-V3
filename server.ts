@@ -68,9 +68,15 @@ import { registerRoarGiftRoutes } from './src/server/roarGiftRoutes.ts';
 import { registerSocialFlowRoutes } from './src/server/socialflowRoutes.ts';
 import { attachRealtimeWebSocketServer, registerRealtimeSagaRoutes } from './server/realtimeSaga.ts';
 import {
+  getErpBusinessSnapshotForAi,
   registerRoarErpSuite,
+  syncWebsiteLeadToErpRealtime,
   syncWebsiteOrderToErpRealtime,
 } from './server/nexo-erp/registerRoarErpSuite.ts';
+import {
+  buildComprehensiveSiteContext,
+  buildOmniscientFallbackReply,
+} from './server/roarSiteKnowledge.ts';
 import { hashBackupCode, verifyTotpCode } from './server/totp.ts';
 import {
   initOtpTable,
@@ -706,15 +712,69 @@ function requirePermission(...allowedPerms: string[]) {
   };
 }
 
-// ---------- SECURITY HEADERS, GZIP COMPRESSION & RATE LIMITING ----------
+// ---------- SECURITY HEADERS, FAST PUBLIC MICRO-CACHE, GZIP COMPRESSION & RATE LIMITING ----------
+const PUBLIC_CACHEABLE_API_PREFIXES = [
+  '/api/site-bootstrap',
+  '/api/products',
+  '/api/promotions',
+  '/api/combos',
+  '/api/journal',
+  '/api/brewing-handbook',
+  '/api/pages/',
+];
+const publicApiResponseCache = new Map<
+  string,
+  { expiresAt: number; payload: Buffer; gzipPayload: Buffer | null; contentType: string }
+>();
+const PUBLIC_API_CACHE_TTL_MS = 20_000;
+const PUBLIC_API_CACHE_MAX_ENTRIES = 120;
+
+function isPublicCacheableApiGet(req: express.Request): boolean {
+  if (req.method !== 'GET') return false;
+  return PUBLIC_CACHEABLE_API_PREFIXES.some(
+    (prefix) => req.path === prefix || req.path.startsWith(`${prefix}/`) || (prefix.endsWith('/') && req.path.startsWith(prefix))
+  );
+}
+
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('Permissions-Policy', 'camera=(self), microphone=(self), geolocation=(self)');
 
-  // Zero-dependency Gzip compression for large JSON/CSV/XML/text responses (> 2 KB)
+  // Instantly invalidate public catalog/content micro-cache whenever any API mutation occurs
+  if (req.path.startsWith('/api/') && req.method !== 'GET' && req.method !== 'HEAD' && req.method !== 'OPTIONS') {
+    publicApiResponseCache.clear();
+  }
+
   const acceptEncoding = String(req.headers['accept-encoding'] || '');
-  if (acceptEncoding.includes('gzip') && (req.path.startsWith('/api/') || req.path.endsWith('.xml') || req.path.endsWith('.csv') || req.path.endsWith('.txt'))) {
+  const acceptsGzip = acceptEncoding.includes('gzip');
+  const cacheableGet = isPublicCacheableApiGet(req);
+  const cacheKey = cacheableGet ? req.originalUrl : '';
+
+  if (cacheableGet) {
+    const hit = publicApiResponseCache.get(cacheKey);
+    if (hit && hit.expiresAt > Date.now()) {
+      res.setHeader('Cache-Control', 'public, max-age=20, stale-while-revalidate=120');
+      res.setHeader('Content-Type', hit.contentType);
+      if (acceptsGzip && hit.gzipPayload) {
+        res.setHeader('Content-Encoding', 'gzip');
+        res.setHeader('Vary', 'Accept-Encoding');
+        res.setHeader('Content-Length', String(hit.gzipPayload.length));
+        res.end(hit.gzipPayload);
+        return;
+      }
+      res.setHeader('Content-Length', String(hit.payload.length));
+      res.end(hit.payload);
+      return;
+    }
+    if (hit) publicApiResponseCache.delete(cacheKey);
+  }
+
+  // Zero-dependency fast Gzip compression (level 4) + micro-cache population for public read-only JSON
+  if (
+    cacheableGet ||
+    (acceptsGzip && (req.path.startsWith('/api/') || req.path.endsWith('.xml') || req.path.endsWith('.csv') || req.path.endsWith('.txt')))
+  ) {
     const origSend = res.send.bind(res);
     res.send = ((body?: any) => {
       try {
@@ -729,15 +789,34 @@ app.use((req, res, next) => {
               : body != null && typeof body === 'object'
                 ? Buffer.from(JSON.stringify(body), 'utf8')
                 : null;
-        if (buf && buf.length >= 2048) {
-          if (typeof body === 'object' && !Buffer.isBuffer(body) && !res.getHeader('Content-Type')) {
+        if (buf) {
+          const isJsonObj = typeof body === 'object' && !Buffer.isBuffer(body);
+          if (isJsonObj && !res.getHeader('Content-Type')) {
             res.setHeader('Content-Type', 'application/json; charset=utf-8');
           }
-          const gz = zlib.gzipSync(buf, { level: 6 });
-          res.setHeader('Content-Encoding', 'gzip');
-          res.setHeader('Vary', 'Accept-Encoding');
-          res.setHeader('Content-Length', String(gz.length));
-          return origSend(gz);
+          const shouldGzip = buf.length >= 2048;
+          const gz = shouldGzip ? zlib.gzipSync(buf, { level: 4 }) : null;
+
+          if (cacheableGet && res.statusCode === 200 && buf.length <= 512 * 1024) {
+            res.setHeader('Cache-Control', 'public, max-age=20, stale-while-revalidate=120');
+            if (publicApiResponseCache.size >= PUBLIC_API_CACHE_MAX_ENTRIES) {
+              const firstKey = publicApiResponseCache.keys().next().value;
+              if (firstKey) publicApiResponseCache.delete(firstKey);
+            }
+            publicApiResponseCache.set(cacheKey, {
+              expiresAt: Date.now() + PUBLIC_API_CACHE_TTL_MS,
+              payload: buf,
+              gzipPayload: gz,
+              contentType: String(res.getHeader('Content-Type') || 'application/json; charset=utf-8'),
+            });
+          }
+
+          if (acceptsGzip && gz) {
+            res.setHeader('Content-Encoding', 'gzip');
+            res.setHeader('Vary', 'Accept-Encoding');
+            res.setHeader('Content-Length', String(gz.length));
+            return origSend(gz);
+          }
         }
       } catch {
         // fallback to uncompressed response
@@ -1521,19 +1600,82 @@ app.post('/api/tts', async (req, res) => {
   }
 });
 
-app.post('/api/ai/chat', async (req, res) => {
-  const { message, history = [], lang = 'vi' } = req.body || {};
+app.post('/api/ai/chat', async (req: AuthedRequest, res) => {
+  const { message, history = [], lang = 'vi', currentPath = '/' } = req.body || {};
   const cleanMsg = String(message || '').trim();
   if (!cleanMsg) {
     res.status(400).json({ error: 'Message is required' });
     return;
   }
 
-  const allProducts = db
-    .prepare(
-      "SELECT id, slug, sku, sub_category, category, name_vi, name_en, price_vnd, price_usd, image_key, tasting_notes_vi, tasting_notes_en, roast_profile_vi, pricing_tiers_json, variants_json FROM products WHERE status != 'draft'"
-    )
-    .all() as any[];
+  const normalizedLang: 'vi' | 'en' = lang === 'en' ? 'en' : 'vi';
+  const cleanPath = String(currentPath || '/');
+  const erpSnapshot = getErpBusinessSnapshotForAi();
+  const siteCtx = buildComprehensiveSiteContext(db, cleanMsg, cleanPath, erpSnapshot);
+
+  // Build concise personalized context: active viewed product + logged-in member's tier & recent orders
+  const personalBlocks: string[] = [];
+  const productSlugMatch = /\/product\/([^/?#]+)/i.exec(cleanPath);
+  if (productSlugMatch?.[1]) {
+    const activeSlug = decodeURIComponent(productSlugMatch[1]).trim();
+    const activeProd = siteCtx.allProducts.find((p) => p.slug === activeSlug);
+    if (activeProd) {
+      let tierSummary = `${Number(activeProd.price_vnd || 0).toLocaleString('vi-VN')}₫`;
+      try {
+        const tiers = JSON.parse(activeProd.pricing_tiers_json || '[]');
+        if (Array.isArray(tiers) && tiers.length > 0) {
+          tierSummary = tiers.map((t: any) => `${t.labelVi}=${Number(t.priceVnd).toLocaleString('vi-VN')}₫/kg`).join(', ');
+        }
+      } catch {
+        // ignore
+      }
+      personalBlocks.push(
+        `=== ACTIVE PRODUCT USER IS CURRENTLY VIEWING ===\n` +
+          `Name: ${activeProd.name_vi} (${activeProd.name_en}) | slug="${activeProd.slug}" | SKU: ${activeProd.sku} | Price: ${tierSummary} | Stock: ${activeProd.inventory} | Notes: ${activeProd.tasting_notes_vi || activeProd.roast_profile_vi || activeProd.subtitle_vi || ''}`
+      );
+    }
+  }
+
+  if (req.authUser?.userId) {
+    try {
+      const u = db
+        .prepare('SELECT full_name, member_code, tier, wallet_balance_vnd FROM users WHERE id = ?')
+        .get(req.authUser.userId) as
+        | { full_name?: string; member_code?: string; tier?: string; wallet_balance_vnd?: number }
+        | undefined;
+      if (u) {
+        const recentOrders = db
+          .prepare(
+            `SELECT order_number, order_status, payment_status, total, created_at
+             FROM orders WHERE user_id = ? ORDER BY id DESC LIMIT 2`
+          )
+          .all(req.authUser.userId) as Array<{
+          order_number: string;
+          order_status: string;
+          payment_status: string;
+          total: number;
+          created_at: string;
+        }>;
+        const orderLines = recentOrders.length
+          ? recentOrders
+              .map(
+                (o) =>
+                  `${o.order_number} (${o.order_status}/${o.payment_status}, ${Number(o.total || 0).toLocaleString('vi-VN')}₫, ngày ${String(o.created_at || '').slice(0, 10)})`
+              )
+              .join('; ')
+          : 'Chưa có đơn hàng trước đó';
+        personalBlocks.push(
+          `=== LOGGED-IN MEMBER PROFILE ===\n` +
+            `Name: ${u.full_name || 'Thành viên ROAR'} | Member Code: ${u.member_code || '-'} | Tier: ${u.tier || 'Bronze'} | Recent orders: ${orderLines}`
+        );
+      }
+    } catch {
+      // ignore non-critical profile lookup error
+    }
+  }
+
+  const enrichedContext =
+    personalBlocks.length > 0 ? `${personalBlocks.join('\n\n')}\n\n${siteCtx.contextText}` : siteCtx.contextText;
 
   const hydrateProductCard = (p: any) => ({
     id: p.id,
@@ -1553,77 +1695,19 @@ app.post('/api/ai/chat', async (req, res) => {
     to: `/product/${p.slug}`,
   });
 
-  const activePromos = db
-    .prepare("SELECT code, title_vi, discount_type, discount_value, min_order_value FROM promotions WHERE active = 1 LIMIT 6")
-    .all() as any[];
-
-  const catalogLines = allProducts
-    .filter((p) => p.category !== 'green_bean')
-    .map((p) => {
-      const tiers = JSON.parse(p.pricing_tiers_json || '[]');
-      const tierStr =
-        Array.isArray(tiers) && tiers.length > 0
-          ? ` | 5-tier kg: ${tiers.map((t: any) => `${t.labelVi}=${Number(t.priceVnd).toLocaleString('vi-VN')}₫/kg`).join(', ')}`
-          : ` | ${Number(p.price_vnd || 0).toLocaleString('vi-VN')}₫`;
-      return `- slug="${p.slug}" | ${p.sku}${p.sub_category ? ` (${p.sub_category})` : ''} | ${p.name_vi} [${p.category}]${tierStr} | Gu vị: ${p.tasting_notes_vi || p.roast_profile_vi}`;
-    })
-    .join('\n');
-
-  const siteRows = db.prepare('SELECT key, value FROM site_settings').all() as Array<{ key: string; value: string }>;
-  const siteMap: Record<string, string> = {};
-  for (const r of siteRows) siteMap[r.key] = r.value;
-
-  const hotline = siteMap.hotline || siteMap.contact_phone || '0904313192';
-  const zaloPhone = siteMap.zalo_phone || hotline;
-  const contactEmail = siteMap.contact_email || 'hello@roarcoffee.vn';
-  const b2bEmail = siteMap.b2b_email || 'b2b@roarcoffee.vn';
-  const addressVi = siteMap.office_address_vi || 'TP. Hồ Chí Minh & Xưởng rang Tây Nguyên (Đắk Lắk / Lâm Đồng), Việt Nam';
-  const addressEn = siteMap.office_address_en || 'Ho Chi Minh City & Central Highlands Roastery (Dak Lak / Lam Dong), Vietnam';
-  const openHoursVi = '08:00 – 17:30 (Thứ 2 – Thứ 7, nghỉ Chủ nhật & ngày lễ). Tư vấn Zalo & AI Barista hỗ trợ 24/7.';
-  const openHoursEn = '08:00 – 17:30 (Monday – Saturday, closed Sunday & public holidays). Zalo & AI Barista available 24/7.';
-
-  const promoLines = activePromos
-    .map((pr) => `- Voucher ${pr.code}: ${pr.title_vi} (tối thiểu ${Number(pr.min_order_value || 0).toLocaleString('vi-VN')}₫)`)
-    .join('\n');
-
-  const catalogSummary =
-    `Store & Brand Information:\n` +
-    `- Brand: ROAR COFFEE® Vietnam — Specialty & Commercial Coffee Roaster + B2B Green Coffee Supplier.\n` +
-    `- Operating Hours: ${openHoursVi}\n` +
-    `- Hotline: ${hotline} | Zalo: ${zaloPhone} | Retail Email: ${contactEmail} | B2B Email: ${b2bEmail}\n` +
-    `- Address: ${addressVi}\n` +
-    `- Growing Regions (/regions): Cầu Đất (Đà Lạt, 1500m+ Arabica), Buôn Ma Thuột / Đắk Lắk (Fine Robusta), Gia Lai, Kon Tum, Lâm Đồng.\n` +
-    `- Shipping Policy: Giao hàng toàn quốc 1–3 ngày (nội thành HCM 2–4h), miễn phí vận chuyển theo mốc đơn hàng cấu hình tại trang Thanh toán (/checkout).\n` +
-    `- Order Tracking (/orders/track): Tra cứu bằng 1 trong 3 thông tin: Mã đơn hàng, Số điện thoại hoặc Email.\n` +
-    `- B2B / HORECA / OEM (/partners, /coffee/green-beans): 27 mã Nhân xanh (Robusta/Arabica/Culi × S14/S16/S18 × Natural/Honey/CBU Washed), rang gia công OEM, mẫu thử COA.\n` +
-    `- Café Sample Kit (/mau-thu-quan-cafe): Đặt bộ 3 mẫu thử quán 200g × 3 kèm tính cost ly và báo giá sỉ PDF ngay.\n` +
-    `- Corporate Gifting & 3D Studio (/qua-tang-doanh-nghiep, /3d-studio): Hộp quà doanh nghiệp ép kim logo thử trực tiếp trên mô hình 3D 360° & tải ảnh mockup PNG.\n` +
-    `- ROAR AI Barista Lens (/ai-barista-lens): Tải ảnh hạt rang, bột xay hoặc lớp crema để AI soi độ rang Agtron và chỉnh cỡ xay.\n` +
-    `- Multi-Branch Café Chain Portal (/chuoi-quan-chi-nhanh): Chủ chuỗi quán đăng ký từng chi nhánh, đặt đơn cấp bù PO tự động áp giá sỉ theo kg và đối soát sổ tổng hợp chuỗi.\n` +
-    `- ROAR Café Chain BOM & Store Inventory (/roar-cafe-chain): Quản lý chuỗi quán / xe cà phê / kiosk ROAR Café, định mức BOM theo từng món nước, trừ tồn nguyên vật liệu tự động khi chốt ca bán hoặc khách quét QR tự đặt món (/dat-mon/:storeCode), màn hình KDS quầy pha chế có chuông báo + in tem dán ly 50x30mm, thẻ tích điểm Mua 9 Tặng 1 toàn chuỗi, biên bản chốt ca Z-Report đối soát tiền mặt/VietQR, dự báo tồn 7 ngày, điều chuyển kho nội bộ, đối soát hao hụt BOM >3%, xếp hạng P&L và đặt hàng nguyên vật liệu về công ty.\n` +
-    `- ROAR Café Franchise & ROI Calculator (/nhuong-quyen-roar-cafe): 3 gói nhượng quyền (Xe Takeaway 39tr, Kiosk Văn Phòng 95tr, Quán Standard 280tr) kèm máy tính hoàn vốn ROI và đăng ký khảo sát mặt bằng.\n` +
-    `- Office Pantry & Coffee Break Catering (/ca-phe-van-phong-su-kien): Dự toán gói cà phê văn phòng 20–500 nhân sự (tài trợ máy pha từ 15kg/tháng) và tiệc hội nghị Coffee Break 30–1.000 khách kèm in báo giá PDF VAT.\n` +
-    `- Guided Coffee Brew Timer (/dong-ho-pha-che): Đồng hồ pha chế tương tác cho Phin, V60, Espresso, Cold Brew tự tính gam nước từng bước kèm chuông báo và giọng đọc hướng dẫn Studio.\n` +
-    `- Espresso Machine QR Maintenance Passport (/bao-tri-thiet-bi): Hộ chiếu bảo trì máy pha cà phê qua mã QR xem lịch tẩy cặn, thay gioăng và gọi kỹ thuật viên ROAR xử lý sự cố 1 chạm.\n` +
-    `- Morning Coffee Market Radio Briefing (/gia-ca-phe): Bản tin âm thanh Studio 60 giây cập nhật giá cà phê Tây Nguyên & sàn London/New York mỗi sáng.\n` +
-    `- Weekly Roast Schedule Pre-Order (/lich-rang-tuan): Xem lịch rang từng ngày trong tuần và đặt giữ suất hạt mới rang giao trong 24h.\n` +
-    `- Green Coffee Export FOB/CIF Calculator (/xuat-khau-fob-cif): Tính đóng container 20ft/40ft, phí cảng Cát Lái/Hải Phòng và in Proforma Invoice (USD) cho 27 mã nhân xanh.\n` +
-    `- ROAR Digital e-Gift Card (/the-qua-tang): Phát hành thẻ quà tặng điện tử ROAR-GC kèm tính năng ghi âm lời chúc giọng nói 15 giây, dùng đổi trực tiếp khi thanh toán.\n` +
-    `- Side-by-Side Coffee Compare Matrix (/so-sanh-ca-phe): So sánh trực quan tối đa 3 dòng cà phê trên biểu đồ Radar 5 trục hương vị & tính giá vốn thực tế từng ly Phin, Espresso, Pour-Over.\n` +
-    `- Farm-to-Cup (/farm-to-cup): Hành trình 8 bước minh bạch từ nông trại Tây Nguyên đến tách cà phê.\n\n` +
-    `Products:\n${catalogLines}\n\nActive Vouchers:\n${promoLines}`;
-
   try {
     const aiResult = await chatWithRoarBarista({
       message: cleanMsg,
       history: Array.isArray(history) ? history : [],
-      lang: lang === 'en' ? 'en' : 'vi',
-      catalogSummary,
+      lang: normalizedLang,
+      catalogSummary: enrichedContext,
+      currentPath: cleanPath,
     });
 
     const recommendedProducts = aiResult.recommendedSlugs
-      .map((slug) => allProducts.find((p) => p.slug === slug))
+      .map((slug) => siteCtx.allProducts.find((p) => p.slug === slug))
       .filter(Boolean)
+      .slice(0, 4)
       .map(hydrateProductCard);
 
     res.json({
@@ -1631,135 +1715,19 @@ app.post('/api/ai/chat', async (req, res) => {
       reply: aiResult.reply,
       recommendedProducts,
       quickLinks: aiResult.quickLinks,
+      followUpPrompts: aiResult.followUpPrompts || [],
     });
-  } catch {
-    const q = cleanMsg.toLowerCase();
-    const isEn = lang === 'en';
-    const kgMatch = q.match(/(\d+)\s*kg/);
-    const requestedKg = kgMatch ? Math.max(1, Number(kgMatch[1])) : null;
-
-    let matched: any[] = [];
-    let quickLinks: Array<{ label: string; to: string }> = [];
-    let reply = '';
-
-    if (q.includes('giờ') || q.includes('mở cửa') || q.includes('làm việc') || q.includes('mấy giờ') || q.includes('hour') || q.includes('open') || q.includes('time')) {
-      const nowStr = new Date().toLocaleTimeString(isEn ? 'en-US' : 'vi-VN', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Ho_Chi_Minh' });
-      reply = isEn
-        ? `ROAR COFFEE® Operating Hours:\n• Office & Roastery: ${openHoursEn}\n• Current Vietnam time: ${nowStr}\n• Hotline: ${hotline} | Zalo: ${zaloPhone}`
-        : `Giờ làm việc của ROAR COFFEE®:\n• Văn phòng & Xưởng rang: ${openHoursVi}\n• Giờ Việt Nam hiện tại: ${nowStr}\n• Hotline: ${hotline} | Zalo: ${zaloPhone}`;
-      quickLinks = [{ label: isEn ? 'Contact Us' : 'Trang Liên hệ', to: '/contact' }];
-    } else if (q.includes('địa chỉ') || q.includes('ở đâu') || q.includes('liên hệ') || q.includes('hotline') || q.includes('zalo') || q.includes('điện thoại') || q.includes('sđt') || q.includes('email') || q.includes('address') || q.includes('contact') || q.includes('phone')) {
-      reply = isEn
-        ? `ROAR COFFEE® Contact Information:\n• Hotline: ${hotline}\n• Zalo: ${zaloPhone}\n• Support Email: ${contactEmail}\n• B2B / Export Email: ${b2bEmail}\n• Address: ${addressEn}\n• Hours: ${openHoursEn}`
-        : `Thông tin liên hệ ROAR COFFEE®:\n• Hotline: ${hotline}\n• Zalo: ${zaloPhone}\n• Email CSKH: ${contactEmail}\n• Email B2B / Xuất khẩu: ${b2bEmail}\n• Địa chỉ: ${addressVi}\n• Giờ làm việc: ${openHoursVi}`;
-      quickLinks = [{ label: isEn ? 'Contact Page' : 'Xem trang Liên hệ', to: '/contact' }];
-    } else if (q.includes('ship') || q.includes('vận chuyển') || q.includes('giao hàng') || q.includes('delivery') || q.includes('shipping')) {
-      reply = isEn
-        ? 'ROAR COFFEE® Shipping Policy:\n• Nationwide delivery in 1–3 business days (2–4h express in HCMC).\n• Shipping fees and free-shipping thresholds are automatically calculated at Checkout based on your order total.'
-        : 'Chính sách giao hàng ROAR COFFEE®:\n• Giao hàng toàn quốc 1–3 ngày làm việc (nội thành TP.HCM giao nhanh 2–4 giờ).\n• Phí vận chuyển và mức Freeship được tính tự động theo tổng giá trị đơn hàng ngay tại bước Thanh toán.';
-      quickLinks = [{ label: isEn ? 'Track Order' : 'Tra cứu đơn hàng', to: '/orders/track' }];
-    } else if (q.includes('đơn hàng') || q.includes('tra cứu') || q.includes('kiểm tra đơn') || q.includes('track') || q.includes('order')) {
-      reply = isEn
-        ? 'You can track your ROAR COFFEE® order anytime using any of 3 options: Order Code, Phone Number, or Email address.'
-        : 'Bạn có thể tra cứu trạng thái đơn hàng ROAR COFFEE® bất cứ lúc nào bằng 1 trong 3 thông tin: Mã đơn hàng, Số điện thoại hoặc Email đặt hàng.';
-      quickLinks = [{ label: isEn ? 'Track Order Now' : 'Tra cứu đơn hàng ngay', to: '/orders/track' }];
-    } else if (q.includes('voucher') || q.includes('mã giảm') || q.includes('khuyến mãi') || q.includes('ưu đãi') || q.includes('promo') || q.includes('discount')) {
-      reply = isEn
-        ? `Active ROAR COFFEE® Vouchers:\n${promoLines || 'Check our Promotions page for the latest offers!'}\nYou can pick or enter vouchers directly at Checkout.`
-        : `Các mã Voucher ưu đãi đang áp dụng tại ROAR COFFEE®:\n${promoLines || 'Mời bạn xem trang Khuyến mãi để nhận ưu đãi mới nhất!'}\nBạn có thể chọn trực tiếp hoặc nhập mã ngay tại bước Thanh toán.`;
-      quickLinks = [{ label: isEn ? 'View Promotions' : 'Xem tất cả Khuyến mãi', to: '/promotions' }];
-    } else if (q.includes('vùng trồng') || q.includes('nguồn gốc') || q.includes('cầu đất') || q.includes('đắk lắk') || q.includes('tây nguyên') || q.includes('thương hiệu') || q.includes('giới thiệu') || q.includes('origin') || q.includes('story') || q.includes('about')) {
-      reply = isEn
-        ? 'ROAR COFFEE® sources directly from Vietnam’s finest highlands: Cầu Đất (Đà Lạt, 1,500m+ Arabica), Buôn Ma Thuột / Đắk Lắk (Fine Robusta), Gia Lai, and Kon Tum — roasted fresh to express 8 distinct Brand Personalities including THE DRAGON.'
-        : 'ROAR COFFEE® tuyển chọn trực tiếp từ các vùng nguyên liệu trứ danh Việt Nam: Cầu Đất (Đà Lạt 1.500m+ cho Arabica), Buôn Ma Thuột / Đắk Lắk (Fine Robusta), Gia Lai & Kon Tum — rang mới mỗi mẻ theo 8 Cá tính thương hiệu riêng biệt (bao gồm Rồng Việt Nam).';
-      quickLinks = [
-        { label: isEn ? 'Growing Regions' : 'Khám phá Vùng trồng', to: '/regions' },
-        { label: isEn ? 'Brand Story' : 'Câu chuyện ROAR', to: '/about' },
-      ];
-    } else if (q.includes('cách pha') || q.includes('pha chế') || q.includes('nhiệt độ') || q.includes('tỉ lệ') || q.includes('brew') || q.includes('recipe')) {
-      reply = isEn
-        ? 'ROAR Brewing Tips:\n• Vietnamese Phin: 25g coffee + 25ml bloom (30s) + 65ml water at 92–95°C.\n• Espresso: 18g in → 36g out in 27–30s at 93°C.\n• Pour Over (V60): 15g coffee + 240ml water at 91–93°C (2m30s).'
-        : 'Gợi ý pha chế chuẩn vị ROAR COFFEE®:\n• Pha Phin: 25g cà phê, ủ 25ml nước (30s), rót thêm 65ml nước 92–95°C.\n• Pha Espresso: 18g bột → chiết xuất 36g trong 27–30 giây ở 93°C.\n• Pour Over (V60): 15g cà phê + 240ml nước 91–93°C (khoảng 2 phút 30 giây).';
-      quickLinks = [{ label: isEn ? 'Full Brewing Guide' : 'Xem Cẩm nang pha chế', to: '/brewing' }];
-    } else if (q.includes('b2b') || q.includes('nhân xanh') || q.includes('đại lý') || q.includes('oem') || q.includes('xuất khẩu') || q.includes('hợp tác') || q.includes('partner') || q.includes('export')) {
-      reply = isEn
-        ? `ROAR COFFEE® B2B & Export:\n• 27 Green Coffee SKUs (Robusta/Arabica/Culi × S14/S16/S18 × Natural/Honey/CBU Washed) with COA.\n• Private-label OEM roasting & HORECA wholesale supply.\n• Direct B2B contact: ${b2bEmail} | Hotline/Zalo: ${hotline}`
-        : `Hợp tác B2B, Đại lý & Xuất khẩu ROAR COFFEE®:\n• 27 mã Cà phê Nhân xanh chuẩn xuất khẩu (Robusta/Arabica/Culi × S14/S16/S18 × Natural/Honey/CBU Washed) đầy đủ COA.\n• Nhận rang gia công OEM & cung ứng sỉ cho chuỗi quán HORECA.\n• Liên hệ B2B: ${b2bEmail} | Hotline/Zalo: ${hotline}`;
-      quickLinks = [
-        { label: isEn ? '27 Green Coffee SKUs' : '27 mã Nhân xanh B2B', to: '/coffee/green-beans' },
-        { label: isEn ? 'B2B Partnership' : 'Đăng ký Đối tác B2B', to: '/partners' },
-      ];
-    } else if (q.includes('kg') || q.includes('sỉ') || q.includes('hạt rang') || q.includes('s18') || q.includes('báo giá') || q.includes('wholesale')) {
-      const beans = allProducts.filter((p) => {
-        if (p.category !== 'roasted_beans') return false;
-        try {
-          return JSON.parse(p.pricing_tiers_json || '[]').length > 0;
-        } catch {
-          return false;
-        }
-      });
-      matched = beans.filter((p) => {
-        if (q.includes('arabica')) return p.name_vi.toLowerCase().includes('arabica');
-        if (q.includes('culi')) return p.name_vi.toLowerCase().includes('culi');
-        if (q.includes('honey')) return p.name_vi.toLowerCase().includes('honey');
-        if (q.includes('cbu')) return p.name_vi.toLowerCase().includes('cbu');
-        if (q.includes('robusta')) return p.name_vi.toLowerCase().includes('robusta');
-        return true;
-      });
-      if (matched.length === 0) matched = beans;
-      const top = matched.slice(0, 3);
-      if (requestedKg) {
-        const quoteLines = top
-          .map((p) => {
-            const tiers = JSON.parse(p.pricing_tiers_json || '[]');
-            const tier = resolveVolumeTier(tiers, requestedKg);
-            const unitP = tier ? tier.priceVnd : p.price_vnd;
-            return `• ${p.name_vi} (${p.sub_category}): ${unitP.toLocaleString('vi-VN')} ₫/kg → ${requestedKg} kg = ${(unitP * requestedKg).toLocaleString('vi-VN')} ₫`;
-          })
-          .join('\n');
-        reply = isEn
-          ? `Here is your instant quote for ${requestedKg} kg of ROAR Roasted Coffee Beans:\n${quoteLines}`
-          : `Báo giá nhanh cho ${requestedKg} kg Cà phê Hạt rang ROAR (tự động áp dụng mức giá theo số kg):\n${quoteLines}`;
-      } else {
-        reply = isEn
-          ? 'ROAR Roasted Coffee Beans include 6 S18 SKUs with automatic 5-tier kg pricing (1kg, 5–19kg, 20–49kg, 50–99kg, Wholesale ≥100kg from 180,000 VND/kg). Select a product below to enter your exact kg:'
-          : 'Danh mục Cà phê Hạt rang ROAR gồm 6 mã S18 có bảng giá tự động 5 mức theo kg (1kg, 5–19kg, 20–49kg, 50–99kg, Sỉ ≥100kg từ 180.000 ₫/kg). Bạn bấm chọn sản phẩm bên dưới để nhập số kg nhé:';
-      }
-      quickLinks = [{ label: isEn ? 'View All Roasted Beans (kg)' : 'Xem bảng giá Cà phê Hạt rang (kg)', to: '/coffee/roasted-beans' }];
-    } else if (q.includes('phin') || q.includes('đậm') || q.includes('mạnh') || q.includes('sữa đá') || q.includes('robusta')) {
-      matched = allProducts.filter((p) => p.slug.includes('lion') || p.slug.includes('tiger') || p.slug.includes('robusta')).slice(0, 3);
-      reply = isEn
-        ? 'For a bold, rich Vietnamese Phin or iced milk coffee, I recommend Lion (Sư Tử — Traditional Phin), Tiger (Hổ — Bold Robusta), or Robusta S18. Click any product below to view details or add to cart:'
-        : 'Với gu đậm đà, pha Phin truyền thống hoặc cà phê sữa đá, mình gợi ý Sư Tử (Lion), Hổ (Tiger) hoặc Robusta S18. Bạn bấm trực tiếp vào sản phẩm bên dưới để xem chi tiết & chọn mua nhé:';
-      quickLinks = [{ label: isEn ? 'Brewing Guide' : 'Hướng dẫn pha Phin chuẩn', to: '/brewing' }];
-    } else if (q.includes('espresso') || q.includes('arabica') || q.includes('chua thanh') || q.includes('nhẹ') || q.includes('quà') || q.includes('signature')) {
-      matched = allProducts
-        .filter((p) => p.slug.includes('signature') || p.slug.includes('fox') || p.slug.includes('eagle') || p.slug.includes('arabica'))
-        .slice(0, 3);
-      reply = isEn
-        ? 'For smooth Espresso, aromatic Arabica, or luxury gifting, explore Black Panther Signature Reserve, Fox Espresso, or Arabica S18 CBU below:'
-        : 'Với gu Espresso hậu ngọt, hương thơm tinh tế hoặc làm quà biếu cao cấp, bạn hãy chọn Báo Đen Signature Reserve, Cáo Espresso hoặc Arabica S18 CBU bên dưới nhé:';
-      quickLinks = [
-        { label: isEn ? 'Explore 8 Personalities' : 'Khám phá 8 Cá tính ROAR', to: '/personalities' },
-        { label: isEn ? 'ROAR Gift Ecosystem' : 'Tạo Thiệp Quà Tặng ROAR Gift', to: '/gift' },
-      ];
-    } else {
-      matched = allProducts.filter((p) => p.category === 'roasted' || p.category === 'roasted_beans').slice(0, 3);
-      reply = isEn
-        ? 'Hello from ROAR COFFEE®! You can ask me anything: coffee taste recommendations, 5-tier kg quotes, operating hours, contact/Zalo, shipping, vouchers, brewing guides, or B2B green coffee!'
-        : 'Xin chào từ ROAR COFFEE®! Bạn có thể hỏi mình bất cứ thông tin nào: chọn cà phê theo gu, báo giá hạt rang theo kg, giờ làm việc, địa chỉ/Zalo, phí vận chuyển, voucher, cách pha chế hay hợp tác B2B nhé!';
-      quickLinks = [
-        { label: isEn ? 'Roasted Beans (5-tier kg)' : 'Cà phê Hạt rang (5 mức kg)', to: '/coffee/roasted-beans' },
-        { label: isEn ? 'Vouchers & Promos' : 'Xem Voucher ưu đãi', to: '/promotions' },
-      ];
-    }
-
-    res.json({
-      ok: true,
-      reply,
-      recommendedProducts: matched.slice(0, 3).map(hydrateProductCard),
-      quickLinks,
-      fallback: true,
+  } catch (err: any) {
+    console.error('[ROAR AI Chat Error]', err?.status || '', err?.message || err);
+    const isEn = normalizedLang === 'en';
+    res.status(503).json({
+      ok: false,
+      reply: isEn
+        ? 'Sorry, ROAR AI is briefly overloaded right now. Please try sending your message again in a few seconds, or chat with our Live Support team!'
+        : 'Xin lỗi bạn, ROAR AI đang tạm quá tải trong giây lát. Bạn vui lòng bấm gửi lại sau vài giây hoặc chuyển sang tab Chat CSKH Trực Tiếp nhé!',
+      recommendedProducts: [],
+      quickLinks: [{ label: isEn ? 'Browse Shop' : 'Xem sản phẩm', to: '/shop' }],
+      followUpPrompts: [],
     });
   }
 });
@@ -5649,6 +5617,16 @@ app.post('/api/b2b/inquiries', (req, res) => {
     );
 
   const inquiryId = Number(result.lastInsertRowid);
+  syncWebsiteLeadToErpRealtime({
+    code: `WEB-B2B-${inquiryId}`,
+    fullName: String(contactName).trim() || String(companyName).trim(),
+    phone: String(phone).trim(),
+    email: String(email).trim().toLowerCase(),
+    companyName: String(companyName).trim(),
+    sourceChannel: `Website B2B (${inquiryType})`,
+    inquiryType,
+    notes: `${String(productSku).trim() ? `SKU: ${String(productSku).trim()} · ` : ''}${String(estimatedVolume).trim() ? `Sản lượng: ${String(estimatedVolume).trim()} · ` : ''}${String(message).trim()}`.trim(),
+  });
   dispatchB2BInquiryEmail({
     inquiryId,
     inquiryType,
@@ -15607,6 +15585,17 @@ app.post('/api/corporate-gifts/quote', (req, res) => {
     );
 
   const quote = db.prepare('SELECT * FROM corporate_gift_quotes WHERE id = ?').get(ins.lastInsertRowid);
+  syncWebsiteLeadToErpRealtime({
+    code: quoteCode,
+    fullName: contactName || companyName,
+    phone,
+    email,
+    companyName,
+    sourceChannel: 'Website Quà Doanh Nghiệp',
+    inquiryType: 'corporate_gift',
+    expectedValueVnd: finalTotalVnd,
+    notes: `Báo giá ${quantity} hộp quà · Chiết khấu ${discountPct}% · Tổng ${finalTotalVnd.toLocaleString('vi-VN')}₫${greetingNote ? ` · ${greetingNote}` : ''}`,
+  });
   res.status(201).json({ ok: true, quote });
 });
 
@@ -15956,25 +15945,33 @@ async function startServer() {
     });
   } else {
     let viteInstance: Awaited<ReturnType<typeof import('vite')['createServer']>> | null = null;
-    const viteReadyPromise = (async () => {
-      const { createServer: createViteServer } = await import('vite');
-      const vite = await createViteServer({
-        server: {
-          middlewareMode: true,
-          allowedHosts: true,
-          hmr: disableHmr ? false : true,
-          ws: disableHmr ? false : { server: httpServer },
-          watch: disableHmr ? null : {},
-        },
-        appType: 'spa',
-      });
-      viteInstance = vite;
-      return vite;
-    })();
+    let viteReadyPromise: Promise<Awaited<ReturnType<typeof import('vite')['createServer']>>> | null = null;
 
-    viteReadyPromise.catch((err) => {
-      console.error('[Vite dev middleware failed to initialize]', err);
-    });
+    const getVite = () => {
+      if (viteInstance) return Promise.resolve(viteInstance);
+      if (!viteReadyPromise) {
+        viteReadyPromise = (async () => {
+          const { createServer: createViteServer } = await import('vite');
+          const vite = await createViteServer({
+            server: {
+              middlewareMode: true,
+              allowedHosts: true,
+              hmr: disableHmr ? false : true,
+              ws: disableHmr ? false : { server: httpServer },
+              watch: disableHmr ? null : {},
+            },
+            appType: 'spa',
+          });
+          viteInstance = vite;
+          return vite;
+        })();
+        viteReadyPromise.catch((err) => {
+          viteReadyPromise = null;
+          console.error('[Vite dev middleware failed to initialize]', err);
+        });
+      }
+      return viteReadyPromise;
+    };
 
     if (disableHmr) {
       // Vite 8 still serves /@vite/client with a WebSocket connect call on port 24678
@@ -15982,7 +15979,7 @@ async function startServer() {
       // connected transport so transport.connect succeeds and import.meta.hot.send never throws.
       app.get('/@vite/client', async (_req, res, next) => {
         try {
-          const vite = viteInstance || (await viteReadyPromise);
+          const vite = viteInstance || (await getVite());
           const transformed = await vite.transformRequest('/@vite/client');
           if (!transformed) return next();
           const patchedCode = transformed.code.replace(
@@ -16004,11 +16001,17 @@ async function startServer() {
 
     app.use(async (req, res, next) => {
       try {
-        const vite = viteInstance || (await viteReadyPromise);
+        const vite = viteInstance || (await getVite());
         vite.middlewares(req, res, next);
       } catch (err) {
         next(err);
       }
+    });
+
+    httpServer.once('listening', () => {
+      setImmediate(() => {
+        void getVite();
+      });
     });
   }
 

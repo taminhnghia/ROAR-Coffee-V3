@@ -1,7 +1,7 @@
 import type Database from 'better-sqlite3';
 import type express from 'express';
-import { BREWING_HANDBOOK_ARTICLES } from '../src/data/brewingHandbook';
-import { DEFAULT_GAME_CONFIGS, GAME_URL_SLUGS, resolveGameKeyFromParam, type GameKey } from '../src/lib/gamesCatalog';
+import { BREWING_HANDBOOK_ARTICLES } from '../src/data/brewingHandbook.ts';
+import { DEFAULT_GAME_CONFIGS, GAME_URL_SLUGS, resolveGameKeyFromParam, type GameKey } from '../src/lib/gamesCatalog.ts';
 
 export const CANONICAL_PUBLIC_STATIC_ROUTES: Array<{
   path: string;

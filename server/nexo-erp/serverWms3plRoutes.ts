@@ -7,7 +7,7 @@ import type {
   Wms3plState,
   WmsDaysOfCoverAlert,
   WmsWavePickRecord,
-} from '../../src/nexo-erp/types/wms3pl.js';
+} from '../../src/nexo-erp/types/wms3pl.ts';
 
 interface MemberSessionInfo {
   payload?: { username?: string; displayName?: string; role?: string };

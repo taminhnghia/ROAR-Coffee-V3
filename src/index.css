@@ -85,6 +85,87 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Browser-native offscreen rendering skip for ultra-fast scroll & layout */
+.roar-cv-auto {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 320px;
+}
+
+/* ROAR COFFEE® CIP Unified Theme Scope for Enterprise ERP (/erp)
+   Remaps Tailwind v4 indigo/violet/purple/sky accents across all 40+ ERP modules
+   into authentic ROAR Forest Green (#00552B / #003D25) & Champagne Gold (#C6A667)
+   without any !important overrides. */
+.roar-erp-cip {
+  --color-indigo-50: #F2F7F4;
+  --color-indigo-100: #E3EFE8;
+  --color-indigo-200: #C5DFD0;
+  --color-indigo-300: #DFC285;
+  --color-indigo-400: #C6A667;
+  --color-indigo-500: #0A6B3A;
+  --color-indigo-600: #00552B;
+  --color-indigo-700: #003D25;
+  --color-indigo-800: #002F1C;
+  --color-indigo-900: #0D261A;
+  --color-indigo-950: #081810;
+
+  --color-violet-50: #FAF6EC;
+  --color-violet-100: #F4EAD4;
+  --color-violet-200: #E7D5AE;
+  --color-violet-300: #D8BC81;
+  --color-violet-400: #C6A667;
+  --color-violet-500: #A98744;
+  --color-violet-600: #8C6D32;
+  --color-violet-700: #6E5424;
+  --color-violet-800: #523E19;
+  --color-violet-900: #372910;
+  --color-violet-950: #1F1608;
+
+  --color-purple-50: #FAF6EC;
+  --color-purple-100: #F4EAD4;
+  --color-purple-200: #E7D5AE;
+  --color-purple-300: #D8BC81;
+  --color-purple-400: #C6A667;
+  --color-purple-500: #0F6E3E;
+  --color-purple-600: #00552B;
+  --color-purple-700: #003D25;
+  --color-purple-800: #002E1C;
+  --color-purple-900: #0D261A;
+  --color-purple-950: #081810;
+
+  --color-sky-50: #F2F7F4;
+  --color-sky-100: #E3EFE8;
+  --color-sky-200: #C5DFD0;
+  --color-sky-300: #8BC2A2;
+  --color-sky-400: #C6A667;
+  --color-sky-500: #0A6B3A;
+  --color-sky-600: #00552B;
+  --color-sky-700: #003D25;
+  --color-sky-800: #002E1C;
+  --color-sky-900: #0D261A;
+  --color-sky-950: #081810;
+
+  --color-blue-50: #F2F7F4;
+  --color-blue-100: #E3EFE8;
+  --color-blue-200: #C5DFD0;
+  --color-blue-400: #C6A667;
+  --color-blue-500: #0A6B3A;
+  --color-blue-600: #00552B;
+  --color-blue-700: #003D25;
+  --color-blue-900: #0D261A;
+  --color-blue-950: #081810;
+
+  --color-slate-50: #F8F5EF;
+  --color-slate-900: #131E19;
+  --color-slate-950: #0B120F;
+}
+
+html.dark .roar-erp-cip {
+  color-scheme: dark;
+  --color-slate-800: #1C2C24;
+  --color-slate-900: #131E19;
+  --color-slate-950: #0B120F;
+}
+
 .pb-safe {
   padding-bottom: var(--roar-safe-bottom, env(safe-area-inset-bottom, 0px));
 }
@@ -677,31 +758,31 @@ html.dark.roar-app-mode::before {
   animation: fnScrollUnroll 320ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
-/* Premium IntersectionObserver Scroll-Reveal Choreography */
+/* Snappy, GPU-light IntersectionObserver Scroll-Reveal Choreography */
 .roar-reveal {
   opacity: 0;
-  transform: translate3d(0, 22px, 0);
+  transform: translate3d(0, 14px, 0);
   transition:
-    opacity 640ms cubic-bezier(0.22, 1, 0.36, 1) var(--reveal-delay, 0ms),
-    transform 720ms cubic-bezier(0.22, 1, 0.36, 1) var(--reveal-delay, 0ms);
+    opacity 320ms cubic-bezier(0.22, 1, 0.36, 1) var(--reveal-delay, 0ms),
+    transform 360ms cubic-bezier(0.22, 1, 0.36, 1) var(--reveal-delay, 0ms);
   will-change: opacity, transform;
 }
 
 .roar-reveal-header {
   opacity: 0;
-  transform: translate3d(0, 18px, 0);
+  transform: translate3d(0, 10px, 0);
   transition:
-    opacity 600ms cubic-bezier(0.22, 1, 0.36, 1) var(--reveal-delay, 0ms),
-    transform 680ms cubic-bezier(0.22, 1, 0.36, 1) var(--reveal-delay, 0ms);
+    opacity 280ms cubic-bezier(0.22, 1, 0.36, 1) var(--reveal-delay, 0ms),
+    transform 320ms cubic-bezier(0.22, 1, 0.36, 1) var(--reveal-delay, 0ms);
   will-change: opacity, transform;
 }
 
 .roar-reveal-card {
   opacity: 0;
-  transform: translate3d(0, 26px, 0) scale(0.985);
+  transform: translate3d(0, 14px, 0) scale(0.99);
   transition:
-    opacity 620ms cubic-bezier(0.22, 1, 0.36, 1) var(--reveal-delay, 0ms),
-    transform 720ms cubic-bezier(0.22, 1, 0.36, 1) var(--reveal-delay, 0ms);
+    opacity 300ms cubic-bezier(0.22, 1, 0.36, 1) var(--reveal-delay, 0ms),
+    transform 340ms cubic-bezier(0.22, 1, 0.36, 1) var(--reveal-delay, 0ms);
   will-change: opacity, transform;
 }
 
@@ -710,6 +791,7 @@ html.dark.roar-app-mode::before {
 .roar-reveal-card.is-visible {
   opacity: 1;
   transform: translate3d(0, 0, 0) scale(1);
+  will-change: auto;
 }
 
 /* Arrow Cube 3D Commercial Victory & 7-Day Legendary Chest Animations */

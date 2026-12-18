@@ -12,7 +12,7 @@ import type {
   ApexShelfAuditRecord,
   ApexVoiceSessionRun,
   NexoApexState,
-} from '../../src/nexo-erp/types/nexoApex.js';
+} from '../../src/nexo-erp/types/nexoApex.ts';
 
 interface MemberSessionInfo {
   payload?: { username?: string; role?: string };

@@ -106,9 +106,9 @@ export const ScrollReveal: React.FC<ScrollRevealProps> = ({
 
   const computedDelay =
     typeof delayMs === 'number'
-      ? Math.max(0, Math.min(420, delayMs))
+      ? Math.max(0, Math.min(200, delayMs))
       : typeof staggerIndex === 'number'
-        ? (staggerIndex % Math.max(1, columns)) * 65
+        ? (staggerIndex % Math.max(1, columns)) * 32
         : 0;
 
   useEffect(() => {
@@ -125,12 +125,13 @@ export const ScrollReveal: React.FC<ScrollRevealProps> = ({
       setVisible(true);
     };
 
-    // If element is already inside or above the viewport on mount, animate smoothly on next frame
+    // If element is already inside or above the viewport on mount, show immediately for zero-lag FCP/LCP
     const rect = node.getBoundingClientRect();
     const viewH = window.innerHeight || document.documentElement.clientHeight || 800;
-    if (rect.top <= viewH + 80) {
-      const raf = window.requestAnimationFrame(triggerReveal);
-      return () => window.cancelAnimationFrame(raf);
+    if (rect.top <= viewH + 100) {
+      setVisible(true);
+      setSettled(true);
+      return;
     }
 
     const observer = getSharedObserver();
@@ -149,10 +150,10 @@ export const ScrollReveal: React.FC<ScrollRevealProps> = ({
       if (!node.isConnected) return;
       const r = node.getBoundingClientRect();
       const vh = window.innerHeight || document.documentElement.clientHeight || 800;
-      if (r.top <= vh + 120) {
+      if (r.top <= vh + 140) {
         revealElement(node);
       }
-    }, 350);
+    }, 240);
 
     return () => {
       window.clearTimeout(postLayoutTimer);
@@ -166,7 +167,7 @@ export const ScrollReveal: React.FC<ScrollRevealProps> = ({
     if (!visible || settled) return;
     const timer = window.setTimeout(() => {
       setSettled(true);
-    }, computedDelay + 780);
+    }, computedDelay + 420);
     return () => window.clearTimeout(timer);
   }, [visible, settled, computedDelay]);
 
