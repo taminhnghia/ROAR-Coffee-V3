@@ -1,6 +1,6 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { ArrowRight, Check, ChevronLeft, ChevronRight, Compass, Copy, Eye, Gamepad2, Gift, Heart, Layers, Printer, Scale, ScanBarcode, Search, Share2, Sparkles, Table2, Tag, Utensils, X } from 'lucide-react';
+import { ArrowRight, Check, ChevronDown, ChevronLeft, ChevronRight, Compass, Copy, Eye, Gift, Heart, Layers, Printer, Scale, ScanBarcode, Search, Share2, SlidersHorizontal, Sparkles, Table2, Tag, Utensils, X } from 'lucide-react';
 import { BarcodeScannerModal } from '../components/BarcodeScannerModal';
 import { Ean13BarcodeSvg } from '../components/Ean13BarcodeSvg';
 import { GiftVoucherModal } from '../components/GiftVoucherModal';
@@ -21,7 +21,6 @@ import { isProductTasteMatch, readTasteDna } from '../lib/memberPreferences';
 import { applyRetailPackDiscount, getTierPriceRange, resolveVolumeTier } from '../lib/pricing';
 import { printB2BQuoteSheet, printBrandCatalogue } from '../lib/printDocuments';
 import { fetchProductsWithFallback } from '../lib/staticFallback';
-import { TOTAL_GAMES_COUNT } from '../lib/gamesCatalog';
 import { prefetchRoute } from '../lib/routePrefetch';
 import { isGiftOrVoucherOrMerchProduct } from '../lib/dossiers/merchandiseDossiers';
 import { getProductCategoryLabel, resolveProductCategories } from '../lib/productCategories';
@@ -266,7 +265,28 @@ export const ShopPage: React.FC<ShopPageProps> = ({ defaultCategory = 'all' }) =
   const [tasteQuickFilter, setTasteQuickFilter] = useState<'all' | 'bold' | 'balanced' | 'floral' | 'caffeine_free'>('all');
   const [brewQuickFilter, setBrewQuickFilter] = useState<'all' | 'phin' | 'espresso' | 'pourover' | 'coldbrew' | 'instant'>('all');
   const [intentQuickFilter, setIntentQuickFilter] = useState<'all' | 'eat_clean' | 'under_200k' | 'low_acid' | 'gift'>('all');
+  const [toolsMenuOpen, setToolsMenuOpen] = useState(false);
+  const [filtersExpanded, setFiltersExpanded] = useState(false);
+  const toolsMenuRef = useRef<HTMLDivElement | null>(null);
   const [tasteDna, setTasteDna] = useState(() => readTasteDna(user?.id));
+
+  useEffect(() => {
+    if (!toolsMenuOpen) return;
+    const onDocClick = (e: MouseEvent) => {
+      if (toolsMenuRef.current && !toolsMenuRef.current.contains(e.target as Node)) {
+        setToolsMenuOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setToolsMenuOpen(false);
+    };
+    document.addEventListener('mousedown', onDocClick);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onDocClick);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [toolsMenuOpen]);
   const sharedWishlistSlugs = useMemo(() => {
     const raw = searchParams.get('wishlist');
     if (!raw) return [];
@@ -437,409 +457,484 @@ export const ShopPage: React.FC<ShopPageProps> = ({ defaultCategory = 'all' }) =
       .finally(() => setLoading(false));
   }, [category, subGroupFilter, search, mascotFilter, gcTypeFilter, gcScreenFilter, gcProcFilter]);
 
+  const activeExtraFilterCount =
+    (mascotFilter && category !== 'green_bean' && category !== 'nuts_snacks_cacao' ? 1 : 0) +
+    (tasteQuickFilter !== 'all' ? 1 : 0) +
+    (brewQuickFilter !== 'all' ? 1 : 0) +
+    (intentQuickFilter !== 'all' ? 1 : 0) +
+    (tasteMatchOnly ? 1 : 0);
+
   return (
-    <div className="max-w-[1280px] mx-auto px-3 sm:px-6 py-2 sm:py-5 flex flex-col gap-2 sm:gap-3.5">
-      <ScrollReveal variant="header" className="order-1 border-b border-[#202020]/10 dark:border-white/10 pb-2 sm:pb-3.5 space-y-1.5 sm:space-y-2.5">
-        <div className="flex items-center sm:items-end justify-between gap-2 sm:gap-x-4 flex-nowrap">
-          <div className="min-w-0 space-y-0.5">
-            <p className="hidden sm:block text-[11px] font-semibold uppercase tracking-[0.16em] text-[#00552B] dark:text-[#C6A667]">
-              {t('Danh mục Sản phẩm Chính thức', 'Official ROAR COFFEE Catalog')}
-            </p>
-            <h1 className="text-base sm:text-2xl lg:text-[28px] font-bold text-[#202020] dark:text-[#F1EFEA] leading-tight truncate">
+    <div className="max-w-[1280px] mx-auto px-3 sm:px-6 py-2 sm:py-3.5 flex flex-col gap-2 sm:gap-2.5">
+      {/* Row 1: Ultra-compact Catalog Title + Primary Quick Tools + Utility Dropdown + Currency */}
+      <ScrollReveal variant="header" className="order-1 border-b border-[#202020]/10 dark:border-white/10 pb-2">
+        <div className="flex items-center justify-between gap-2 sm:gap-3 flex-nowrap">
+          <div className="flex items-baseline gap-2.5 min-w-0">
+            <h1 className="text-base sm:text-xl lg:text-2xl font-bold text-[#202020] dark:text-[#F1EFEA] leading-tight truncate">
               {category === 'roasted'
-                ? t('Cà Phê Rang Xay', 'Roasted Coffee Collections')
+                ? t('Cà Phê Rang Xay', 'Roasted Coffee')
                 : category === 'roasted_beans'
-                ? t('Cà Phê Hạt Rang (Giá Theo Kg)', 'Roasted Coffee Beans (Volume Tiers)')
+                ? t('Cà Phê Hạt Rang (kg)', 'Roasted Beans (kg)')
                 : category === 'drip_bag'
                 ? t('Cà phê phin giấy', 'Drip Bag Coffee')
                 : category === 'instant'
-                ? t('Cà Phê Hòa Tan Silver & Gold', 'Instant Coffee — Silver & Gold')
+                ? t('Cà Phê Hòa Tan', 'Instant Coffee')
                 : category === 'nuts_snacks_cacao'
                 ? t('Hạt, Đồ ăn nhẹ & Cacao', 'Nuts, Snacks & Cacao')
                 : category === 'pepper'
-                ? t('Tiêu Đen & Tiêu Sọ Tây Nguyên', 'Highland Black & White Pepper')
+                ? t('Tiêu Tây Nguyên', 'Highland Pepper')
                 : category === 'green_bean'
-                ? t('Cà Phê Nhân Xanh (Giá Theo Kg)', 'Green Coffee Beans (Per Kg Catalog)')
+                ? t('Cà Phê Nhân Xanh (kg)', 'Green Coffee Beans')
                 : category === 'gift_voucher'
-                ? t('Quà Tặng Merchandise & Gift Voucher', 'ROAR Merchandise & Gift Vouchers')
-                : t('Tất Cả Sản Phẩm Cà Phê', 'All Coffee Products')}
+                ? t('Quà Tặng & Voucher', 'Gifts & Vouchers')
+                : t('Danh Mục Sản Phẩm', 'All Coffee Products')}
             </h1>
-          </div>
-
-          <div className="flex items-center border border-[#202020]/15 dark:border-white/15 rounded-md overflow-hidden text-[10px] sm:text-xs font-mono shrink-0">
-            <button
-              type="button"
-              onClick={() => setCurrency('VND')}
-              className={`px-2 py-1 sm:px-2.5 sm:py-1.5 cursor-pointer ${currency === 'VND' ? 'bg-[#00552B] text-white' : 'bg-white dark:bg-[#16221C] text-[#202020] dark:text-[#F1EFEA]'}`}
-            >
-              <span className="sm:hidden">VND</span>
-              <span className="hidden sm:inline">VND (₫)</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setCurrency('USD')}
-              className={`px-2 py-1 sm:px-2.5 sm:py-1.5 cursor-pointer ${currency === 'USD' ? 'bg-[#00552B] text-white' : 'bg-white dark:bg-[#16221C] text-[#202020] dark:text-[#F1EFEA]'}`}
-            >
-              <span className="sm:hidden">USD</span>
-              <span className="hidden sm:inline">USD ($)</span>
-            </button>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar -mx-3 px-3 sm:mx-0 sm:px-0 sm:flex-wrap pb-0.5 sm:pb-0">
-            {products.length > 0 && (
-              <button
-                type="button"
-                onClick={() => {
-                  if (category === 'roasted_beans') {
-                    printB2BQuoteSheet({
-                      titleVi: 'Bảng Báo Giá Cà Phê Hạt Rang 5 Mức Sản Lượng (kg)',
-                      titleEn: 'Roasted Coffee Beans — 5-Tier Volume Quotation (kg)',
-                      subtitleVi: 'Áp dụng cho Quán Cà Phê, HORECA, Văn Phòng & Khách Sỉ ROAR COFFEE',
-                      subtitleEn: 'Commercial wholesale schedule for Cafes, HORECA & Offices',
-                      products: products.filter((p) => (p.pricing_tiers?.length || 0) > 0),
-                      lang,
-                      mode: 'roasted_beans',
-                      formatPrice,
-                      companySettings: settings,
-                    });
-                    return;
-                  }
-                  printBrandCatalogue({
-                    products,
-                    lang,
-                    formatPrice,
-                    companySettings: settings,
-                  });
-                }}
-                className="inline-flex items-center gap-1 sm:gap-1.5 px-2 py-1 sm:px-2.5 sm:py-1.5 border border-[#00552B] dark:border-[#C6A667] text-[#00552B] dark:text-[#C6A667] text-[10.5px] sm:text-xs font-semibold rounded hover:bg-[#00552B]/8 transition-colors cursor-pointer whitespace-nowrap"
-              >
-                <Printer className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
-                <span>
-                  {category === 'roasted_beans'
-                    ? t('In Báo Giá Kg (PDF)', 'Export Kg Quote')
-                    : t('Xuất Catalogue PDF', 'Export Catalogue PDF')}
-                </span>
-              </button>
+            {!loading && (
+              <span className="hidden sm:inline font-mono text-xs text-[#202020]/50 dark:text-[#F1EFEA]/50 tabular-nums shrink-0">
+                {displayedProducts.length} {t('sản phẩm', 'items')}
+              </span>
             )}
+          </div>
 
+          <div className="flex items-center gap-1.5 shrink-0">
             <Link
               to={localePath('/dat-nhanh')}
-              className="inline-flex items-center gap-1 sm:gap-1.5 px-2 py-1 sm:px-2.5 sm:py-1.5 border border-[#00552B]/25 dark:border-[#C6A667]/30 bg-white dark:bg-[#16221C] text-[#00552B] dark:text-[#C6A667] text-[10.5px] sm:text-xs font-semibold rounded hover:border-[#00552B] dark:hover:border-[#C6A667] transition-colors whitespace-nowrap"
+              className="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1.5 border border-[#00552B]/25 dark:border-[#C6A667]/30 bg-white dark:bg-[#16221C] text-[#00552B] dark:text-[#C6A667] text-xs font-semibold rounded-md hover:border-[#00552B] dark:hover:border-[#C6A667] transition-colors whitespace-nowrap"
             >
-              <Table2 className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
-              <span>{t('Đặt nhanh 1 trang', 'Quick Order')}</span>
+              <Table2 className="w-3.5 h-3.5" />
+              <span>{t('Đặt nhanh', 'Quick Order')}</span>
             </Link>
 
             <Link
               to={localePath('/combo-tiet-kiem')}
-              className="inline-flex items-center gap-1 sm:gap-1.5 px-2 py-1 sm:px-2.5 sm:py-1.5 border border-[#00552B]/30 dark:border-[#C6A667]/40 bg-[#00552B]/8 dark:bg-[#C6A667]/12 text-[#003D25] dark:text-[#F3D79B] text-[10.5px] sm:text-xs font-semibold rounded hover:bg-[#00552B] hover:text-white transition-colors whitespace-nowrap"
+              className="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1.5 border border-[#00552B]/30 dark:border-[#C6A667]/40 bg-[#00552B]/8 dark:bg-[#C6A667]/12 text-[#003D25] dark:text-[#F3D79B] text-xs font-semibold rounded-md hover:bg-[#00552B] hover:text-white transition-colors whitespace-nowrap"
             >
-              <Layers className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
-              <span>{t('Tự Chọn Combo (-15%)', 'Mix & Match (-15%)')}</span>
-            </Link>
-
-            <Link
-              to={localePath('/dinh-duong-7-ngay')}
-              className="inline-flex items-center gap-1 sm:gap-1.5 px-2 py-1 sm:px-2.5 sm:py-1.5 border border-[#202020]/15 dark:border-white/15 bg-white dark:bg-[#16221C] text-[#202020] dark:text-[#F1EFEA] text-[10.5px] sm:text-xs font-semibold rounded hover:border-[#00552B] dark:hover:border-[#C6A667] transition-colors whitespace-nowrap"
-            >
-              <Utensils className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[#00552B] dark:text-[#C6A667]" />
-              <span>{t('Thực đơn 7 ngày', '7-Day Nutrition')}</span>
+              <Layers className="w-3.5 h-3.5" />
+              <span>{t('Combo -15%', 'Combo -15%')}</span>
             </Link>
 
             <button
               type="button"
               onClick={() => setScannerOpen(true)}
-              className="inline-flex items-center gap-1 sm:gap-1.5 px-2 py-1 sm:px-2.5 sm:py-1.5 border border-[#202020]/15 dark:border-white/15 bg-white dark:bg-[#16221C] text-[#202020] dark:text-[#F1EFEA] text-[10.5px] sm:text-xs font-semibold rounded hover:border-[#00552B] dark:hover:border-[#C6A667] transition-colors cursor-pointer whitespace-nowrap"
+              className="hidden xl:inline-flex items-center gap-1.5 px-2.5 py-1.5 border border-[#202020]/15 dark:border-white/15 bg-white dark:bg-[#16221C] text-[#202020] dark:text-[#F1EFEA] text-xs font-semibold rounded-md hover:border-[#00552B] dark:hover:border-[#C6A667] transition-colors cursor-pointer whitespace-nowrap"
             >
-              <ScanBarcode className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[#00552B] dark:text-[#C6A667]" />
-              <span>{t('Quét mã bao bì', 'Scan Bag')}</span>
+              <ScanBarcode className="w-3.5 h-3.5 text-[#00552B] dark:text-[#C6A667]" />
+              <span>{t('Quét mã', 'Scan')}</span>
             </button>
 
-            {category !== 'green_bean' && (
-              tasteDna ? (
-                <button
-                  type="button"
-                  onClick={() => setTasteMatchOnly((v) => !v)}
-                  className={`inline-flex items-center gap-1 sm:gap-1.5 px-2 py-1 sm:px-2.5 sm:py-1.5 rounded border text-[10.5px] sm:text-xs font-semibold cursor-pointer transition-colors whitespace-nowrap ${
-                    tasteMatchOnly
-                      ? 'bg-[#00552B] text-white border-[#00552B]'
-                      : 'bg-white dark:bg-[#16221C] border-[#00552B]/30 dark:border-[#C6A667]/35 text-[#00552B] dark:text-[#C6A667]'
-                  }`}
-                >
-                  <Sparkles className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
-                  <span>{t('Hợp gu của tôi', 'My Taste DNA')}</span>
-                </button>
-              ) : (
-                <Link
-                  to={localePath('/account')}
-                  className="inline-flex items-center gap-1 sm:gap-1.5 px-2 py-1 sm:px-2.5 sm:py-1.5 rounded border border-[#202020]/15 dark:border-white/15 bg-white dark:bg-[#16221C] text-[10.5px] sm:text-xs font-semibold text-[#202020] dark:text-[#F1EFEA] hover:border-[#00552B] dark:hover:border-[#C6A667] transition-colors whitespace-nowrap"
-                >
-                  <Sparkles className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[#C6A667]" />
-                  <span>{t('Lưu gu của bạn', 'Set Taste DNA')}</span>
-                </Link>
-              )
-            )}
+            {/* Compact Utilities Dropdown (houses PDF, 7-day plan, Taste DNA, Quiz, Flavor Wheel, 27-SKU Matrix) */}
+            <div ref={toolsMenuRef} className="relative">
+              <button
+                type="button"
+                onClick={() => setToolsMenuOpen((v) => !v)}
+                aria-expanded={toolsMenuOpen}
+                className={`inline-flex items-center gap-1 px-2.5 py-1 sm:py-1.5 border rounded-md text-[11px] sm:text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                  toolsMenuOpen
+                    ? 'border-[#00552B] bg-[#00552B] text-white'
+                    : 'border-[#202020]/15 dark:border-white/15 bg-white dark:bg-[#16221C] text-[#202020] dark:text-[#F1EFEA] hover:border-[#00552B] dark:hover:border-[#C6A667]'
+                }`}
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>{t('Tiện ích', 'Tools')}</span>
+                <ChevronDown className={`w-3 h-3 transition-transform ${toolsMenuOpen ? 'rotate-180' : ''}`} />
+              </button>
 
-            <Link
-              to={localePath('/coffee-lab?tab=quiz')}
-              className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 border border-[#00552B]/25 dark:border-[#C6A667]/30 bg-white dark:bg-[#16221C] text-[#00552B] dark:text-[#C6A667] text-xs font-semibold rounded hover:border-[#00552B] dark:hover:border-[#C6A667] transition-colors whitespace-nowrap"
-            >
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>{t('Tìm gu 30s', '30s Taste Quiz')}</span>
-            </Link>
+              {toolsMenuOpen && (
+                <div className="absolute right-0 mt-1.5 w-64 rounded-lg border border-[#202020]/12 dark:border-white/15 bg-white dark:bg-[#16221C] shadow-lg p-1.5 z-40 space-y-0.5 text-xs">
+                  {products.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setToolsMenuOpen(false);
+                        if (category === 'roasted_beans') {
+                          printB2BQuoteSheet({
+                            titleVi: 'Bảng Báo Giá Cà Phê Hạt Rang 5 Mức Sản Lượng (kg)',
+                            titleEn: 'Roasted Coffee Beans — 5-Tier Volume Quotation (kg)',
+                            subtitleVi: 'Áp dụng cho Quán Cà Phê, HORECA, Văn Phòng & Khách Sỉ ROAR COFFEE',
+                            subtitleEn: 'Commercial wholesale schedule for Cafes, HORECA & Offices',
+                            products: products.filter((p) => (p.pricing_tiers?.length || 0) > 0),
+                            lang,
+                            mode: 'roasted_beans',
+                            formatPrice,
+                            companySettings: settings,
+                          });
+                          return;
+                        }
+                        printBrandCatalogue({
+                          products,
+                          lang,
+                          formatPrice,
+                          companySettings: settings,
+                        });
+                      }}
+                      className="w-full flex items-center gap-2 px-2.5 py-2 rounded-md text-left text-[#202020] dark:text-[#F1EFEA] hover:bg-[#F8F5EF] dark:hover:bg-white/5 cursor-pointer"
+                    >
+                      <Printer className="w-3.5 h-3.5 text-[#00552B] dark:text-[#C6A667] shrink-0" />
+                      <span>
+                        {category === 'roasted_beans'
+                          ? t('In Báo Giá Kg (PDF)', 'Export Kg Quote (PDF)')
+                          : t('Xuất Catalogue PDF', 'Export Catalogue PDF')}
+                      </span>
+                    </button>
+                  )}
 
-            <Link
-              to={localePath('/coffee-lab?tab=wheel')}
-              className="hidden xl:inline-flex items-center gap-1.5 px-2.5 py-1.5 border border-[#202020]/15 dark:border-white/15 bg-white dark:bg-[#16221C] text-[#202020] dark:text-[#F1EFEA] text-xs font-semibold rounded hover:border-[#00552B] dark:hover:border-[#C6A667] transition-colors whitespace-nowrap"
-            >
-              <Compass className="w-3.5 h-3.5 text-[#00552B] dark:text-[#C6A667]" />
-              <span>{t('Bánh xe hương vị', 'Flavor Wheel')}</span>
-            </Link>
+                  <Link
+                    to={localePath('/dat-nhanh')}
+                    onClick={() => setToolsMenuOpen(false)}
+                    className="md:hidden w-full flex items-center gap-2 px-2.5 py-2 rounded-md text-[#202020] dark:text-[#F1EFEA] hover:bg-[#F8F5EF] dark:hover:bg-white/5"
+                  >
+                    <Table2 className="w-3.5 h-3.5 text-[#00552B] dark:text-[#C6A667] shrink-0" />
+                    <span>{t('Đặt nhanh 1 trang', 'Quick Order Sheet')}</span>
+                  </Link>
 
-            <Link
-              to={localePath('/coffee/green-beans')}
-              className="px-2.5 py-1 sm:px-3 sm:py-1.5 bg-[#003D25] text-[#C6A667] text-[10.5px] sm:text-xs font-semibold rounded hover:bg-[#00552B] transition-colors whitespace-nowrap"
-            >
-              <span className="sm:hidden">{t('Ma trận 27 SKUs →', '27-SKU Matrix →')}</span>
-              <span className="hidden sm:inline">{t('Mở Ma Trận Nhân Xanh (27 SKUs) →', 'B2B Green Beans Matrix →')}</span>
-            </Link>
-        </div>
+                  <Link
+                    to={localePath('/combo-tiet-kiem')}
+                    onClick={() => setToolsMenuOpen(false)}
+                    className="lg:hidden w-full flex items-center gap-2 px-2.5 py-2 rounded-md text-[#202020] dark:text-[#F1EFEA] hover:bg-[#F8F5EF] dark:hover:bg-white/5"
+                  >
+                    <Layers className="w-3.5 h-3.5 text-[#00552B] dark:text-[#C6A667] shrink-0" />
+                    <span>{t('Tự Chọn Combo (-15%)', 'Mix & Match (-15%)')}</span>
+                  </Link>
 
-        {category === 'drip_bag' && (
-          <p className="hidden sm:block text-xs sm:text-sm text-[#202020]/75 dark:text-[#F1EFEA]/75 leading-snug max-w-3xl">
-            {t(
-              'Cà phê rang xay trong phin giấy có quai gài miệng ly. Mỗi phin được bọc kín riêng. Chọn hộp 10 phin để thử gu hoặc túi zip 30 phin để pha hằng ngày.',
-              'Ground coffee in a paper filter that hooks onto your cup. Each drip bag is individually sealed. Choose a box of 10 to find your favorite or a zip pouch of 30 for everyday brewing.'
-            )}
-          </p>
-        )}
-        {category === 'nuts_snacks_cacao' && (
-          <p className="hidden sm:block text-xs sm:text-sm text-[#202020]/75 dark:text-[#F1EFEA]/75 leading-snug max-w-3xl">
-            {t(
-              'Bộ sưu tập 22 sản phẩm (44 quy cách mở bán sẵn hàng): Hạt dinh dưỡng rang mộc Tây Nguyên, Trái cây sấy dẻo tự nhiên, Granola & Bánh hạt ăn kèm cà phê, và Bột Cacao nguyên chất pha chế.',
-              '22 ready-to-ship SKUs (44 active pack sizes): highland dry-roasted nuts, natural dried fruit, granola & nut bites curated for coffee pairing, and pure barista cacao powder.'
-            )}
-          </p>
-        )}
-      </ScrollReveal>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setToolsMenuOpen(false);
+                      setScannerOpen(true);
+                    }}
+                    className="xl:hidden w-full flex items-center gap-2 px-2.5 py-2 rounded-md text-left text-[#202020] dark:text-[#F1EFEA] hover:bg-[#F8F5EF] dark:hover:bg-white/5 cursor-pointer"
+                  >
+                    <ScanBarcode className="w-3.5 h-3.5 text-[#00552B] dark:text-[#C6A667] shrink-0" />
+                    <span>{t('Quét mã bao bì', 'Scan Bag Barcode')}</span>
+                  </button>
 
-      {/* Filters Bar (Compact single-row scrollable tabs on mobile) */}
-      <div className="order-2 space-y-1.5 sm:space-y-2">
-      <div className="flex flex-col xl:flex-row gap-1.5 sm:gap-2 items-stretch xl:items-center justify-between">
-        <div className="flex items-center flex-nowrap overflow-x-auto no-scrollbar md:flex-wrap gap-1 p-1 bg-white dark:bg-[#16221C] border border-[#202020]/10 dark:border-white/10 rounded-lg min-w-0">
-          {[
-            { id: 'all', vi: 'Tất cả', en: 'All', to: '/shop' },
-            { id: 'roasted', vi: 'Cà phê Rang Xay', en: 'Roasted Coffee', to: '/coffee/roasted' },
-            { id: 'roasted_beans', vi: 'Cà phê Hạt Rang (kg)', en: 'Roasted Beans (kg)', to: '/coffee/roasted-beans' },
-            { id: 'drip_bag', vi: 'Cà phê phin giấy', en: 'Drip Bag Coffee', to: '/coffee/ca-phe-phin-giay' },
-            { id: 'green_bean', vi: 'Cà phê Nhân Xanh', en: 'Green Coffee', to: '/coffee/green-coffee' },
-            { id: 'instant', vi: 'Cà phê Hòa Tan', en: 'Instant Coffee', to: '/coffee/instant' },
-            { id: 'nuts_snacks_cacao', vi: 'Hạt, Đồ ăn nhẹ & Cacao', en: 'Nuts, Snacks & Cacao', to: '/coffee/hat-do-an-nhe-cacao' },
-            { id: 'pepper', vi: 'Tiêu Tây Nguyên', en: 'Highland Pepper', to: '/coffee/pepper' },
-            { id: 'gift_voucher', vi: 'Quà tặng & Voucher', en: 'Gifts & Vouchers', to: '/coffee/gift-vouchers' },
-          ].map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => {
-                setCategory(tab.id);
-                setSubGroupFilter('all');
-                navigate(localePath(tab.to));
-              }}
-              className={`px-2 py-1 sm:px-2.5 sm:py-1.5 text-[11px] font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                category === tab.id
-                  ? 'bg-[#00552B] text-white shadow-xs'
-                  : 'text-[#202020]/75 dark:text-[#F1EFEA]/75 hover:bg-[#F8F5EF] dark:hover:bg-white/5 hover:text-[#202020] dark:hover:text-white'
-              }`}
-            >
-              {t(tab.vi, tab.en)}
-            </button>
-          ))}
-        </div>
+                  <Link
+                    to={localePath('/dinh-duong-7-ngay')}
+                    onClick={() => setToolsMenuOpen(false)}
+                    className="w-full flex items-center gap-2 px-2.5 py-2 rounded-md text-[#202020] dark:text-[#F1EFEA] hover:bg-[#F8F5EF] dark:hover:bg-white/5"
+                  >
+                    <Utensils className="w-3.5 h-3.5 text-[#00552B] dark:text-[#C6A667] shrink-0" />
+                    <span>{t('Thực đơn dinh dưỡng 7 ngày', '7-Day Nutrition Plan')}</span>
+                  </Link>
 
-        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-          {category !== 'green_bean' && category !== 'nuts_snacks_cacao' && (
-            <select
-              value={mascotFilter}
-              onChange={(e) => setMascotFilter(e.target.value)}
-              aria-label={t('Lọc theo cá tính', 'Filter by personality')}
-              className="bg-white dark:bg-[#16221C] border border-[#202020]/15 dark:border-white/15 rounded-lg px-2 py-1 sm:px-2.5 sm:py-1.5 text-[11px] xl:text-xs text-[#202020] dark:text-[#F1EFEA] w-[124px] sm:w-[132px] xl:w-[140px] shrink-0"
-            >
-              <option value="">{t('Tất cả Cá tính (8 Linh Vật)', 'All 8 Personalities')}</option>
-              <option value="tiger">{t('Hổ (Vị đậm bản lĩnh)', 'Tiger (Bold)')}</option>
-              <option value="lion">{t('Sư tử (Chuẩn Phin)', 'Lion (Phin)')}</option>
-              <option value="fox">{t('Cáo (Espresso)', 'Fox (Espresso)')}</option>
-              <option value="eagle">{t('Đại bàng (Espresso Gold)', 'Eagle (Espresso Gold)')}</option>
-              <option value="wolf">{t('Sói (Rang xay Bền bỉ)', 'Wolf (Endurance)')}</option>
-              <option value="owl">{t('Cú Mèo (Pour-Over & Cold Brew)', 'Owl (Filter & Cold Brew)')}</option>
-              <option value="black-panther">{t('Báo đen (Signature Reserve)', 'Black Panther (Reserve)')}</option>
-              <option value="dragon">{t('Rồng Thăng Long (Tuyển Chọn)', 'Imperial Dragon (Heritage)')}</option>
-            </select>
-          )}
+                  {category !== 'green_bean' && (
+                    tasteDna ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setTasteMatchOnly((v) => !v);
+                          setToolsMenuOpen(false);
+                        }}
+                        className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-md text-left text-[#202020] dark:text-[#F1EFEA] hover:bg-[#F8F5EF] dark:hover:bg-white/5 cursor-pointer"
+                      >
+                        <span className="flex items-center gap-2">
+                          <Sparkles className="w-3.5 h-3.5 text-[#C6A667] shrink-0" />
+                          <span>{t('Lọc hợp gu của tôi', 'Filter My Taste DNA')}</span>
+                        </span>
+                        {tasteMatchOnly && <Check className="w-3.5 h-3.5 text-[#00552B]" />}
+                      </button>
+                    ) : (
+                      <Link
+                        to={localePath('/account')}
+                        onClick={() => setToolsMenuOpen(false)}
+                        className="w-full flex items-center gap-2 px-2.5 py-2 rounded-md text-[#202020] dark:text-[#F1EFEA] hover:bg-[#F8F5EF] dark:hover:bg-white/5"
+                      >
+                        <Sparkles className="w-3.5 h-3.5 text-[#C6A667] shrink-0" />
+                        <span>{t('Lưu gu thưởng thức (Taste DNA)', 'Save Your Taste DNA')}</span>
+                      </Link>
+                    )
+                  )}
 
-          <div className="relative flex-1 min-w-0 xl:flex-none xl:w-[190px]">
-            <Search className="w-3.5 h-3.5 text-[#202020]/45 dark:text-[#F1EFEA]/45 absolute left-2.5 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder={t('Tìm tên sản phẩm, mã SKU...', 'Search product or SKU...')}
-              className="w-full bg-white dark:bg-[#16221C] border border-[#202020]/15 dark:border-white/15 rounded-lg pl-8 pr-2.5 py-1 sm:py-1.5 text-[11px] xl:text-xs text-[#202020] dark:text-[#F1EFEA] focus:outline-none focus:border-[#00552B] dark:focus:border-[#C6A667]"
-            />
+                  <Link
+                    to={localePath('/coffee-lab?tab=quiz')}
+                    onClick={() => setToolsMenuOpen(false)}
+                    className="w-full flex items-center gap-2 px-2.5 py-2 rounded-md text-[#202020] dark:text-[#F1EFEA] hover:bg-[#F8F5EF] dark:hover:bg-white/5"
+                  >
+                    <Sparkles className="w-3.5 h-3.5 text-[#00552B] dark:text-[#C6A667] shrink-0" />
+                    <span>{t('Trắc nghiệm tìm gu 30s', '30s Taste Quiz')}</span>
+                  </Link>
+
+                  <Link
+                    to={localePath('/coffee-lab?tab=wheel')}
+                    onClick={() => setToolsMenuOpen(false)}
+                    className="w-full flex items-center gap-2 px-2.5 py-2 rounded-md text-[#202020] dark:text-[#F1EFEA] hover:bg-[#F8F5EF] dark:hover:bg-white/5"
+                  >
+                    <Compass className="w-3.5 h-3.5 text-[#00552B] dark:text-[#C6A667] shrink-0" />
+                    <span>{t('Bánh xe hương vị (Flavor Wheel)', 'Flavor Wheel')}</span>
+                  </Link>
+
+                  <div className="my-1 border-t border-[#202020]/10 dark:border-white/10" />
+
+                  <Link
+                    to={localePath('/coffee/green-beans')}
+                    onClick={() => setToolsMenuOpen(false)}
+                    className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-md bg-[#003D25] text-[#C6A667] font-semibold hover:bg-[#00552B] transition-colors"
+                  >
+                    <span>{t('Ma Trận Nhân Xanh (27 SKUs)', 'B2B Green Beans (27 SKUs)')}</span>
+                    <ArrowRight className="w-3.5 h-3.5 shrink-0" />
+                  </Link>
+                </div>
+              )}
+            </div>
+
+            <div className="flex items-center border border-[#202020]/15 dark:border-white/15 rounded-md overflow-hidden text-[10.5px] sm:text-xs font-mono shrink-0">
+              <button
+                type="button"
+                onClick={() => setCurrency('VND')}
+                className={`px-2 py-1 sm:px-2.5 sm:py-1.5 cursor-pointer ${currency === 'VND' ? 'bg-[#00552B] text-white' : 'bg-white dark:bg-[#16221C] text-[#202020] dark:text-[#F1EFEA]'}`}
+              >
+                VND
+              </button>
+              <button
+                type="button"
+                onClick={() => setCurrency('USD')}
+                className={`px-2 py-1 sm:px-2.5 sm:py-1.5 cursor-pointer ${currency === 'USD' ? 'bg-[#00552B] text-white' : 'bg-white dark:bg-[#16221C] text-[#202020] dark:text-[#F1EFEA]'}`}
+              >
+                USD
+              </button>
+            </div>
           </div>
         </div>
-      </div>
+      </ScrollReveal>
 
-      {/* 4 Sub-group Filters for Hạt, Đồ ăn nhẹ & Cacao (Desktop + Mobile horizontal scroll) */}
-      {category === 'nuts_snacks_cacao' && (
-        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar -mx-3 px-3 sm:mx-0 sm:px-0 py-0.5">
-          {NUTS_SUB_GROUP_OPTIONS.map((grp) => {
-            const active = subGroupFilter === grp.id;
-            return (
+      {/* Row 2: Single-Row Category Tabs + Search + Collapsible Advanced Filter Toggle */}
+      <div className="order-2 space-y-1.5">
+        <div className="flex flex-col lg:flex-row gap-1.5 sm:gap-2 items-stretch lg:items-center justify-between">
+          <div className="flex items-center flex-nowrap overflow-x-auto no-scrollbar gap-0.5 p-1 bg-white dark:bg-[#16221C] border border-[#202020]/10 dark:border-white/10 rounded-lg min-w-0 flex-1">
+            {[
+              { id: 'all', vi: 'Tất cả', en: 'All', to: '/shop' },
+              { id: 'roasted', vi: 'Rang Xay', en: 'Roasted', to: '/coffee/roasted' },
+              { id: 'roasted_beans', vi: 'Hạt Rang (kg)', en: 'Beans (kg)', to: '/coffee/roasted-beans' },
+              { id: 'drip_bag', vi: 'Phin giấy', en: 'Drip Bag', to: '/coffee/ca-phe-phin-giay' },
+              { id: 'green_bean', vi: 'Nhân Xanh', en: 'Green Coffee', to: '/coffee/green-coffee' },
+              { id: 'instant', vi: 'Hòa Tan', en: 'Instant', to: '/coffee/instant' },
+              { id: 'nuts_snacks_cacao', vi: 'Hạt & Cacao', en: 'Nuts & Cacao', to: '/coffee/hat-do-an-nhe-cacao' },
+              { id: 'pepper', vi: 'Tiêu', en: 'Pepper', to: '/coffee/pepper' },
+              { id: 'gift_voucher', vi: 'Quà & Voucher', en: 'Gifts', to: '/coffee/gift-vouchers' },
+            ].map((tab) => (
               <button
-                key={grp.id}
-                type="button"
-                onClick={() => setSubGroupFilter(grp.id)}
-                className={`px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-lg border text-[11px] sm:text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                  active
-                    ? 'bg-[#00552B] text-white border-[#00552B] shadow-xs'
-                    : 'bg-white dark:bg-[#16221C] text-[#202020]/80 dark:text-[#F1EFEA]/80 border-[#202020]/15 dark:border-white/15 hover:border-[#00552B] dark:hover:border-[#C6A667]'
-                }`}
-              >
-                {t(grp.vi, grp.en)}
-              </button>
-            );
-          })}
-        </div>
-      )}
-
-      {/* Smart Taste × Brew Method Quick Filter Bar */}
-      {category !== 'green_bean' && category !== 'pepper' && category !== 'gift_voucher' && category !== 'nuts_snacks_cacao' && (
-        <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar -mx-3 px-3 sm:mx-0 sm:px-0 py-0.5 text-[11px]">
-          <span className="text-[10px] font-mono uppercase tracking-wider text-[#202020]/50 dark:text-[#F1EFEA]/50 shrink-0">
-            {t('Gu vị:', 'Taste:')}
-          </span>
-          {(
-            [
-              { id: 'bold', vi: 'Đậm đắng', en: 'Bold' },
-              { id: 'balanced', vi: 'Cân bằng', en: 'Balanced' },
-              { id: 'floral', vi: 'Thơm thanh', en: 'Floral' },
-              { id: 'caffeine_free', vi: 'Hạt & Cacao', en: 'Nuts & Cacao' },
-            ] as const
-          ).map((item) => {
-            const active = tasteQuickFilter === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setTasteQuickFilter(active ? 'all' : item.id)}
-                className={`px-2.5 py-1 rounded-md border font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                  active
-                    ? 'bg-[#00552B] text-white border-[#00552B]'
-                    : 'bg-white dark:bg-[#16221C] text-[#202020]/80 dark:text-[#F1EFEA]/80 border-[#202020]/12 dark:border-white/12 hover:border-[#00552B] dark:hover:border-[#C6A667]'
-                }`}
-              >
-                {t(item.vi, item.en)}
-              </button>
-            );
-          })}
-
-          <span className="h-3.5 w-px bg-[#202020]/15 dark:bg-white/15 mx-0.5 shrink-0" />
-
-          <span className="text-[10px] font-mono uppercase tracking-wider text-[#202020]/50 dark:text-[#F1EFEA]/50 shrink-0">
-            {t('Pha:', 'Brew:')}
-          </span>
-          {(
-            [
-              { id: 'phin', vi: 'Phin', en: 'Phin' },
-              { id: 'espresso', vi: 'Espresso', en: 'Espresso' },
-              { id: 'pourover', vi: 'Pour-Over / Giấy', en: 'Pour-Over' },
-              { id: 'coldbrew', vi: 'Cold Brew', en: 'Cold Brew' },
-              { id: 'instant', vi: 'Hòa tan', en: 'Instant' },
-            ] as const
-          ).map((item) => {
-            const active = brewQuickFilter === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setBrewQuickFilter(active ? 'all' : item.id)}
-                className={`px-2.5 py-1 rounded-md border font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                  active
-                    ? 'bg-[#C6A667] text-[#111111] border-[#C6A667] font-semibold'
-                    : 'bg-white dark:bg-[#16221C] text-[#202020]/80 dark:text-[#F1EFEA]/80 border-[#202020]/12 dark:border-white/12 hover:border-[#C6A667]'
-                }`}
-              >
-                {t(item.vi, item.en)}
-              </button>
-            );
-          })}
-
-          <span className="h-3.5 w-px bg-[#202020]/15 dark:bg-white/15 mx-0.5 shrink-0" />
-
-          <span className="text-[10px] font-mono uppercase tracking-wider text-[#202020]/50 dark:text-[#F1EFEA]/50 shrink-0">
-            {t('Nhu cầu:', 'Need:')}
-          </span>
-          {(
-            [
-              { id: 'eat_clean', vi: 'Eat-Clean 2 Kcal', en: 'Eat-Clean 2 Kcal' },
-              { id: 'low_acid', vi: 'Ít chua · Êm dạ dày', en: 'Low Acid' },
-              { id: 'under_200k', vi: 'Dưới 200K', en: 'Under 200K' },
-              { id: 'gift', vi: 'Biếu tặng', en: 'Gifting' },
-            ] as const
-          ).map((item) => {
-            const active = intentQuickFilter === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setIntentQuickFilter(active ? 'all' : item.id)}
-                className={`px-2.5 py-1 rounded-md border font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                  active
-                    ? 'bg-[#003D25] text-[#F3D79B] border-[#C6A667] font-semibold'
-                    : 'bg-white dark:bg-[#16221C] text-[#202020]/80 dark:text-[#F1EFEA]/80 border-[#202020]/12 dark:border-white/12 hover:border-[#00552B]'
-                }`}
-              >
-                {t(item.vi, item.en)}
-              </button>
-            );
-          })}
-
-          {(tasteQuickFilter !== 'all' || brewQuickFilter !== 'all' || intentQuickFilter !== 'all') && (
-            <>
-              <span className="font-mono text-[10.5px] font-semibold text-[#00552B] dark:text-[#C6A667] tabular-nums shrink-0 ml-1">
-                {displayedProducts.length} {t('SP', 'items')}
-              </span>
-              <button
+                key={tab.id}
                 type="button"
                 onClick={() => {
-                  setTasteQuickFilter('all');
-                  setBrewQuickFilter('all');
-                  setIntentQuickFilter('all');
+                  setCategory(tab.id);
+                  setSubGroupFilter('all');
+                  navigate(localePath(tab.to));
                 }}
-                className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[#202020]/65 dark:text-[#F1EFEA]/65 hover:text-red-600 dark:hover:text-red-400 cursor-pointer whitespace-nowrap shrink-0"
+                className={`px-2.5 py-1 sm:py-1.5 text-[11px] sm:text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                  category === tab.id
+                    ? 'bg-[#00552B] text-white shadow-xs'
+                    : 'text-[#202020]/75 dark:text-[#F1EFEA]/75 hover:bg-[#F8F5EF] dark:hover:bg-white/5 hover:text-[#202020] dark:hover:text-white'
+                }`}
               >
-                <X className="w-3 h-3" />
-                <span>{t('Xóa lọc', 'Reset')}</span>
+                {t(tab.vi, tab.en)}
               </button>
-            </>
-          )}
+            ))}
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            <div className="relative flex-1 min-w-0 lg:flex-none lg:w-[200px]">
+              <Search className="w-3.5 h-3.5 text-[#202020]/45 dark:text-[#F1EFEA]/45 absolute left-2.5 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder={t('Tìm sản phẩm, SKU...', 'Search product, SKU...')}
+                className="w-full bg-white dark:bg-[#16221C] border border-[#202020]/15 dark:border-white/15 rounded-lg pl-8 pr-2.5 py-1.5 text-xs text-[#202020] dark:text-[#F1EFEA] focus:outline-none focus:border-[#00552B] dark:focus:border-[#C6A667]"
+              />
+            </div>
+
+            {category !== 'green_bean' && category !== 'pepper' && category !== 'gift_voucher' && category !== 'nuts_snacks_cacao' && (
+              <button
+                type="button"
+                onClick={() => setFiltersExpanded((v) => !v)}
+                aria-expanded={filtersExpanded}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                  filtersExpanded || activeExtraFilterCount > 0
+                    ? 'bg-[#00552B] text-white border-[#00552B]'
+                    : 'bg-white dark:bg-[#16221C] border-[#202020]/15 dark:border-white/15 text-[#202020] dark:text-[#F1EFEA] hover:border-[#00552B] dark:hover:border-[#C6A667]'
+                }`}
+              >
+                <SlidersHorizontal className="w-3.5 h-3.5" />
+                <span>{t('Lọc gu', 'Filter')}</span>
+                {activeExtraFilterCount > 0 && (
+                  <span className="font-mono text-[10px] px-1 rounded bg-white/20 tabular-nums">
+                    {activeExtraFilterCount}
+                  </span>
+                )}
+              </button>
+            )}
+          </div>
         </div>
-      )}
+
+        {/* 4 Sub-group Filters for Hạt, Đồ ăn nhẹ & Cacao */}
+        {category === 'nuts_snacks_cacao' && (
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar -mx-3 px-3 sm:mx-0 sm:px-0 py-0.5">
+            {NUTS_SUB_GROUP_OPTIONS.map((grp) => {
+              const active = subGroupFilter === grp.id;
+              return (
+                <button
+                  key={grp.id}
+                  type="button"
+                  onClick={() => setSubGroupFilter(grp.id)}
+                  className={`px-2.5 py-1 rounded-md border text-[11px] sm:text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                    active
+                      ? 'bg-[#00552B] text-white border-[#00552B]'
+                      : 'bg-white dark:bg-[#16221C] text-[#202020]/80 dark:text-[#F1EFEA]/80 border-[#202020]/15 dark:border-white/15 hover:border-[#00552B] dark:hover:border-[#C6A667]'
+                  }`}
+                >
+                  {t(grp.vi, grp.en)}
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {/* Collapsible Smart Filter Panel (Cá tính + Gu vị + Pha + Nhu cầu) */}
+        {(filtersExpanded || activeExtraFilterCount > 0) &&
+          category !== 'green_bean' &&
+          category !== 'pepper' &&
+          category !== 'gift_voucher' &&
+          category !== 'nuts_snacks_cacao' && (
+            <div className="rounded-lg border border-[#202020]/10 dark:border-white/10 bg-white dark:bg-[#16221C] px-3 py-2 flex flex-wrap items-center gap-x-2 gap-y-1.5 text-[11px]">
+              <select
+                value={mascotFilter}
+                onChange={(e) => setMascotFilter(e.target.value)}
+                aria-label={t('Lọc theo cá tính', 'Filter by personality')}
+                className="bg-[#F8F5EF] dark:bg-[#0D1612] border border-[#202020]/12 dark:border-white/12 rounded-md px-2 py-1 text-[11px] text-[#202020] dark:text-[#F1EFEA] shrink-0"
+              >
+                <option value="">{t('Tất cả 8 Cá tính', 'All 8 Personalities')}</option>
+                <option value="tiger">{t('Hổ (Vị đậm bản lĩnh)', 'Tiger (Bold)')}</option>
+                <option value="lion">{t('Sư tử (Chuẩn Phin)', 'Lion (Phin)')}</option>
+                <option value="fox">{t('Cáo (Espresso)', 'Fox (Espresso)')}</option>
+                <option value="eagle">{t('Đại bàng (Espresso Gold)', 'Eagle (Espresso Gold)')}</option>
+                <option value="wolf">{t('Sói (Rang xay Bền bỉ)', 'Wolf (Endurance)')}</option>
+                <option value="owl">{t('Cú Mèo (Pour-Over & Cold Brew)', 'Owl (Filter & Cold Brew)')}</option>
+                <option value="black-panther">{t('Báo đen (Signature Reserve)', 'Black Panther (Reserve)')}</option>
+                <option value="dragon">{t('Rồng Thăng Long (Tuyển Chọn)', 'Imperial Dragon (Heritage)')}</option>
+              </select>
+
+              <span className="h-3.5 w-px bg-[#202020]/12 dark:bg-white/12 shrink-0" />
+
+              <span className="text-[10px] font-semibold text-[#202020]/50 dark:text-[#F1EFEA]/50 shrink-0">
+                {t('Gu:', 'Taste:')}
+              </span>
+              {(
+                [
+                  { id: 'bold', vi: 'Đậm đắng', en: 'Bold' },
+                  { id: 'balanced', vi: 'Cân bằng', en: 'Balanced' },
+                  { id: 'floral', vi: 'Thơm thanh', en: 'Floral' },
+                  { id: 'caffeine_free', vi: 'Hạt & Cacao', en: 'Nuts & Cacao' },
+                ] as const
+              ).map((item) => {
+                const active = tasteQuickFilter === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setTasteQuickFilter(active ? 'all' : item.id)}
+                    className={`px-2 py-0.5 rounded border font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                      active
+                        ? 'bg-[#00552B] text-white border-[#00552B]'
+                        : 'bg-[#F8F5EF]/60 dark:bg-white/5 text-[#202020]/80 dark:text-[#F1EFEA]/80 border-[#202020]/12 dark:border-white/12 hover:border-[#00552B]'
+                    }`}
+                  >
+                    {t(item.vi, item.en)}
+                  </button>
+                );
+              })}
+
+              <span className="h-3.5 w-px bg-[#202020]/12 dark:bg-white/12 shrink-0" />
+
+              <span className="text-[10px] font-semibold text-[#202020]/50 dark:text-[#F1EFEA]/50 shrink-0">
+                {t('Pha:', 'Brew:')}
+              </span>
+              {(
+                [
+                  { id: 'phin', vi: 'Phin', en: 'Phin' },
+                  { id: 'espresso', vi: 'Espresso', en: 'Espresso' },
+                  { id: 'pourover', vi: 'Pour-Over / Giấy', en: 'Pour-Over' },
+                  { id: 'coldbrew', vi: 'Cold Brew', en: 'Cold Brew' },
+                  { id: 'instant', vi: 'Hòa tan', en: 'Instant' },
+                ] as const
+              ).map((item) => {
+                const active = brewQuickFilter === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setBrewQuickFilter(active ? 'all' : item.id)}
+                    className={`px-2 py-0.5 rounded border font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                      active
+                        ? 'bg-[#C6A667] text-[#111111] border-[#C6A667] font-semibold'
+                        : 'bg-[#F8F5EF]/60 dark:bg-white/5 text-[#202020]/80 dark:text-[#F1EFEA]/80 border-[#202020]/12 dark:border-white/12 hover:border-[#C6A667]'
+                    }`}
+                  >
+                    {t(item.vi, item.en)}
+                  </button>
+                );
+              })}
+
+              <span className="h-3.5 w-px bg-[#202020]/12 dark:bg-white/12 shrink-0" />
+
+              {(
+                [
+                  { id: 'eat_clean', vi: 'Eat-Clean 2 Kcal', en: 'Eat-Clean 2 Kcal' },
+                  { id: 'low_acid', vi: 'Ít chua', en: 'Low Acid' },
+                  { id: 'under_200k', vi: 'Dưới 200K', en: 'Under 200K' },
+                  { id: 'gift', vi: 'Biếu tặng', en: 'Gifting' },
+                ] as const
+              ).map((item) => {
+                const active = intentQuickFilter === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setIntentQuickFilter(active ? 'all' : item.id)}
+                    className={`px-2 py-0.5 rounded border font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                      active
+                        ? 'bg-[#003D25] text-[#F3D79B] border-[#C6A667] font-semibold'
+                        : 'bg-[#F8F5EF]/60 dark:bg-white/5 text-[#202020]/80 dark:text-[#F1EFEA]/80 border-[#202020]/12 dark:border-white/12 hover:border-[#00552B]'
+                    }`}
+                  >
+                    {t(item.vi, item.en)}
+                  </button>
+                );
+              })}
+
+              {activeExtraFilterCount > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMascotFilter('');
+                    setTasteQuickFilter('all');
+                    setBrewQuickFilter('all');
+                    setIntentQuickFilter('all');
+                    setTasteMatchOnly(false);
+                  }}
+                  className="ml-auto inline-flex items-center gap-1 px-2 py-0.5 rounded text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 font-semibold cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  <X className="w-3 h-3" />
+                  <span>{t('Xóa lọc', 'Reset')}</span>
+                </button>
+              )}
+            </div>
+          )}
       </div>
 
-      {/* Mobile-only compact Active Voucher Bar (only when user actually has a won Mini-Game code) */}
+      {/* Active Won Mini-Game Voucher Strip (ONLY shown when user actually has a won voucher to apply) */}
       {(() => {
         const usableClaim = activeGameClaims.find((c) => c.promo_code);
         if (!usableClaim) return null;
         return (
-          <div className="order-3 md:hidden rounded-lg border border-[#00552B]/20 dark:border-[#C6A667]/30 bg-white dark:bg-[#16221C] px-2.5 py-1.5 flex items-center justify-between gap-2 text-[11px]">
+          <div className="order-3 rounded-lg border border-[#00552B]/20 dark:border-[#C6A667]/30 bg-white dark:bg-[#16221C] px-3 py-1.5 flex items-center justify-between gap-2 text-xs">
             <div className="flex items-center gap-1.5 min-w-0">
               <Tag className="w-3.5 h-3.5 text-[#00552B] dark:text-[#C6A667] shrink-0" />
               <span className="truncate text-[#202020] dark:text-[#F1EFEA]">
-                {t('Mã game:', 'Reward:')}{' '}
-                <strong className="font-mono text-[#00552B] dark:text-[#C6A667]">{usableClaim.promo_code}</strong>
+                {t('Mã game của bạn:', 'Active reward:')}{' '}
+                <strong className="font-mono text-[#00552B] dark:text-[#C6A667]">{usableClaim.promo_code}</strong>{' '}
+                <span className="hidden sm:inline opacity-70">
+                  ({lang === 'en' ? usableClaim.reward_label_en : usableClaim.reward_label_vi})
+                </span>
               </span>
             </div>
             <button
@@ -848,19 +943,19 @@ export const ShopPage: React.FC<ShopPageProps> = ({ defaultCategory = 'all' }) =
                 setPendingVoucherCode(usableClaim.promo_code);
                 showToast(t(`Đã chọn mã ${usableClaim.promo_code} cho giỏ hàng!`, `Queued ${usableClaim.promo_code} for checkout!`));
               }}
-              className={`px-2 py-0.5 rounded font-semibold cursor-pointer whitespace-nowrap shrink-0 ${
+              className={`px-2.5 py-0.5 rounded font-semibold cursor-pointer whitespace-nowrap shrink-0 ${
                 pendingVoucherCode === usableClaim.promo_code
                   ? 'bg-[#00552B] text-white'
-                  : 'bg-[#00552B]/10 dark:bg-[#C6A667]/15 text-[#00552B] dark:text-[#C6A667]'
+                  : 'bg-[#00552B]/10 dark:bg-[#C6A667]/15 text-[#00552B] dark:text-[#C6A667] hover:bg-[#00552B] hover:text-white'
               }`}
             >
-              {pendingVoucherCode === usableClaim.promo_code ? t('Đã gắn', 'Queued') : t('Gắn mã', 'Apply')}
+              {pendingVoucherCode === usableClaim.promo_code ? t('Đã gắn', 'Queued') : t('Gắn vào giỏ', 'Apply')}
             </button>
           </div>
         );
       })()}
 
-      {/* Category Showcase Banner — Compact strip placed ABOVE products on both Mobile & Desktop */}
+      {/* Slim Single-Line Category Showcase Strip (compact ~54px height, no duplicated paragraph above it) */}
       {(() => {
         if (matchingCategoryBanners.length === 0) return null;
         const safeIdx = catBannerIdx % matchingCategoryBanners.length;
@@ -871,38 +966,33 @@ export const ShopPage: React.FC<ShopPageProps> = ({ defaultCategory = 'all' }) =
         const ctaLabel = lang === 'en' ? activeBanner.ctaLabelEn : activeBanner.ctaLabelVi;
 
         return (
-          <section className="order-3 md:order-3 relative rounded-lg overflow-hidden bg-[#0D1B14] border border-[#00552B]/25 dark:border-[#C6A667]/25 shadow-xs grid grid-cols-12 items-stretch min-h-[58px] sm:h-[72px] lg:h-[78px]">
-            <div className="col-span-9 sm:col-span-9 px-3 py-1.5 sm:px-4 sm:py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 sm:gap-3 min-w-0">
-              <div className="min-w-0 space-y-0.5">
+          <section className="order-3 relative rounded-lg overflow-hidden bg-[#0D1B14] border border-[#00552B]/25 dark:border-[#C6A667]/25 grid grid-cols-12 items-stretch min-h-[48px] sm:h-[56px]">
+            <div className="col-span-9 sm:col-span-10 px-3 py-1.5 sm:px-4 flex items-center justify-between gap-3 min-w-0">
+              <div className="min-w-0 flex items-center gap-2.5 truncate">
                 {eyebrow && (
-                  <p className="text-[8.5px] sm:text-[9.5px] font-semibold uppercase tracking-[0.14em] text-[#C6A667] truncate">
+                  <span className="hidden md:inline text-[10px] font-semibold uppercase tracking-[0.12em] text-[#C6A667] shrink-0">
                     {eyebrow}
-                  </p>
+                  </span>
                 )}
-                <h2 className="text-xs sm:text-sm font-bold text-white leading-tight line-clamp-1">
-                  {title}
-                </h2>
-                {subtitle && (
-                  <p className="hidden lg:block text-[11px] text-[#F1EFEA]/70 leading-tight line-clamp-1 max-w-2xl">
-                    {subtitle}
-                  </p>
-                )}
+                {eyebrow && <span className="hidden md:inline text-white/25 shrink-0">·</span>}
+                <p className="text-xs text-[#F1EFEA]/90 leading-snug truncate">
+                  <strong className="font-semibold text-white mr-1.5">{title}</strong>
+                  {subtitle && <span className="hidden sm:inline text-[#F1EFEA]/70">{subtitle}</span>}
+                </p>
               </div>
 
               {ctaLabel && activeBanner.ctaPath && (
-                <div className="shrink-0 flex items-center">
-                  <Link
-                    to={localePath(activeBanner.ctaPath)}
-                    className="inline-flex items-center gap-1 px-2 py-0.5 sm:px-2.5 sm:py-1 bg-[#C6A667] hover:bg-[#d5b578] text-[#111111] text-[10px] sm:text-[11px] font-bold rounded transition-colors whitespace-nowrap"
-                  >
-                    <span>{ctaLabel}</span>
-                    <ArrowRight className="w-2.5 h-2.5 sm:w-3 sm:h-3" />
-                  </Link>
-                </div>
+                <Link
+                  to={localePath(activeBanner.ctaPath)}
+                  className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 bg-[#C6A667] hover:bg-[#d5b578] text-[#111111] text-[10.5px] sm:text-xs font-bold rounded transition-colors whitespace-nowrap"
+                >
+                  <span>{ctaLabel}</span>
+                  <ArrowRight className="w-3 h-3" />
+                </Link>
               )}
             </div>
 
-            <div className="col-span-3 sm:col-span-3 relative bg-[#09120D] overflow-hidden">
+            <div className="col-span-3 sm:col-span-2 relative bg-[#09120D] overflow-hidden">
               <MediaImage
                 imageKey={activeBanner.imageUrl}
                 alt={title}
@@ -939,83 +1029,24 @@ export const ShopPage: React.FC<ShopPageProps> = ({ defaultCategory = 'all' }) =
         );
       })()}
 
-      {/* Promo & Discovery Stack: ABOVE products on Desktop (md:order-4), BELOW products on Mobile (order-5) */}
-      <div className="order-5 md:order-4 space-y-2.5 sm:space-y-3.5">
-      {/* ROAR Cube 3D Daily Voucher Banner */}
-      <RoarCubePromoSection compact />
+      {/* Promo & Discovery Stack: Cleanly placed BELOW Product Grid on both Mobile & Desktop so products show above the fold */}
+      <div className="order-5 space-y-2.5 sm:space-y-3 pt-2">
+        <RoarCubePromoSection compact />
 
-      {/* Game-to-Order Bridge Strip */}
-      {(() => {
-        const usableClaim = activeGameClaims.find((c) => c.promo_code);
-        return (
-          <div className="rounded-xl border border-[#00552B]/15 dark:border-[#C6A667]/25 bg-white dark:bg-[#16221C] px-3.5 py-2 flex flex-wrap items-center justify-between gap-2.5 text-xs">
-            {usableClaim ? (
-              <>
-                <div className="flex items-center gap-2 min-w-0">
-                  <Tag className="w-4 h-4 text-[#00552B] dark:text-[#C6A667] shrink-0" />
-                  <p className="text-[#202020] dark:text-[#F1EFEA] truncate">
-                    {t('Bạn đang có mã từ Mini-Game:', 'Active Mini-Game Reward:')}{' '}
-                    <span className="font-mono font-bold text-[#00552B] dark:text-[#C6A667]">{usableClaim.promo_code}</span>{' '}
-                    <span className="opacity-70">({lang === 'en' ? usableClaim.reward_label_en : usableClaim.reward_label_vi})</span>
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setPendingVoucherCode(usableClaim.promo_code);
-                    showToast(t(`Đã chọn mã ${usableClaim.promo_code} cho giỏ hàng!`, `Queued ${usableClaim.promo_code} for checkout!`));
-                  }}
-                  className={`px-3 py-1 rounded-md font-semibold cursor-pointer whitespace-nowrap transition-colors ${
-                    pendingVoucherCode === usableClaim.promo_code
-                      ? 'bg-[#00552B] text-white'
-                      : 'bg-[#00552B]/10 dark:bg-[#C6A667]/15 text-[#00552B] dark:text-[#C6A667] hover:bg-[#00552B] hover:text-white'
-                  }`}
-                >
-                  {pendingVoucherCode === usableClaim.promo_code
-                    ? t('Đang áp dụng ở giỏ hàng', 'Queued for Cart')
-                    : t('Gắn mã vào giỏ hàng', 'Apply to Cart')}
-                </button>
-              </>
-            ) : (
-              <>
-                <div className="flex items-center gap-2 min-w-0">
-                  <Gamepad2 className="w-4 h-4 text-[#00552B] dark:text-[#C6A667] shrink-0" />
-                  <p className="text-[#202020]/80 dark:text-[#F1EFEA]/80 truncate">
-                    {t(
-                      `Mỗi đơn từ 100k tặng ngay +40 điểm ROAR (+2 lượt chơi ${TOTAL_GAMES_COUNT} Mini-Game săn quà & voucher giảm giá).`,
-                      `Every order from 100k VND earns +40 instant ROAR points (+2 plays across ${TOTAL_GAMES_COUNT} Mini-Games for gifts & vouchers).`
-                    )}
-                  </p>
-                </div>
-                <Link
-                  to={localePath('/play')}
-                  className="text-xs font-semibold text-[#00552B] dark:text-[#C6A667] hover:underline whitespace-nowrap shrink-0"
-                >
-                  {t(`Chơi ${TOTAL_GAMES_COUNT} Mini-Game săn mã →`, `Play ${TOTAL_GAMES_COUNT} Mini-Games →`)}
-                </Link>
-              </>
-            )}
-          </div>
-        );
-      })()}
-
-      {/* (Category Showcase Banner moved compactly above product grid at order-3) */}
-
-      {/* Smart Time-of-Day Barista Recommender + Restock 1-Tap + Wax-Seal Coffee Invite */}
-      {products.length > 0 && category !== 'green_bean' && (
-        <SmartBaristaStrip
-          products={products}
-          onQuickCategory={(cat) => {
-            setCategory(cat);
-            setMascotFilter('');
-          }}
-        />
-      )}
+        {products.length > 0 && category !== 'green_bean' && (
+          <SmartBaristaStrip
+            products={products}
+            onQuickCategory={(cat) => {
+              setCategory(cat);
+              setMascotFilter('');
+            }}
+          />
+        )}
       </div>
 
       {/* Inline Green Coffee Technical Sub-Filters (always right above products on Mobile & Desktop) */}
       {category === 'green_bean' && (
-        <div className="order-3 md:order-5">
+        <div className="order-3">
           <div className="grid grid-cols-3 gap-1.5 md:hidden">
             <select
               value={gcTypeFilter}
@@ -1131,8 +1162,8 @@ export const ShopPage: React.FC<ShopPageProps> = ({ defaultCategory = 'all' }) =
         </div>
       )}
 
-      {/* Product Grid — Immediately visible above the fold on Mobile (order-4), below promos on Desktop (md:order-6) */}
-      <div className="order-4 md:order-6">
+      {/* Product Grid — Immediately visible above the fold on BOTH Mobile & Desktop */}
+      <div className="order-4">
       {(() => {
         const isAllGrid = category === 'all';
         const gridClass = isAllGrid
