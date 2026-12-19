@@ -19,8 +19,46 @@ export interface MeetParticipantInfo {
   camOn: boolean;
   screenSharing: boolean;
   handRaised: boolean;
+  breakoutRoomId: string;
   joinedAt: string;
   lastSeenMs: number;
+}
+
+export interface MeetWaitingParticipant {
+  peerId: string;
+  userId: string;
+  name: string;
+  role: string;
+  requestedAt: string;
+  lastSeenMs: number;
+}
+
+export interface MeetBreakoutRoom {
+  id: string;
+  name: string;
+}
+
+export interface MeetPollOption {
+  id: string;
+  label: string;
+  voterIds: string[];
+}
+
+export interface MeetPollItem {
+  id: string;
+  question: string;
+  createdBy: string;
+  createdAt: string;
+  closed: boolean;
+  options: MeetPollOption[];
+}
+
+export interface MeetWhiteboardStroke {
+  id: string;
+  color: string;
+  width: number;
+  points: Array<{ x: number; y: number }>;
+  author: string;
 }
 
 export interface MeetSignalEnvelope {
@@ -37,23 +75,68 @@ interface MeetRoomInternal {
   roomId: string;
   channelName: string;
   startedAt: string;
+  hostPeerId: string;
+  hostName: string;
+  locked: boolean;
+  restricted: boolean;
+  waitingRoomEnabled: boolean;
   participants: Map<string, MeetParticipantInfo>;
+  waitingRoom: Map<string, MeetWaitingParticipant>;
+  admittedPeerIds: Set<string>;
+  waitingSockets: Map<string, MeetSocketLike>;
+  breakoutRooms: MeetBreakoutRoom[];
+  breakoutAnnouncement: { id: string; byName: string; text: string; ts: string } | null;
   sockets: Map<string, MeetSocketLike>;
   signalQueues: Map<string, MeetSignalEnvelope[]>;
+  polls: MeetPollItem[];
+  whiteboardStrokes: MeetWhiteboardStroke[];
+}
+
+export interface MeetAuthPayload {
+  sub: string;
+  role: string;
+  fullName?: string;
+  email?: string;
 }
 
 export interface MeetSignalingDeps {
   requireMemberSession: (
     req: express.Request,
     res: express.Response
-  ) => { payload: { sub: string; role: string; fullName?: string; email?: string } } | null;
-  verifyAuthToken: (
-    token: string
-  ) => { sub: string; role: string; fullName?: string; email?: string } | null;
+  ) => { payload: MeetAuthPayload } | null;
+  verifyAuthToken: (token: string) => MeetAuthPayload | null;
+  verifyUpgradeRequest?: (req: http.IncomingMessage) => MeetAuthPayload | null;
 }
 
 const rooms = new Map<string, MeetRoomInternal>();
 const STALE_HTTP_PEER_MS = 35_000;
+const RESTRICTED_ROOMS = new Set(['roar_board']);
+
+function buildIceServersConfig() {
+  const iceServers: Array<{ urls: string | string[]; username?: string; credential?: string }> = [
+    { urls: 'stun:stun.l.google.com:19302' },
+    { urls: 'stun:stun1.l.google.com:19302' },
+    { urls: 'stun:stun2.l.google.com:19302' },
+  ];
+  const turnUrlRaw = String(process.env.ROAR_TURN_URL || '').trim();
+  const turnUsername = String(process.env.ROAR_TURN_USERNAME || '').trim();
+  const turnCredential = String(process.env.ROAR_TURN_CREDENTIAL || '').trim();
+  let turnConfigured = false;
+  if (turnUrlRaw) {
+    const urls = turnUrlRaw
+      .split(',')
+      .map((u) => u.trim())
+      .filter((u) => /^turns?:/i.test(u));
+    if (urls.length > 0) {
+      const entry: { urls: string[]; username?: string; credential?: string } = { urls };
+      if (turnUsername) entry.username = turnUsername;
+      if (turnCredential) entry.credential = turnCredential;
+      iceServers.push(entry);
+      turnConfigured = true;
+    }
+  }
+  return { iceServers, turnConfigured };
+}
 
 function sanitizeRoomId(raw: unknown): string {
   return String(raw ?? '')
@@ -83,26 +166,100 @@ function toPublicParticipant(p: MeetParticipantInfo) {
     camOn: p.camOn,
     screenSharing: p.screenSharing,
     handRaised: p.handRaised,
+    breakoutRoomId: p.breakoutRoomId || '',
     joinedAt: p.joinedAt,
   };
 }
 
-function getOrCreateRoom(roomId: string, channelName?: string): MeetRoomInternal {
+function toPublicWaiting(w: MeetWaitingParticipant) {
+  return {
+    peerId: w.peerId,
+    userId: w.userId,
+    name: w.name,
+    role: w.role,
+    requestedAt: w.requestedAt,
+  };
+}
+
+function toPublicRoomMeta(room: MeetRoomInternal) {
+  return {
+    roomId: room.roomId,
+    channelName: room.channelName,
+    startedAt: room.startedAt,
+    hostPeerId: room.hostPeerId,
+    hostName: room.hostName,
+    locked: room.locked,
+    restricted: room.restricted,
+    waitingRoomEnabled: room.waitingRoomEnabled,
+    breakoutRooms: room.breakoutRooms,
+    breakoutAnnouncement: room.breakoutAnnouncement,
+  };
+}
+
+function isRestrictedRoom(roomId: string): boolean {
+  return RESTRICTED_ROOMS.has(roomId.toLowerCase());
+}
+
+function getOrCreateRoom(
+  roomId: string,
+  channelName?: string,
+  hostPeerId?: string,
+  hostName?: string
+): MeetRoomInternal {
   let room = rooms.get(roomId);
   if (!room) {
     room = {
       roomId,
       channelName: clampText(channelName, 100) || `Phòng họp #${roomId}`,
       startedAt: new Date().toISOString(),
+      hostPeerId: hostPeerId || '',
+      hostName: clampText(hostName, 80) || '',
+      locked: false,
+      restricted: isRestrictedRoom(roomId),
+      waitingRoomEnabled: false,
       participants: new Map(),
+      waitingRoom: new Map(),
+      admittedPeerIds: new Set(),
+      waitingSockets: new Map(),
+      breakoutRooms: [],
+      breakoutAnnouncement: null,
       sockets: new Map(),
       signalQueues: new Map(),
+      polls: [],
+      whiteboardStrokes: [],
     };
     rooms.set(roomId, room);
-  } else if (channelName && channelName.trim()) {
-    room.channelName = clampText(channelName, 100);
+  } else {
+    if (channelName && channelName.trim()) {
+      room.channelName = clampText(channelName, 100);
+    }
+    if (!room.hostPeerId && hostPeerId) {
+      room.hostPeerId = hostPeerId;
+      room.hostName = clampText(hostName, 80) || room.hostName;
+    }
   }
   return room;
+}
+
+function sanitizeStroke(raw: any, author: string): MeetWhiteboardStroke | null {
+  if (!raw || !Array.isArray(raw.points) || raw.points.length < 1) return null;
+  const pts = raw.points
+    .slice(0, 200)
+    .map((pt: any) => ({
+      x: Math.max(0, Math.min(1, Number(pt?.x) || 0)),
+      y: Math.max(0, Math.min(1, Number(pt?.y) || 0)),
+    }));
+  const color = /^#[0-9a-fA-F]{3,8}$/.test(String(raw.color || ''))
+    ? String(raw.color)
+    : '#00552B';
+  const width = Math.max(1, Math.min(24, Number(raw.width) || 3));
+  return {
+    id: clampText(raw.id, 48) || `st_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+    color,
+    width,
+    points: pts,
+    author: clampText(author, 60) || 'Thành viên',
+  };
 }
 
 function broadcastRoomWs(
@@ -143,21 +300,46 @@ function enqueueSignalForPeer(
   room.signalQueues.set(targetPeerId, q);
 }
 
+function sendToWaitingSocket(room: MeetRoomInternal, peerId: string, message: Record<string, unknown>) {
+  const ws = room.waitingSockets.get(peerId);
+  if (ws && ws.readyState === WS_OPEN) {
+    try {
+      ws.send(JSON.stringify(message));
+    } catch {
+      // Ignore transient write error
+    }
+  }
+}
+
 function removePeerFromRoom(roomId: string, peerId: string) {
   const room = rooms.get(roomId);
   if (!room) return;
   const existed = room.participants.delete(peerId);
+  const wasWaiting = room.waitingRoom.delete(peerId);
+  room.waitingSockets.delete(peerId);
   room.sockets.delete(peerId);
   room.signalQueues.delete(peerId);
+  if (room.hostPeerId === peerId) {
+    const nextHost = room.participants.values().next().value as MeetParticipantInfo | undefined;
+    room.hostPeerId = nextHost?.peerId || '';
+    room.hostName = nextHost?.name || '';
+  }
   if (existed) {
     broadcastRoomWs(room, {
       type: 'peer:left',
       roomId,
       peerId,
+      room: toPublicRoomMeta(room),
       participants: Array.from(room.participants.values()).map(toPublicParticipant),
+      waiting: Array.from(room.waitingRoom.values()).map(toPublicWaiting),
+    });
+  } else if (wasWaiting) {
+    broadcastRoomWs(room, {
+      type: 'waiting:update',
+      waiting: Array.from(room.waitingRoom.values()).map(toPublicWaiting),
     });
   }
-  if (room.participants.size === 0) {
+  if (room.participants.size === 0 && room.waitingRoom.size === 0) {
     rooms.delete(roomId);
   }
 }
@@ -170,6 +352,13 @@ function pruneStalePeers() {
       const ws = room.sockets.get(pid);
       const hasOpenWs = Boolean(ws && ws.readyState === WS_OPEN);
       if (!hasOpenWs && now - p.lastSeenMs > STALE_HTTP_PEER_MS) {
+        stale.push(pid);
+      }
+    });
+    room.waitingRoom.forEach((w, pid) => {
+      const ws = room.waitingSockets.get(pid);
+      const hasOpenWs = Boolean(ws && ws.readyState === WS_OPEN);
+      if (!hasOpenWs && now - w.lastSeenMs > STALE_HTTP_PEER_MS) {
         stale.push(pid);
       }
     });
@@ -188,6 +377,13 @@ function ensureCleanupTimer() {
 export function registerMeetHttpRoutes(app: express.Express, deps: MeetSignalingDeps) {
   ensureCleanupTimer();
 
+  // Server-provided STUN/TURN configuration (credentials stay strictly in server env vars)
+  app.get('/api/erp/discuss/meetings/ice-config', (req, res) => {
+    const session = deps.requireMemberSession(req, res);
+    if (!session) return;
+    res.json(buildIceServersConfig());
+  });
+
   // List currently active meetings across all Thảo luận nội bộ channels
   app.get('/api/erp/discuss/meetings/active', (req, res) => {
     const session = deps.requireMemberSession(req, res);
@@ -201,12 +397,33 @@ export function registerMeetHttpRoutes(app: express.Express, deps: MeetSignaling
           roomId: r.roomId,
           channelName: r.channelName,
           startedAt: r.startedAt,
+          hostName: r.hostName,
+          locked: r.locked,
+          restricted: r.restricted,
+          waitingCount: r.waitingRoom.size,
+          breakoutCount: r.breakoutRooms.length,
           participantCount: r.participants.size,
           participantNames: publicList.map((p) => p.name),
           participants: publicList,
         };
       });
     res.json({ rooms: active });
+  });
+
+  // Quick-create an instant Zoom/Meet-style meeting room code
+  app.post('/api/erp/discuss/meetings/quick-create', (req, res) => {
+    const session = deps.requireMemberSession(req, res);
+    if (!session) return;
+    const rawTitle = clampText(req.body?.title, 90);
+    const shortCode = `ROAR-${Math.random().toString(36).slice(2, 5).toUpperCase()}-${Math.floor(100 + Math.random() * 899)}`;
+    const roomId = sanitizeRoomId(shortCode);
+    const title = rawTitle || `Họp trực tuyến ${shortCode}`;
+    const room = getOrCreateRoom(roomId, title, '', session.payload.fullName || 'Chủ trì');
+    res.json({
+      ok: true,
+      room: toPublicRoomMeta(room),
+      code: shortCode,
+    });
   });
 
   // Join a meeting room (HTTP signaling & presence)
@@ -220,16 +437,69 @@ export function registerMeetHttpRoutes(app: express.Express, deps: MeetSignaling
       return;
     }
 
-    const room = getOrCreateRoom(roomId, req.body?.channelName);
+    if (isRestrictedRoom(roomId) && session.payload.role !== 'manager') {
+      res.status(403).json({ error: 'Phòng họp Ban Giám đốc chỉ dành cho Quản lý / Ban Điều hành.' });
+      return;
+    }
+
+    const existingRoom = rooms.get(roomId);
+    if (
+      existingRoom &&
+      existingRoom.locked &&
+      !existingRoom.participants.has(peerId) &&
+      session.payload.role !== 'manager'
+    ) {
+      res.status(403).json({ error: 'Phòng họp hiện đang bị khóa bởi người chủ trì.' });
+      return;
+    }
+
+    const displayName =
+      clampText(req.body?.name, 80) || session.payload.fullName || 'Thành viên ROAR';
+    const room = getOrCreateRoom(roomId, req.body?.channelName, peerId, displayName);
+    const isManager = session.payload.role === 'manager';
+
+    if (
+      room.waitingRoomEnabled &&
+      !room.participants.has(peerId) &&
+      !room.admittedPeerIds.has(peerId) &&
+      room.hostPeerId !== peerId &&
+      !isManager
+    ) {
+      const waiter: MeetWaitingParticipant = {
+        peerId,
+        userId: session.payload.sub,
+        name: displayName,
+        role: 'Nhân viên',
+        requestedAt: room.waitingRoom.get(peerId)?.requestedAt || new Date().toISOString(),
+        lastSeenMs: Date.now(),
+      };
+      room.waitingRoom.set(peerId, waiter);
+      broadcastRoomWs(room, {
+        type: 'waiting:update',
+        waiting: Array.from(room.waitingRoom.values()).map(toPublicWaiting),
+      });
+      res.json({
+        ok: true,
+        waiting: true,
+        room: toPublicRoomMeta(room),
+        participants: [],
+        polls: [],
+        whiteboardStrokes: [],
+      });
+      return;
+    }
+
+    room.waitingRoom.delete(peerId);
     const participant: MeetParticipantInfo = {
       peerId,
       userId: session.payload.sub,
-      name: clampText(req.body?.name, 80) || session.payload.fullName || 'Thành viên NEXO',
-      role: session.payload.role === 'manager' ? 'Quản lý' : 'Nhân viên',
+      name: displayName,
+      role: isManager ? 'Quản lý' : 'Nhân viên',
       micOn: req.body?.micOn !== false,
       camOn: Boolean(req.body?.camOn),
       screenSharing: Boolean(req.body?.screenSharing),
       handRaised: false,
+      breakoutRoomId: room.participants.get(peerId)?.breakoutRoomId || '',
       joinedAt: room.participants.get(peerId)?.joinedAt || new Date().toISOString(),
       lastSeenMs: Date.now(),
     };
@@ -240,18 +510,25 @@ export function registerMeetHttpRoutes(app: express.Express, deps: MeetSignaling
     if (isNew) {
       broadcastRoomWs(
         room,
-        { type: 'peer:joined', roomId, peer: toPublicParticipant(participant), participants: list },
+        {
+          type: 'peer:joined',
+          roomId,
+          room: toPublicRoomMeta(room),
+          peer: toPublicParticipant(participant),
+          participants: list,
+          waiting: Array.from(room.waitingRoom.values()).map(toPublicWaiting),
+        },
         peerId
       );
     }
     res.json({
       ok: true,
-      room: {
-        roomId: room.roomId,
-        channelName: room.channelName,
-        startedAt: room.startedAt,
-      },
+      waiting: false,
+      room: toPublicRoomMeta(room),
       participants: list,
+      waitingList: Array.from(room.waitingRoom.values()).map(toPublicWaiting),
+      polls: room.polls,
+      whiteboardStrokes: room.whiteboardStrokes.slice(-250),
     });
   });
 
@@ -292,7 +569,7 @@ export function registerMeetHttpRoutes(app: express.Express, deps: MeetSignaling
     res.json({ ok: true });
   });
 
-  // Poll pending signals + latest room participants + refresh heartbeat
+  // Poll pending signals + latest room participants + polls + whiteboard + refresh heartbeat
   app.get('/api/erp/discuss/meetings/:roomId/poll', (req, res) => {
     const session = deps.requireMemberSession(req, res);
     if (!session) return;
@@ -300,16 +577,245 @@ export function registerMeetHttpRoutes(app: express.Express, deps: MeetSignaling
     const peerId = sanitizePeerId(req.query.peerId);
     const room = rooms.get(roomId);
     if (!room) {
-      res.json({ participants: [], signals: [] });
+      res.json({ participants: [], signals: [], polls: [], whiteboardStrokes: [] });
       return;
     }
     const p = room.participants.get(peerId);
+    const w = room.waitingRoom.get(peerId);
+    if (w) {
+      w.lastSeenMs = Date.now();
+      res.json({
+        waiting: true,
+        admitted: room.admittedPeerIds.has(peerId),
+        room: toPublicRoomMeta(room),
+        participants: [],
+        signals: [],
+        polls: [],
+        whiteboardStrokes: [],
+      });
+      return;
+    }
+    if (!p && room.admittedPeerIds.has(peerId)) {
+      res.json({
+        waiting: false,
+        admitted: true,
+        room: toPublicRoomMeta(room),
+        participants: Array.from(room.participants.values()).map(toPublicParticipant),
+        signals: [],
+        polls: room.polls,
+        whiteboardStrokes: room.whiteboardStrokes.slice(-250),
+      });
+      return;
+    }
     if (p) p.lastSeenMs = Date.now();
     const signals = room.signalQueues.get(peerId) || [];
     room.signalQueues.set(peerId, []);
     res.json({
+      waiting: false,
+      room: toPublicRoomMeta(room),
       participants: Array.from(room.participants.values()).map(toPublicParticipant),
+      waitingList: Array.from(room.waitingRoom.values()).map(toPublicWaiting),
       signals,
+      polls: room.polls,
+      whiteboardStrokes: room.whiteboardStrokes.slice(-250),
+    });
+  });
+
+  // Collaborative actions (host controls, live polls, shared whiteboard) via HTTP fallback
+  app.post('/api/erp/discuss/meetings/:roomId/collab', (req, res) => {
+    const session = deps.requireMemberSession(req, res);
+    if (!session) return;
+    const roomId = sanitizeRoomId(req.params.roomId);
+    const room = rooms.get(roomId);
+    if (!room) {
+      res.status(404).json({ error: 'Phòng họp không tồn tại.' });
+      return;
+    }
+    const peerId = sanitizePeerId(req.body?.peerId);
+    const me = room.participants.get(peerId);
+    if (me) me.lastSeenMs = Date.now();
+    const actorName = me?.name || session.payload.fullName || 'Thành viên';
+    const isHost = room.hostPeerId === peerId || session.payload.role === 'manager';
+    const action = String(req.body?.action || '');
+
+    if (action === 'lock-room' && isHost) {
+      room.locked = Boolean(req.body?.locked);
+      broadcastRoomWs(room, { type: 'room:meta', room: toPublicRoomMeta(room) });
+    } else if (action === 'mute-all' && isHost) {
+      room.participants.forEach((p, pid) => {
+        if (pid !== peerId) p.micOn = false;
+      });
+      broadcastRoomWs(room, {
+        type: 'host:mute-all',
+        byName: actorName,
+        exceptPeerId: peerId,
+        participants: Array.from(room.participants.values()).map(toPublicParticipant),
+      });
+    } else if (action === 'lower-all-hands' && isHost) {
+      room.participants.forEach((p) => {
+        p.handRaised = false;
+      });
+      broadcastRoomWs(room, {
+        type: 'peer:state',
+        roomId,
+        participants: Array.from(room.participants.values()).map(toPublicParticipant),
+      });
+    } else if (action === 'poll:create') {
+      const question = clampText(req.body?.question, 180);
+      const rawOpts = Array.isArray(req.body?.options) ? req.body.options : [];
+      const opts: MeetPollOption[] = rawOpts
+        .map((label: unknown, idx: number) => ({
+          id: `opt_${idx + 1}`,
+          label: clampText(label, 80),
+          voterIds: [],
+        }))
+        .filter((o: MeetPollOption) => Boolean(o.label))
+        .slice(0, 6);
+      if (!question || opts.length < 2) {
+        res.status(400).json({ error: 'Bình chọn cần câu hỏi và ít nhất 2 lựa chọn.' });
+        return;
+      }
+      const poll: MeetPollItem = {
+        id: `poll_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`,
+        question,
+        createdBy: actorName,
+        createdAt: new Date().toISOString(),
+        closed: false,
+        options: opts,
+      };
+      room.polls = [poll, ...room.polls].slice(0, 20);
+      broadcastRoomWs(room, { type: 'polls:update', polls: room.polls });
+    } else if (action === 'poll:vote') {
+      const pollId = String(req.body?.pollId || '');
+      const optionId = String(req.body?.optionId || '');
+      const voterKey = session.payload.sub || peerId;
+      const poll = room.polls.find((item) => item.id === pollId);
+      if (poll && !poll.closed) {
+        poll.options.forEach((o) => {
+          o.voterIds = o.voterIds.filter((v) => v !== voterKey);
+          if (o.id === optionId) o.voterIds.push(voterKey);
+        });
+        broadcastRoomWs(room, { type: 'polls:update', polls: room.polls });
+      }
+    } else if (action === 'poll:close' && isHost) {
+      const poll = room.polls.find((item) => item.id === String(req.body?.pollId || ''));
+      if (poll) {
+        poll.closed = true;
+        broadcastRoomWs(room, { type: 'polls:update', polls: room.polls });
+      }
+    } else if (action === 'wb:stroke') {
+      const stroke = sanitizeStroke(req.body?.stroke, actorName);
+      if (stroke && !room.whiteboardStrokes.some((s) => s.id === stroke.id)) {
+        room.whiteboardStrokes = [...room.whiteboardStrokes.slice(-249), stroke];
+        broadcastRoomWs(room, { type: 'wb:stroke', stroke }, peerId);
+      }
+    } else if (action === 'wb:clear') {
+      room.whiteboardStrokes = [];
+      broadcastRoomWs(room, { type: 'wb:clear', byName: actorName });
+    } else if (action === 'waiting:toggle' && isHost) {
+      room.waitingRoomEnabled = Boolean(req.body?.enabled);
+      broadcastRoomWs(room, {
+        type: 'room:meta',
+        room: toPublicRoomMeta(room),
+        waiting: Array.from(room.waitingRoom.values()).map(toPublicWaiting),
+      });
+    } else if (action === 'waiting:admit' && isHost) {
+      const target = String(req.body?.targetPeerId || '');
+      const toAdmit =
+        target === 'all' ? Array.from(room.waitingRoom.keys()) : target ? [target] : [];
+      toAdmit.forEach((pid) => {
+        room.waitingRoom.delete(pid);
+        room.admittedPeerIds.add(pid);
+        sendToWaitingSocket(room, pid, { type: 'waiting:admitted', roomId });
+      });
+      broadcastRoomWs(room, {
+        type: 'waiting:update',
+        waiting: Array.from(room.waitingRoom.values()).map(toPublicWaiting),
+      });
+    } else if (action === 'waiting:deny' && isHost) {
+      const target = sanitizePeerId(req.body?.targetPeerId);
+      if (target) {
+        room.waitingRoom.delete(target);
+        sendToWaitingSocket(room, target, {
+          type: 'waiting:denied',
+          error: 'Chủ trì đã từ chối yêu cầu tham gia phòng họp.',
+        });
+        room.waitingSockets.delete(target);
+        broadcastRoomWs(room, {
+          type: 'waiting:update',
+          waiting: Array.from(room.waitingRoom.values()).map(toPublicWaiting),
+        });
+      }
+    } else if (action === 'breakout:create' && isHost) {
+      const count = Math.max(2, Math.min(6, Number(req.body?.count) || 2));
+      const autoAssign = req.body?.autoAssign !== false;
+      room.breakoutRooms = Array.from({ length: count }, (_, idx) => ({
+        id: `bo_${idx + 1}`,
+        name: `Nhóm ${idx + 1}`,
+      }));
+      room.breakoutAnnouncement = null;
+      if (autoAssign) {
+        const list = Array.from(room.participants.values());
+        list.forEach((part, idx) => {
+          part.breakoutRoomId = room.breakoutRooms[idx % room.breakoutRooms.length].id;
+        });
+      }
+      broadcastRoomWs(room, {
+        type: 'room:meta',
+        room: toPublicRoomMeta(room),
+        participants: Array.from(room.participants.values()).map(toPublicParticipant),
+      });
+    } else if (action === 'breakout:move') {
+      const targetPid = sanitizePeerId(req.body?.targetPeerId) || peerId;
+      const targetBo = String(req.body?.breakoutRoomId || '').trim();
+      const canMove = isHost || targetPid === peerId;
+      if (canMove) {
+        const p = room.participants.get(targetPid);
+        if (p && (targetBo === '' || room.breakoutRooms.some((b) => b.id === targetBo))) {
+          p.breakoutRoomId = targetBo;
+          broadcastRoomWs(room, {
+            type: 'peer:state',
+            roomId,
+            room: toPublicRoomMeta(room),
+            participants: Array.from(room.participants.values()).map(toPublicParticipant),
+          });
+        }
+      }
+    } else if (action === 'breakout:broadcast' && isHost) {
+      const text = clampText(req.body?.text, 240);
+      if (text) {
+        room.breakoutAnnouncement = {
+          id: `ba_${Date.now().toString(36)}`,
+          byName: actorName,
+          text,
+          ts: new Date().toISOString(),
+        };
+        broadcastRoomWs(room, {
+          type: 'breakout:announcement',
+          announcement: room.breakoutAnnouncement,
+          room: toPublicRoomMeta(room),
+        });
+      }
+    } else if (action === 'breakout:close' && isHost) {
+      room.breakoutRooms = [];
+      room.breakoutAnnouncement = null;
+      room.participants.forEach((part) => {
+        part.breakoutRoomId = '';
+      });
+      broadcastRoomWs(room, {
+        type: 'room:meta',
+        room: toPublicRoomMeta(room),
+        participants: Array.from(room.participants.values()).map(toPublicParticipant),
+      });
+    }
+
+    res.json({
+      ok: true,
+      room: toPublicRoomMeta(room),
+      waitingList: Array.from(room.waitingRoom.values()).map(toPublicWaiting),
+      polls: room.polls,
+      whiteboardStrokes: room.whiteboardStrokes.slice(-250),
+      participants: Array.from(room.participants.values()).map(toPublicParticipant),
     });
   });
 
@@ -394,7 +900,9 @@ export function attachMeetWebSocketServer(
           if (url.pathname !== '/ws/kova-meet') return;
 
           const token = url.searchParams.get('token') || '';
-          const payload = deps.verifyAuthToken(token);
+          const payload =
+            (token ? deps.verifyAuthToken(token) : null) ||
+            (deps.verifyUpgradeRequest ? deps.verifyUpgradeRequest(request) : null);
           if (!payload) {
             socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
             socket.destroy();
@@ -414,7 +922,7 @@ export function attachMeetWebSocketServer(
         (
           ws: MeetSocketLike,
           _req: http.IncomingMessage,
-          authPayload: { sub: string; role: string; fullName?: string }
+          authPayload: MeetAuthPayload
         ) => {
       let joinedRoomId = '';
       let joinedPeerId = '';
@@ -433,6 +941,27 @@ export function attachMeetWebSocketServer(
           const peerId = sanitizePeerId(msg.peerId);
           if (!roomId || !peerId) return;
 
+          if (isRestrictedRoom(roomId) && authPayload.role !== 'manager') {
+            ws.send(
+              JSON.stringify({
+                type: 'room:denied',
+                error: 'Phòng họp Ban Giám đốc chỉ dành cho Quản lý / Ban Điều hành.',
+              })
+            );
+            return;
+          }
+
+          const existing = rooms.get(roomId);
+          if (
+            existing &&
+            existing.locked &&
+            !existing.participants.has(peerId) &&
+            authPayload.role !== 'manager'
+          ) {
+            ws.send(JSON.stringify({ type: 'room:locked', error: 'Phòng họp hiện đang bị khóa bởi chủ trì.' }));
+            return;
+          }
+
           if (joinedRoomId && joinedPeerId && (joinedRoomId !== roomId || joinedPeerId !== peerId)) {
             removePeerFromRoom(joinedRoomId, joinedPeerId);
           }
@@ -440,16 +969,55 @@ export function attachMeetWebSocketServer(
           joinedRoomId = roomId;
           joinedPeerId = peerId;
 
-          const room = getOrCreateRoom(roomId, String(msg.channelName || ''));
+          const displayName =
+            clampText(msg.name, 80) || authPayload.fullName || 'Thành viên ROAR';
+          const room = getOrCreateRoom(roomId, String(msg.channelName || ''), peerId, displayName);
+          const isManager = authPayload.role === 'manager';
+
+          if (
+            room.waitingRoomEnabled &&
+            !room.participants.has(peerId) &&
+            !room.admittedPeerIds.has(peerId) &&
+            room.hostPeerId !== peerId &&
+            !isManager
+          ) {
+            const waiter: MeetWaitingParticipant = {
+              peerId,
+              userId: authPayload.sub,
+              name: displayName,
+              role: 'Nhân viên',
+              requestedAt: room.waitingRoom.get(peerId)?.requestedAt || new Date().toISOString(),
+              lastSeenMs: Date.now(),
+            };
+            room.waitingRoom.set(peerId, waiter);
+            room.waitingSockets.set(peerId, ws);
+            ws.send(
+              JSON.stringify({
+                type: 'waiting:status',
+                waiting: true,
+                room: toPublicRoomMeta(room),
+              })
+            );
+            broadcastRoomWs(room, {
+              type: 'waiting:update',
+              waiting: Array.from(room.waitingRoom.values()).map(toPublicWaiting),
+            });
+            return;
+          }
+
+          room.waitingRoom.delete(peerId);
+          room.waitingSockets.delete(peerId);
+
           const participant: MeetParticipantInfo = {
             peerId,
             userId: authPayload.sub,
-            name: clampText(msg.name, 80) || authPayload.fullName || 'Thành viên NEXO',
-            role: authPayload.role === 'manager' ? 'Quản lý' : 'Nhân viên',
+            name: displayName,
+            role: isManager ? 'Quản lý' : 'Nhân viên',
             micOn: msg.micOn !== false,
             camOn: Boolean(msg.camOn),
             screenSharing: Boolean(msg.screenSharing),
             handRaised: Boolean(msg.handRaised),
+            breakoutRoomId: room.participants.get(peerId)?.breakoutRoomId || '',
             joinedAt: room.participants.get(peerId)?.joinedAt || new Date().toISOString(),
             lastSeenMs: Date.now(),
           };
@@ -458,17 +1026,17 @@ export function attachMeetWebSocketServer(
           room.sockets.set(peerId, ws);
 
           const participants = Array.from(room.participants.values()).map(toPublicParticipant);
+          const waitingList = Array.from(room.waitingRoom.values()).map(toPublicWaiting);
 
-          // Deliver initial authoritative room state to joining peer
+          // Deliver initial authoritative room state + polls + whiteboard + waiting list to joining peer
           ws.send(
             JSON.stringify({
               type: 'room:state',
-              room: {
-                roomId: room.roomId,
-                channelName: room.channelName,
-                startedAt: room.startedAt,
-              },
+              room: toPublicRoomMeta(room),
               participants,
+              waitingList,
+              polls: room.polls,
+              whiteboardStrokes: room.whiteboardStrokes.slice(-250),
             })
           );
 
@@ -478,8 +1046,10 @@ export function attachMeetWebSocketServer(
             {
               type: 'peer:joined',
               roomId,
+              room: toPublicRoomMeta(room),
               peer: toPublicParticipant(participant),
               participants,
+              waitingList,
             },
             peerId
           );
@@ -491,6 +1061,7 @@ export function attachMeetWebSocketServer(
         if (!room) return;
         const me = room.participants.get(joinedPeerId);
         if (me) me.lastSeenMs = Date.now();
+        const isHost = room.hostPeerId === joinedPeerId || authPayload.role === 'manager';
 
         if (type === 'signal') {
           const targetPeerId = sanitizePeerId(msg.targetPeerId);
@@ -518,6 +1089,216 @@ export function attachMeetWebSocketServer(
             type: 'peer:state',
             roomId: joinedRoomId,
             peer: toPublicParticipant(me),
+            participants: Array.from(room.participants.values()).map(toPublicParticipant),
+          });
+          return;
+        }
+
+        if (type === 'host:mute-all' && isHost) {
+          room.participants.forEach((p, pid) => {
+            if (pid !== joinedPeerId) p.micOn = false;
+          });
+          broadcastRoomWs(room, {
+            type: 'host:mute-all',
+            byName: me?.name || 'Chủ trì',
+            exceptPeerId: joinedPeerId,
+            participants: Array.from(room.participants.values()).map(toPublicParticipant),
+          });
+          return;
+        }
+
+        if (type === 'host:lower-all-hands' && isHost) {
+          room.participants.forEach((p) => {
+            p.handRaised = false;
+          });
+          broadcastRoomWs(room, {
+            type: 'peer:state',
+            roomId: joinedRoomId,
+            participants: Array.from(room.participants.values()).map(toPublicParticipant),
+          });
+          return;
+        }
+
+        if (type === 'host:lock-room' && isHost) {
+          room.locked = Boolean(msg.locked);
+          broadcastRoomWs(room, { type: 'room:meta', room: toPublicRoomMeta(room) });
+          return;
+        }
+
+        if (type === 'poll:create') {
+          const question = clampText(msg.question, 180);
+          const rawOpts = Array.isArray(msg.options) ? msg.options : [];
+          const opts: MeetPollOption[] = rawOpts
+            .map((label: unknown, idx: number) => ({
+              id: `opt_${idx + 1}`,
+              label: clampText(label, 80),
+              voterIds: [],
+            }))
+            .filter((o: MeetPollOption) => Boolean(o.label))
+            .slice(0, 6);
+          if (!question || opts.length < 2) return;
+          const poll: MeetPollItem = {
+            id: `poll_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`,
+            question,
+            createdBy: me?.name || authPayload.fullName || 'Thành viên',
+            createdAt: new Date().toISOString(),
+            closed: false,
+            options: opts,
+          };
+          room.polls = [poll, ...room.polls].slice(0, 20);
+          broadcastRoomWs(room, { type: 'polls:update', polls: room.polls });
+          return;
+        }
+
+        if (type === 'poll:vote') {
+          const pollId = String(msg.pollId || '');
+          const optionId = String(msg.optionId || '');
+          const voterKey = authPayload.sub || joinedPeerId;
+          const poll = room.polls.find((item) => item.id === pollId);
+          if (poll && !poll.closed) {
+            poll.options.forEach((o) => {
+              o.voterIds = o.voterIds.filter((v) => v !== voterKey);
+              if (o.id === optionId) o.voterIds.push(voterKey);
+            });
+            broadcastRoomWs(room, { type: 'polls:update', polls: room.polls });
+          }
+          return;
+        }
+
+        if (type === 'poll:close' && isHost) {
+          const poll = room.polls.find((item) => item.id === String(msg.pollId || ''));
+          if (poll) {
+            poll.closed = true;
+            broadcastRoomWs(room, { type: 'polls:update', polls: room.polls });
+          }
+          return;
+        }
+
+        if (type === 'wb:stroke') {
+          const stroke = sanitizeStroke(msg.stroke, me?.name || 'Thành viên');
+          if (stroke && !room.whiteboardStrokes.some((s) => s.id === stroke.id)) {
+            room.whiteboardStrokes = [...room.whiteboardStrokes.slice(-249), stroke];
+            broadcastRoomWs(room, { type: 'wb:stroke', stroke }, joinedPeerId);
+          }
+          return;
+        }
+
+        if (type === 'wb:clear') {
+          room.whiteboardStrokes = [];
+          broadcastRoomWs(room, { type: 'wb:clear', byName: me?.name || 'Thành viên' });
+          return;
+        }
+
+        if (type === 'waiting:toggle' && isHost) {
+          room.waitingRoomEnabled = Boolean(msg.enabled);
+          broadcastRoomWs(room, {
+            type: 'room:meta',
+            room: toPublicRoomMeta(room),
+            waiting: Array.from(room.waitingRoom.values()).map(toPublicWaiting),
+          });
+          return;
+        }
+
+        if (type === 'waiting:admit' && isHost) {
+          const target = String(msg.targetPeerId || '');
+          const toAdmit =
+            target === 'all' ? Array.from(room.waitingRoom.keys()) : target ? [target] : [];
+          toAdmit.forEach((pid) => {
+            room.waitingRoom.delete(pid);
+            room.admittedPeerIds.add(pid);
+            sendToWaitingSocket(room, pid, { type: 'waiting:admitted', roomId: joinedRoomId });
+          });
+          broadcastRoomWs(room, {
+            type: 'waiting:update',
+            waiting: Array.from(room.waitingRoom.values()).map(toPublicWaiting),
+          });
+          return;
+        }
+
+        if (type === 'waiting:deny' && isHost) {
+          const target = sanitizePeerId(msg.targetPeerId);
+          if (target) {
+            room.waitingRoom.delete(target);
+            sendToWaitingSocket(room, target, {
+              type: 'waiting:denied',
+              error: 'Chủ trì đã từ chối yêu cầu tham gia phòng họp.',
+            });
+            room.waitingSockets.delete(target);
+            broadcastRoomWs(room, {
+              type: 'waiting:update',
+              waiting: Array.from(room.waitingRoom.values()).map(toPublicWaiting),
+            });
+          }
+          return;
+        }
+
+        if (type === 'breakout:create' && isHost) {
+          const count = Math.max(2, Math.min(6, Number(msg.count) || 2));
+          const autoAssign = msg.autoAssign !== false;
+          room.breakoutRooms = Array.from({ length: count }, (_, idx) => ({
+            id: `bo_${idx + 1}`,
+            name: `Nhóm ${idx + 1}`,
+          }));
+          room.breakoutAnnouncement = null;
+          if (autoAssign) {
+            const list = Array.from(room.participants.values());
+            list.forEach((part, idx) => {
+              part.breakoutRoomId = room.breakoutRooms[idx % room.breakoutRooms.length].id;
+            });
+          }
+          broadcastRoomWs(room, {
+            type: 'room:meta',
+            room: toPublicRoomMeta(room),
+            participants: Array.from(room.participants.values()).map(toPublicParticipant),
+          });
+          return;
+        }
+
+        if (type === 'breakout:move') {
+          const targetPid = sanitizePeerId(msg.targetPeerId) || joinedPeerId;
+          const targetBo = String(msg.breakoutRoomId || '').trim();
+          if (isHost || targetPid === joinedPeerId) {
+            const p = room.participants.get(targetPid);
+            if (p && (targetBo === '' || room.breakoutRooms.some((b) => b.id === targetBo))) {
+              p.breakoutRoomId = targetBo;
+              broadcastRoomWs(room, {
+                type: 'peer:state',
+                roomId: joinedRoomId,
+                room: toPublicRoomMeta(room),
+                participants: Array.from(room.participants.values()).map(toPublicParticipant),
+              });
+            }
+          }
+          return;
+        }
+
+        if (type === 'breakout:broadcast' && isHost) {
+          const text = clampText(msg.text, 240);
+          if (text) {
+            room.breakoutAnnouncement = {
+              id: `ba_${Date.now().toString(36)}`,
+              byName: me?.name || 'Chủ trì',
+              text,
+              ts: new Date().toISOString(),
+            };
+            broadcastRoomWs(room, {
+              type: 'breakout:announcement',
+              announcement: room.breakoutAnnouncement,
+              room: toPublicRoomMeta(room),
+            });
+          }
+          return;
+        }
+
+        if (type === 'breakout:close' && isHost) {
+          room.breakoutRooms = [];
+          room.breakoutAnnouncement = null;
+          room.participants.forEach((part) => {
+            part.breakoutRoomId = '';
+          });
+          broadcastRoomWs(room, {
+            type: 'room:meta',
+            room: toPublicRoomMeta(room),
             participants: Array.from(room.participants.values()).map(toPublicParticipant),
           });
           return;

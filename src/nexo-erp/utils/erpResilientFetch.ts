@@ -816,12 +816,18 @@ function waitMs(ms: number): Promise<void> {
 }
 
 export async function erpResilientFetch(input: string, init: RequestInit = {}): Promise<Response> {
+  const isLiveMeetApi =
+    input.startsWith('/api/erp/discuss/meetings') ||
+    input.startsWith('/api/meet');
+  if (isLiveMeetApi) {
+    return fetch(input, init);
+  }
+
   const isErpApi =
     input.startsWith('/api/erp') ||
     input.startsWith('/api/pos-chain-pro') ||
     input.startsWith('/api/wms-3pl') ||
-    input.startsWith('/api/nexo-') ||
-    input.startsWith('/api/meet');
+    input.startsWith('/api/nexo-');
 
   if (!isErpApi) {
     return fetch(input, init);

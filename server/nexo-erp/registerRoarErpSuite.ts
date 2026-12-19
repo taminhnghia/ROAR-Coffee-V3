@@ -6,9 +6,11 @@ import type express from 'express';
 import { GoogleGenAI } from '@google/genai';
 import {
   type AuthedRequest,
+  parseCookies,
   SESSION_COOKIE_NAME,
   signSessionToken,
   verifyPassword,
+  verifySessionToken,
 } from '../auth.ts';
 import { ACTIVE_DATA_DIR, db as roarDb } from '../db.ts';
 import type {
@@ -2583,6 +2585,230 @@ export function registerRoarErpSuite(
     ...coreDeps,
     readMembers,
   });
+  app.post('/api/erp/discuss/ensure-defaults', (req, res) => {
+    if (!requireMemberSession(req, res)) return;
+    try {
+      const state = loadHydratedErpState();
+      const nowIso = new Date().toISOString();
+      const defaults = [
+        { id: 'ch_general', slug: 'thong-bao-chung', name: 'Thông báo chung', description: 'Tin nội bộ toàn công ty ROAR COFFEE & lịch họp giao ban' },
+        { id: 'ch_sales', slug: 'kinh-doanh-b2b', name: 'Phòng Kinh doanh B2B', description: 'Chốt đơn đại lý, báo giá quán café & điều phối mẫu thử' },
+        { id: 'ch_ops', slug: 'kho-rang-xay', name: 'Kho & Xưởng Rang xay', description: 'Cập nhật mẻ rang, tồn kho SKU & lịch giao hàng' },
+        { id: 'ch_finance', slug: 'tai-chinh-ke-toan', name: 'Tài chính - Kế toán', description: 'Đối soát công nợ 131/331, duyệt chi & hóa đơn VAT' },
+      ];
+      const existing = Array.isArray(state.discussChannels) ? [...state.discussChannels] : [];
+      let added = 0;
+      for (const ch of defaults) {
+        if (!existing.some((e) => e.id === ch.id || e.slug === ch.slug)) {
+          existing.push(ch);
+          added++;
+        }
+      }
+      state.discussChannels = existing;
+      if (added > 0 && (!state.discussMessages || state.discussMessages.length === 0)) {
+        state.discussMessages = [
+          {
+            id: `dm_welcome_${Date.now()}`,
+            channelId: 'ch_general',
+            senderName: 'Ban Giám đốc ROAR',
+            senderRole: 'Quản trị',
+            content: 'Chào mừng đội ngũ đến với kênh Thảo luận & Họp Video trực tuyến ROAR Meet! Bấm "Họp Video" hoặc tạo phòng họp nhanh ở thanh phía trên để trao đổi trực tiếp.',
+            referenceTag: 'HOP-VIDEO',
+            createdAt: nowIso,
+          },
+        ];
+      }
+      writeJsonFile(ERP_SUITE_STATE_FILE, state);
+      res.json({ ok: true, added, state });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : 'Không thể khởi tạo kênh thảo luận.' });
+    }
+  });
+
+  app.post('/api/erp/discuss/meetings/ai-summarize', async (req, res) => {
+    const session = requireMemberSession(req, res);
+    if (!session) return;
+    const apiKey = String(process.env.GEMINI_API_KEY || '').trim();
+    if (!apiKey) {
+      res.status(503).json({
+        error: 'GEMINI_API_KEY chưa được thiết lập trên máy chủ. Vui lòng kiểm tra trong Settings > Secrets.',
+      });
+      return;
+    }
+    try {
+      const roomName = String(req.body?.roomName || 'Cuộc họp ROAR Meet').trim().slice(0, 120);
+      const roomId = String(req.body?.roomId || '').trim().slice(0, 64);
+      const notes = String(req.body?.notes || '').trim().slice(0, 12000);
+      const chatMessages = Array.isArray(req.body?.chatMessages)
+        ? req.body.chatMessages
+            .slice(-40)
+            .map((m: { senderName?: string; content?: string }) =>
+              `${String(m?.senderName || 'Thành viên').slice(0, 50)}: ${String(m?.content || '').slice(0, 300)}`
+            )
+            .join('\n')
+        : '';
+      const attendees = Array.isArray(req.body?.attendees)
+        ? req.body.attendees.slice(0, 30).map((a: unknown) => String(a || '').slice(0, 60)).filter(Boolean).join(', ')
+        : '';
+
+      if (!notes && !chatMessages) {
+        res.status(400).json({ error: 'Vui lòng nhập ghi chú cuộc họp hoặc có tin nhắn trao đổi trước khi tóm tắt.' });
+        return;
+      }
+
+      const ai = new GoogleGenAI({
+        apiKey,
+        httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+      });
+
+      const todayStr = new Date().toISOString().slice(0, 10);
+      const prompt = [
+        `Hãy tóm tắt biên bản cuộc họp và trích xuất các đầu việc cần thực hiện (Action Items) bằng tiếng Việt rõ ràng, súc tích cho hệ thống ROAR COFFEE ERP.`,
+        `Phòng họp: ${roomName} (${roomId})`,
+        `Ngày họp: ${todayStr}`,
+        attendees ? `Thành viên tham dự: ${attendees}` : '',
+        notes ? `Ghi chú họp:\n${notes}` : '',
+        chatMessages ? `Trao đổi trong cuộc họp:\n${chatMessages}` : '',
+      ]
+        .filter(Boolean)
+        .join('\n\n');
+
+      const interaction = await ai.interactions.create({
+        model: 'gemini-helium',
+        system_instruction:
+          'Bạn là thư ký điều hành của ROAR COFFEE ERP. Hãy trả về JSON thuần theo đúng schema: summary (tóm tắt 2-4 câu ngắn gọn), decisions (danh sách các quyết định chính đã chốt), và actionItems (danh sách đầu việc cụ thể gồm title, assigneeName, dueDate dạng YYYY-MM-DD, priority là high|medium|low). Không bịa thông tin không có trong ghi chú/chat; nếu thiếu ngày hạn chót hãy đề xuất +2 ngày so với ngày họp.',
+        input: prompt,
+        store: false,
+        response_format: {
+          type: 'text',
+          mime_type: 'application/json',
+          schema: {
+            type: 'object',
+            properties: {
+              summary: { type: 'string' },
+              decisions: { type: 'array', items: { type: 'string' } },
+              actionItems: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  properties: {
+                    title: { type: 'string' },
+                    assigneeName: { type: 'string' },
+                    dueDate: { type: 'string' },
+                    priority: { type: 'string' },
+                  },
+                  required: ['title', 'assigneeName', 'dueDate', 'priority'],
+                },
+              },
+            },
+            required: ['summary', 'decisions', 'actionItems'],
+          },
+        },
+      });
+
+      const rawJson = interaction.output_text?.trim() || '{}';
+      const parsed = JSON.parse(rawJson) as {
+        summary?: string;
+        decisions?: string[];
+        actionItems?: Array<{ title?: string; assigneeName?: string; dueDate?: string; priority?: string }>;
+      };
+
+      const defaultDue = new Date(Date.now() + 2 * 86400_000).toISOString().slice(0, 10);
+      res.json({
+        ok: true,
+        summary: String(parsed.summary || '').trim(),
+        decisions: Array.isArray(parsed.decisions)
+          ? parsed.decisions.map((d) => String(d || '').trim()).filter(Boolean).slice(0, 10)
+          : [],
+        actionItems: Array.isArray(parsed.actionItems)
+          ? parsed.actionItems
+              .map((a) => ({
+                title: String(a?.title || '').trim().slice(0, 220),
+                assigneeName: String(a?.assigneeName || '').trim().slice(0, 80) || session.payload.fullName || 'Chưa phân công',
+                dueDate: /^\d{4}-\d{2}-\d{2}$/.test(String(a?.dueDate || ''))
+                  ? String(a.dueDate)
+                  : defaultDue,
+                priority: a?.priority === 'high' || a?.priority === 'low' ? a.priority : 'medium',
+              }))
+              .filter((a) => Boolean(a.title))
+              .slice(0, 12)
+          : [],
+      });
+    } catch (err) {
+      res.status(502).json({
+        error: err instanceof Error ? err.message : 'Không thể tạo tóm tắt biên bản bằng AI lúc này.',
+      });
+    }
+  });
+
+  app.post('/api/erp/discuss/meetings/commit-actions', (req, res) => {
+    const session = requireMemberSession(req, res);
+    if (!session) return;
+    try {
+      const roomId = String(req.body?.roomId || 'roar_meet').trim().replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64) || 'roar_meet';
+      const roomName = String(req.body?.roomName || roomId).trim().slice(0, 100);
+      const items = Array.isArray(req.body?.items) ? req.body.items : [];
+      if (items.length === 0) {
+        res.status(400).json({ error: 'Vui lòng chọn ít nhất 1 đầu việc để chuyển vào ERP.' });
+        return;
+      }
+
+      const state = loadHydratedErpState();
+      const nowIso = new Date().toISOString();
+      const defaultDue = new Date(Date.now() + 2 * 86400_000).toISOString().slice(0, 10);
+      const recordCode = `HOP-${roomId.slice(-6).toUpperCase()}`;
+      const actor = session.payload.fullName || 'Thành viên ROAR';
+      const existing = Array.isArray(state.scheduledActivities) ? [...state.scheduledActivities] : [];
+      const created: typeof existing = [];
+
+      for (const raw of items.slice(0, 15)) {
+        const title = String(raw?.title || '').trim().slice(0, 220);
+        if (!title) continue;
+        const assigneeName = String(raw?.assigneeName || '').trim().slice(0, 80) || actor;
+        const dueDate = /^\d{4}-\d{2}-\d{2}$/.test(String(raw?.dueDate || ''))
+          ? String(raw.dueDate)
+          : defaultDue;
+        const act = {
+          id: `sact_meet_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+          module: 'discuss' as const,
+          recordId: `meet:${roomId}`,
+          recordCode,
+          activityType: 'todo' as const,
+          summary: `[${roomName}] ${title}`,
+          dueDate,
+          assigneeName,
+          status: 'open' as const,
+          createdBy: actor,
+          createdAt: nowIso,
+        };
+        created.push(act);
+      }
+
+      if (created.length === 0) {
+        res.status(400).json({ error: 'Danh sách đầu việc không hợp lệ.' });
+        return;
+      }
+
+      state.scheduledActivities = [...created, ...existing].slice(0, 500);
+      state.activityLogs = [
+        {
+          id: `log_meet_${Date.now().toString(36)}`,
+          module: 'discuss' as const,
+          recordCode,
+          actorName: actor,
+          summary: `Chuyển ${created.length} đầu việc từ cuộc họp "${roomName}" vào danh sách Công việc ERP`,
+          createdAt: nowIso,
+        },
+        ...(Array.isArray(state.activityLogs) ? state.activityLogs : []),
+      ].slice(0, 400);
+
+      writeJsonFile(ERP_SUITE_STATE_FILE, state);
+      res.status(201).json({ ok: true, count: created.length, created, state });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : 'Không thể lưu đầu việc vào ERP.' });
+    }
+  });
+
   registerMeetHttpRoutes(app, {
     requireMemberSession,
     verifyAuthToken,
@@ -2629,6 +2855,28 @@ export function registerRoarErpSuite(
     attachMeetWebSocketServer(httpServer, {
       requireMemberSession,
       verifyAuthToken,
+      verifyUpgradeRequest: (req) => {
+        try {
+          const cookies = parseCookies(req.headers.cookie);
+          const sessionCookie = cookies[SESSION_COOKIE_NAME];
+          const session = verifySessionToken(sessionCookie);
+          if (!session || session.role !== 'admin') return null;
+          const dbUser = roarDb
+            .prepare('SELECT id, email, full_name, role, admin_role FROM users WHERE id = ?')
+            .get(session.userId) as
+            | { id: number; email: string; full_name?: string; role: string; admin_role?: string }
+            | undefined;
+          if (!dbUser || dbUser.role !== 'admin') return null;
+          return {
+            sub: `roar_user_${dbUser.id}`,
+            role: 'manager',
+            fullName: dbUser.full_name || 'ROAR Coffee Admin',
+            email: dbUser.email,
+          };
+        } catch {
+          return null;
+        }
+      },
     });
   }
 }

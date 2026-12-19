@@ -1,25 +1,43 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
+  BarChart3,
   Check,
+  Circle,
+  Clock,
   Copy,
+  Download,
+  Eraser,
   FileText,
   Hand,
+  Layers,
   LayoutGrid,
+  Lock,
   Maximize2,
   MessageSquare,
   Mic,
   MicOff,
   Minimize2,
   MonitorUp,
+  PenTool,
   PhoneOff,
   Pin,
+  Plus,
   RefreshCw,
   Send,
   Settings,
+  ShieldAlert,
   Smile,
+  Sparkles,
+  Square,
+  Trash2,
+  Unlock,
+  UserCheck,
   Users,
+  UserX,
   Video,
   VideoOff,
+  VolumeX,
   X,
 } from 'lucide-react';
 import type { ErpDiscussMessage } from '../../types/erpTypes';
@@ -34,8 +52,70 @@ export interface MeetParticipant {
   camOn: boolean;
   screenSharing: boolean;
   handRaised: boolean;
+  breakoutRoomId?: string;
   joinedAt: string;
 }
+
+interface MeetWaitingParticipant {
+  peerId: string;
+  userId: string;
+  name: string;
+  role: string;
+  requestedAt: string;
+}
+
+interface MeetBreakoutRoom {
+  id: string;
+  name: string;
+}
+
+interface MeetRoomMeta {
+  roomId: string;
+  channelName: string;
+  startedAt: string;
+  hostPeerId: string;
+  hostName: string;
+  locked: boolean;
+  restricted?: boolean;
+  waitingRoomEnabled?: boolean;
+  breakoutRooms?: MeetBreakoutRoom[];
+  breakoutAnnouncement?: { id: string; byName: string; text: string; ts: string } | null;
+}
+
+interface MeetPollOption {
+  id: string;
+  label: string;
+  voterIds: string[];
+}
+
+interface MeetPollItem {
+  id: string;
+  question: string;
+  createdBy: string;
+  createdAt: string;
+  closed: boolean;
+  options: MeetPollOption[];
+}
+
+interface MeetWhiteboardStroke {
+  id: string;
+  color: string;
+  width: number;
+  points: Array<{ x: number; y: number }>;
+  author: string;
+}
+
+interface AiActionItemDraft {
+  id: string;
+  title: string;
+  assigneeName: string;
+  dueDate: string;
+  priority: 'high' | 'medium' | 'low';
+  selected: boolean;
+}
+
+type LocalBgFilter = 'none' | 'blur' | 'roar_studio';
+type SideTab = 'none' | 'chat' | 'people' | 'breakout' | 'polls' | 'whiteboard' | 'minutes' | 'devices';
 
 interface FloatingReaction {
   id: string;
@@ -64,6 +144,8 @@ const RTC_CONFIG: RTCConfiguration = {
 
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
 const QUICK_EMOJIS = ['👍', '👏', '❤️', '🎉'];
+const WB_COLORS = ['#00552B', '#C6A667', '#DC2626', '#2563EB', '#111827'];
+const WB_WIDTHS = [2, 4, 8];
 
 const VideoStreamTile: React.FC<{
   stream: MediaStream | null;
@@ -78,6 +160,7 @@ const VideoStreamTile: React.FC<{
   isSpeaking?: boolean;
   isLocal?: boolean;
   isPinned?: boolean;
+  bgFilter?: LocalBgFilter;
   onPin?: () => void;
 }> = ({
   stream,
@@ -92,6 +175,7 @@ const VideoStreamTile: React.FC<{
   isSpeaking = false,
   isLocal = false,
   isPinned = false,
+  bgFilter = 'none',
   onPin,
 }) => {
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -146,15 +230,34 @@ const VideoStreamTile: React.FC<{
       {!muted && <audio ref={audioRef} autoPlay playsInline />}
 
       {hasLiveVideo ? (
-        <video
-          ref={videoRef}
-          autoPlay
-          playsInline
-          muted={muted}
-          className={`h-full w-full ${
-            screenSharing ? 'object-contain bg-black' : 'object-cover'
-          } ${mirror && !screenSharing ? '-scale-x-100' : ''}`}
-        />
+        <>
+          <video
+            ref={videoRef}
+            autoPlay
+            playsInline
+            muted={muted}
+            className={`h-full w-full ${
+              screenSharing ? 'object-contain bg-black' : 'object-cover'
+            } ${mirror && !screenSharing ? '-scale-x-100' : ''} ${
+              isLocal && !screenSharing && bgFilter === 'roar_studio'
+                ? 'contrast-[1.06] saturate-[1.08] brightness-[1.03]'
+                : ''
+            }`}
+          />
+          {isLocal && !screenSharing && bgFilter === 'blur' && (
+            <div
+              className="pointer-events-none absolute inset-0 backdrop-blur-[10px]"
+              style={{
+                maskImage: 'radial-gradient(ellipse 46% 62% at 50% 48%, transparent 56%, black 96%)',
+                WebkitMaskImage:
+                  'radial-gradient(ellipse 46% 62% at 50% 48%, transparent 56%, black 96%)',
+              }}
+            />
+          )}
+          {isLocal && !screenSharing && bgFilter === 'roar_studio' && (
+            <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_center,transparent_52%,rgba(0,61,37,0.58)_100%)]" />
+          )}
+        </>
       ) : (
         <div className="flex flex-col items-center justify-center gap-2.5 p-6 text-center">
           <div
@@ -244,10 +347,43 @@ export const InternalVideoMeetingModal: React.FC<InternalVideoMeetingModalProps>
   const useHttpFallbackRef = useRef<boolean>(false);
   const pollTimerRef = useRef<number | null>(null);
   const cleanedUpRef = useRef<boolean>(false);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const recordedChunksRef = useRef<Blob[]>([]);
+  const recordTimerRef = useRef<number | null>(null);
+  const wbCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const wbDrawingRef = useRef<{
+    active: boolean;
+    stroke: MeetWhiteboardStroke | null;
+  }>({ active: false, stroke: null });
+  const shortcutHandlersRef = useRef<{
+    toggleMic: () => void;
+    toggleCam: () => void;
+    toggleHand: () => void;
+  }>({ toggleMic: () => {}, toggleCam: () => {}, toggleHand: () => {} });
+
+  const rtcConfigRef = useRef<RTCConfiguration>(RTC_CONFIG);
 
   const [localStream, setLocalStream] = useState<MediaStream | null>(null);
   const [remoteStreams, setRemoteStreams] = useState<Record<string, MediaStream>>({});
   const [participants, setParticipants] = useState<MeetParticipant[]>([]);
+  const [waitingList, setWaitingList] = useState<MeetWaitingParticipant[]>([]);
+  const [inWaitingRoom, setInWaitingRoom] = useState<boolean>(false);
+  const [accessDeniedMsg, setAccessDeniedMsg] = useState<string | null>(null);
+  const [turnReady, setTurnReady] = useState<boolean>(false);
+  const [roomMeta, setRoomMeta] = useState<MeetRoomMeta | null>(null);
+  const [breakoutCountDraft, setBreakoutCountDraft] = useState<number>(2);
+  const [breakoutBroadcastText, setBreakoutBroadcastText] = useState<string>('');
+  const [polls, setPolls] = useState<MeetPollItem[]>([]);
+  const [myVotes, setMyVotes] = useState<Record<string, string>>({});
+  const [pollQuestion, setPollQuestion] = useState<string>('');
+  const [pollOptionsDraft, setPollOptionsDraft] = useState<string[]>(['', '']);
+  const [wbStrokes, setWbStrokes] = useState<MeetWhiteboardStroke[]>([]);
+  const [wbColor, setWbColor] = useState<string>('#00552B');
+  const [wbWidth, setWbWidth] = useState<number>(4);
+  const [bgFilter, setBgFilter] = useState<LocalBgFilter>('none');
+  const [isRecording, setIsRecording] = useState<boolean>(false);
+  const [recordSec, setRecordSec] = useState<number>(0);
+
   const [micOn, setMicOn] = useState<boolean>(false);
   const [camOn, setCamOn] = useState<boolean>(false);
   const [screenSharing, setScreenSharing] = useState<boolean>(false);
@@ -256,7 +392,7 @@ export const InternalVideoMeetingModal: React.FC<InternalVideoMeetingModalProps>
   const [mediaNotice, setMediaNotice] = useState<string | null>(null);
   const [transportLabel, setTransportLabel] = useState<string>('Đang kết nối phòng họp...');
   const [minimized, setMinimized] = useState<boolean>(false);
-  const [sideTab, setSideTab] = useState<'none' | 'chat' | 'people' | 'minutes' | 'devices'>('none');
+  const [sideTab, setSideTab] = useState<SideTab>('none');
   const [pinnedPeerId, setPinnedPeerId] = useState<string | null>(null);
   const [copiedLink, setCopiedLink] = useState<boolean>(false);
   const [elapsedSec, setElapsedSec] = useState<number>(0);
@@ -266,6 +402,13 @@ export const InternalVideoMeetingModal: React.FC<InternalVideoMeetingModalProps>
   const [minutesDraft, setMinutesDraft] = useState<string>('');
   const [savingMinutes, setSavingMinutes] = useState<boolean>(false);
   const [minutesSavedOk, setMinutesSavedOk] = useState<boolean>(false);
+  const [aiSummarizing, setAiSummarizing] = useState<boolean>(false);
+  const [aiError, setAiError] = useState<string | null>(null);
+  const [aiSummary, setAiSummary] = useState<string>('');
+  const [aiDecisions, setAiDecisions] = useState<string[]>([]);
+  const [aiActions, setAiActions] = useState<AiActionItemDraft[]>([]);
+  const [committingActions, setCommittingActions] = useState<boolean>(false);
+  const [actionsCommittedMsg, setActionsCommittedMsg] = useState<string | null>(null);
 
   // Device lists
   const [audioInputs, setAudioInputs] = useState<MediaDeviceInfo[]>([]);
@@ -361,6 +504,48 @@ export const InternalVideoMeetingModal: React.FC<InternalVideoMeetingModalProps>
     [roomId]
   );
 
+  // Send collaborative room action (host controls, polls, whiteboard) via WS or HTTP fallback
+  const sendCollabAction = useCallback(
+    async (
+      wsType: string,
+      httpAction: string,
+      payload: Record<string, unknown> = {}
+    ) => {
+      const ws = wsRef.current;
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: wsType, ...payload }));
+        return;
+      }
+      const res = await memberAuthFetch(
+        `/api/erp/discuss/meetings/${encodeURIComponent(roomId)}/collab`,
+        {
+          method: 'POST',
+          headers: JSON_HEADERS,
+          body: JSON.stringify({
+            peerId: peerIdRef.current,
+            action: httpAction,
+            ...payload,
+          }),
+        }
+      ).catch(() => null);
+      if (res && res.ok) {
+        const data = await res.json().catch(() => null);
+        if (data?.room) setRoomMeta(data.room as MeetRoomMeta);
+        if (Array.isArray(data?.polls)) setPolls(data.polls as MeetPollItem[]);
+        if (Array.isArray(data?.whiteboardStrokes)) {
+          setWbStrokes(data.whiteboardStrokes as MeetWhiteboardStroke[]);
+        }
+        if (Array.isArray(data?.participants)) {
+          setParticipants(data.participants as MeetParticipant[]);
+        }
+        if (Array.isArray(data?.waitingList)) {
+          setWaitingList(data.waitingList as MeetWaitingParticipant[]);
+        }
+      }
+    },
+    [roomId]
+  );
+
   const renegotiateWithPeer = useCallback(
     async (remotePeerId: string, pc: RTCPeerConnection) => {
       try {
@@ -403,7 +588,7 @@ export const InternalVideoMeetingModal: React.FC<InternalVideoMeetingModalProps>
       const existing = pcsRef.current.get(remotePeerId);
       if (existing) return existing;
 
-      const pc = new RTCPeerConnection(RTC_CONFIG);
+      const pc = new RTCPeerConnection(rtcConfigRef.current);
 
       // Attach current active stream tracks (audio from localStream + video from screen or camera)
       const audioTrack = localStreamRef.current?.getAudioTracks()[0] || null;
@@ -461,7 +646,10 @@ export const InternalVideoMeetingModal: React.FC<InternalVideoMeetingModalProps>
   const reconcilePeerConnections = useCallback(
     async (list: MeetParticipant[]) => {
       const myId = peerIdRef.current;
-      const activeIds = new Set(list.map((p) => p.peerId));
+      const me = list.find((p) => p.peerId === myId);
+      const myBreakout = me?.breakoutRoomId || '';
+      const sameRoomPeers = list.filter((p) => (p.breakoutRoomId || '') === myBreakout);
+      const activeIds = new Set(sameRoomPeers.map((p) => p.peerId));
 
       Array.from(pcsRef.current.keys()).forEach((pid) => {
         if (!activeIds.has(pid)) {
@@ -470,7 +658,7 @@ export const InternalVideoMeetingModal: React.FC<InternalVideoMeetingModalProps>
       });
 
       // Deterministic initiator rule prevents SDP glare
-      for (const p of list) {
+      for (const p of sameRoomPeers) {
         if (p.peerId === myId) continue;
         if (!pcsRef.current.has(p.peerId) && myId > p.peerId) {
           const pc = getOrCreatePeerConnection(p.peerId);
@@ -685,10 +873,32 @@ export const InternalVideoMeetingModal: React.FC<InternalVideoMeetingModalProps>
 
       if (joinRes && joinRes.ok) {
         const data = await joinRes.json();
-        if (!cancelled && Array.isArray(data.participants)) {
-          setParticipants(data.participants);
-          reconcilePeerConnections(data.participants);
+        if (!cancelled) {
+          if (data.room) setRoomMeta(data.room as MeetRoomMeta);
+          if (data.waiting) {
+            setInWaitingRoom(true);
+            setMediaNotice(null);
+          } else {
+            setInWaitingRoom(false);
+            if (Array.isArray(data.waitingList)) {
+              setWaitingList(data.waitingList as MeetWaitingParticipant[]);
+            }
+            if (Array.isArray(data.polls)) setPolls(data.polls as MeetPollItem[]);
+            if (Array.isArray(data.whiteboardStrokes)) {
+              setWbStrokes(data.whiteboardStrokes as MeetWhiteboardStroke[]);
+            }
+            if (Array.isArray(data.participants)) {
+              setParticipants(data.participants);
+              reconcilePeerConnections(data.participants);
+            }
+          }
         }
+      } else if (joinRes && joinRes.status === 403) {
+        const err = await joinRes.json().catch(() => ({}));
+        if (!cancelled) {
+          setAccessDeniedMsg(String(err?.error || 'Bạn không có quyền truy cập phòng họp này.'));
+        }
+        return;
       }
 
       if (pollTimerRef.current) window.clearInterval(pollTimerRef.current);
@@ -702,6 +912,33 @@ export const InternalVideoMeetingModal: React.FC<InternalVideoMeetingModalProps>
           );
           if (!res.ok) return;
           const data = await res.json();
+          if (data.room) setRoomMeta(data.room as MeetRoomMeta);
+          if (data.waiting) {
+            setInWaitingRoom(true);
+            return;
+          }
+          if (data.admitted) {
+            setInWaitingRoom(false);
+            await memberAuthFetch(`/api/erp/discuss/meetings/${encodeURIComponent(roomId)}/join`, {
+              method: 'POST',
+              headers: JSON_HEADERS,
+              body: JSON.stringify({
+                peerId: peerIdRef.current,
+                channelName: roomName,
+                name: currentUserName,
+                micOn: Boolean(localStreamRef.current?.getAudioTracks()[0]?.enabled),
+                camOn: Boolean(localStreamRef.current?.getVideoTracks()[0]?.enabled),
+              }),
+            }).catch(() => {});
+          }
+          setInWaitingRoom(false);
+          if (Array.isArray(data.waitingList)) {
+            setWaitingList(data.waitingList as MeetWaitingParticipant[]);
+          }
+          if (Array.isArray(data.polls)) setPolls(data.polls as MeetPollItem[]);
+          if (Array.isArray(data.whiteboardStrokes)) {
+            setWbStrokes(data.whiteboardStrokes as MeetWhiteboardStroke[]);
+          }
           if (Array.isArray(data.participants)) {
             setParticipants(data.participants);
             reconcilePeerConnections(data.participants);
@@ -718,6 +955,20 @@ export const InternalVideoMeetingModal: React.FC<InternalVideoMeetingModalProps>
     };
 
     const boot = async () => {
+      // Load server-provided STUN/TURN ICE config before peer connections are created
+      try {
+        const iceRes = await memberAuthFetch('/api/erp/discuss/meetings/ice-config');
+        if (iceRes.ok) {
+          const iceData = await iceRes.json();
+          if (Array.isArray(iceData?.iceServers) && iceData.iceServers.length > 0) {
+            rtcConfigRef.current = { iceServers: iceData.iceServers };
+            setTurnReady(Boolean(iceData.turnConfigured));
+          }
+        }
+      } catch {
+        // Fallback cleanly to default STUN list
+      }
+
       const acquired = await acquireLocalMedia(initialMode === 'video');
       if (cancelled) {
         acquired.stream?.getTracks().forEach((t) => t.stop());
@@ -729,14 +980,12 @@ export const InternalVideoMeetingModal: React.FC<InternalVideoMeetingModalProps>
       setMicOn(acquired.mic);
       setCamOn(acquired.cam);
 
+      // Always try WebSocket first — cookie-based admin sessions authenticate via same-origin roar_session cookie
       const token = getMemberToken();
-      if (!token) {
-        await startHttpFallback(acquired.mic, acquired.cam);
-        return;
-      }
-
       const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      const wsUrl = `${proto}//${window.location.host}/ws/kova-meet?token=${encodeURIComponent(token)}`;
+      const wsUrl = token
+        ? `${proto}//${window.location.host}/ws/kova-meet?token=${encodeURIComponent(token)}`
+        : `${proto}//${window.location.host}/ws/kova-meet`;
       let opened = false;
 
       try {
@@ -757,7 +1006,7 @@ export const InternalVideoMeetingModal: React.FC<InternalVideoMeetingModalProps>
         ws.onopen = () => {
           opened = true;
           window.clearTimeout(connectTimeout);
-          setTransportLabel('Kết nối trực tiếp thời gian thực');
+          setTransportLabel('Kết nối trực tiếp thời gian thực (WebSocket)');
           ws.send(
             JSON.stringify({
               type: 'join',
@@ -781,15 +1030,98 @@ export const InternalVideoMeetingModal: React.FC<InternalVideoMeetingModalProps>
             return;
           }
           const t = String(data.type || '');
+          if (data.room && typeof data.room === 'object') {
+            setRoomMeta(data.room as MeetRoomMeta);
+          }
+          if (Array.isArray(data.waitingList)) {
+            setWaitingList(data.waitingList as MeetWaitingParticipant[]);
+          }
+          if (Array.isArray(data.waiting)) {
+            setWaitingList(data.waiting as MeetWaitingParticipant[]);
+          }
+          if (t === 'room:denied' || t === 'room:locked') {
+            setAccessDeniedMsg(String(data.error || 'Phòng họp hiện không thể truy cập.'));
+            return;
+          }
+          if (t === 'waiting:status') {
+            setInWaitingRoom(Boolean(data.waiting));
+            return;
+          }
+          if (t === 'waiting:denied') {
+            setInWaitingRoom(false);
+            setAccessDeniedMsg(String(data.error || 'Chủ trì đã từ chối yêu cầu tham gia phòng họp.'));
+            return;
+          }
+          if (t === 'waiting:admitted') {
+            setInWaitingRoom(false);
+            ws.send(
+              JSON.stringify({
+                type: 'join',
+                roomId,
+                channelName: roomName,
+                peerId: peerIdRef.current,
+                name: currentUserName,
+                micOn: Boolean(localStreamRef.current?.getAudioTracks()[0]?.enabled),
+                camOn: Boolean(localStreamRef.current?.getVideoTracks()[0]?.enabled),
+                screenSharing: false,
+                handRaised: false,
+              })
+            );
+            return;
+          }
+          if (t === 'waiting:update') {
+            return;
+          }
+          if (t === 'breakout:announcement' && data.announcement) {
+            const ann = data.announcement as { byName: string; text: string };
+            setMediaNotice(`Thông báo từ ${ann.byName}: ${ann.text}`);
+            return;
+          }
+          if (t === 'room:state') {
+            setInWaitingRoom(false);
+            if (Array.isArray(data.polls)) setPolls(data.polls as MeetPollItem[]);
+            if (Array.isArray(data.whiteboardStrokes)) {
+              setWbStrokes(data.whiteboardStrokes as MeetWhiteboardStroke[]);
+            }
+          } else if (t === 'polls:update' && Array.isArray(data.polls)) {
+            setPolls(data.polls as MeetPollItem[]);
+            return;
+          } else if (t === 'wb:stroke' && data.stroke) {
+            const incoming = data.stroke as MeetWhiteboardStroke;
+            setWbStrokes((prev) =>
+              prev.some((s) => s.id === incoming.id)
+                ? prev
+                : [...prev.slice(-249), incoming]
+            );
+            return;
+          } else if (t === 'wb:clear') {
+            setWbStrokes([]);
+            return;
+          } else if (t === 'host:mute-all') {
+            if (data.exceptPeerId !== peerIdRef.current) {
+              localStreamRef.current?.getAudioTracks().forEach((tr) => {
+                tr.enabled = false;
+              });
+              setMicOn(false);
+              setMediaNotice(`Chủ trì ${String(data.byName || '')} đã tắt micro của tất cả thành viên.`);
+            }
+          }
+
           if (
             (t === 'room:state' ||
+              t === 'room:meta' ||
               t === 'peer:joined' ||
               t === 'peer:left' ||
-              t === 'peer:state') &&
+              t === 'peer:state' ||
+              t === 'host:mute-all') &&
             Array.isArray(data.participants)
           ) {
             const list = data.participants as MeetParticipant[];
             setParticipants(list);
+            const me = list.find((p) => p.peerId === peerIdRef.current);
+            if (me && t === 'peer:state') {
+              setHandRaised(me.handRaised);
+            }
             reconcilePeerConnections(list);
           } else if (t === 'signal' && data.envelope) {
             handleIncomingSignal(
@@ -825,6 +1157,17 @@ export const InternalVideoMeetingModal: React.FC<InternalVideoMeetingModalProps>
     return () => {
       cancelled = true;
       cleanedUpRef.current = true;
+      if (recordTimerRef.current) {
+        window.clearInterval(recordTimerRef.current);
+        recordTimerRef.current = null;
+      }
+      if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+        try {
+          mediaRecorderRef.current.stop();
+        } catch {
+          // ignore
+        }
+      }
       if (pollTimerRef.current) {
         window.clearInterval(pollTimerRef.current);
         pollTimerRef.current = null;
@@ -1063,11 +1406,17 @@ export const InternalVideoMeetingModal: React.FC<InternalVideoMeetingModalProps>
   };
 
   const handleSaveMinutes = async () => {
-    if (!minutesDraft.trim()) return;
+    if (!minutesDraft.trim() && !aiSummary.trim()) return;
     setSavingMinutes(true);
     const attendeeNames = allTiles.map((t) => t.name).join(', ');
-    const formatted = `[BIÊN BẢN CUỘC HỌP ${roomName}]\nThời lượng: ${formattedTime} · Tham dự: ${attendeeNames}\n\n${minutesDraft.trim()}`;
-    const ok = await onSendChannelMessage(formatted, 'BIEN-BAN-HOP');
+    const blocks = [
+      `[BIÊN BẢN CUỘC HỌP ${roomName}] [Mã phòng: ${roomId}]`,
+      `Thời lượng: ${formattedTime} · Tham dự: ${attendeeNames}`,
+      aiSummary.trim() ? `\nTóm tắt AI:\n${aiSummary.trim()}` : '',
+      aiDecisions.length > 0 ? `\nQuyết định chính:\n${aiDecisions.map((d) => `- ${d}`).join('\n')}` : '',
+      minutesDraft.trim() ? `\nGhi chú chi tiết:\n${minutesDraft.trim()}` : '',
+    ].filter(Boolean);
+    const ok = await onSendChannelMessage(blocks.join('\n'), 'BIEN-BAN-HOP');
     if (ok) {
       setMinutesDraft('');
       setMinutesSavedOk(true);
@@ -1076,15 +1425,418 @@ export const InternalVideoMeetingModal: React.FC<InternalVideoMeetingModalProps>
     setSavingMinutes(false);
   };
 
+  const handleAiSummarize = async () => {
+    setAiSummarizing(true);
+    setAiError(null);
+    setActionsCommittedMsg(null);
+    try {
+      const res = await memberAuthFetch('/api/erp/discuss/meetings/ai-summarize', {
+        method: 'POST',
+        headers: JSON_HEADERS,
+        body: JSON.stringify({
+          roomId,
+          roomName,
+          notes: minutesDraft.trim(),
+          chatMessages: channelMessages.slice(-30).map((m) => ({
+            senderName: m.senderName,
+            content: m.content,
+          })),
+          attendees: allTiles.map((t) => t.name),
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setAiError(String(data?.error || 'Không thể tóm tắt biên bản bằng AI.'));
+        return;
+      }
+      setAiSummary(String(data?.summary || ''));
+      setAiDecisions(Array.isArray(data?.decisions) ? data.decisions : []);
+      const list = Array.isArray(data?.actionItems) ? data.actionItems : [];
+      setAiActions(
+        list.map((a: { title?: string; assigneeName?: string; dueDate?: string; priority?: string }, idx: number) => ({
+          id: `ai_act_${idx}_${Date.now()}`,
+          title: String(a.title || ''),
+          assigneeName: String(a.assigneeName || currentUserName),
+          dueDate: String(a.dueDate || new Date(Date.now() + 2 * 86400_000).toISOString().slice(0, 10)),
+          priority: a.priority === 'high' || a.priority === 'low' ? a.priority : 'medium',
+          selected: true,
+        }))
+      );
+    } catch {
+      setAiError('Không thể kết nối máy chủ để chạy tóm tắt AI.');
+    } finally {
+      setAiSummarizing(false);
+    }
+  };
+
+  const handleCommitActionsToErp = async () => {
+    const chosen = aiActions.filter((a) => a.selected && a.title.trim());
+    if (chosen.length === 0) return;
+    setCommittingActions(true);
+    setAiError(null);
+    try {
+      const res = await memberAuthFetch('/api/erp/discuss/meetings/commit-actions', {
+        method: 'POST',
+        headers: JSON_HEADERS,
+        body: JSON.stringify({
+          roomId,
+          roomName,
+          items: chosen.map((a) => ({
+            title: a.title.trim(),
+            assigneeName: a.assigneeName.trim() || currentUserName,
+            dueDate: a.dueDate,
+          })),
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setAiError(String(data?.error || 'Không thể lưu đầu việc vào ERP.'));
+        return;
+      }
+      setActionsCommittedMsg(`Đã chuyển ${data.count || chosen.length} đầu việc vào danh sách Công việc ERP!`);
+      onRefreshMessages?.();
+    } catch {
+      setAiError('Lỗi kết nối khi lưu đầu việc vào ERP.');
+    } finally {
+      setCommittingActions(false);
+    }
+  };
+
+  const handleDownloadMinutes = () => {
+    const attendeeNames = allTiles.map((t) => t.name).join(', ');
+    const body = [
+      `BIÊN BẢN CUỘC HỌP: ${roomName}`,
+      `Mã phòng: ${roomId}`,
+      `Ngày: ${new Date().toLocaleString('vi-VN')}`,
+      `Thời lượng: ${formattedTime}`,
+      `Thành viên tham dự: ${attendeeNames}`,
+      '--------------------------------------------------',
+      aiSummary.trim() ? `TÓM TẮT AI:\n${aiSummary.trim()}\n` : '',
+      aiDecisions.length > 0 ? `QUYẾT ĐỊNH CHÍNH:\n${aiDecisions.map((d) => `- ${d}`).join('\n')}\n` : '',
+      minutesDraft.trim() || '(Chưa có nội dung ghi chú)',
+    ]
+      .filter(Boolean)
+      .join('\n');
+    const blob = new Blob([body], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `bien-ban-${roomId.toLowerCase()}.txt`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
+
+  // --- Host Controls (incl. Waiting Room & Breakout Rooms) ---
+  const isHost = !roomMeta?.hostPeerId || roomMeta.hostPeerId === peerIdRef.current;
+
+  const handleToggleLockRoom = () => {
+    const next = !roomMeta?.locked;
+    sendCollabAction('host:lock-room', 'lock-room', { locked: next });
+  };
+
+  const handleToggleWaitingRoom = () => {
+    const next = !roomMeta?.waitingRoomEnabled;
+    sendCollabAction('waiting:toggle', 'waiting:toggle', { enabled: next });
+  };
+
+  const handleAdmitWaiter = (targetPeerId: string) => {
+    sendCollabAction('waiting:admit', 'waiting:admit', { targetPeerId });
+  };
+
+  const handleDenyWaiter = (targetPeerId: string) => {
+    sendCollabAction('waiting:deny', 'waiting:deny', { targetPeerId });
+  };
+
+  const handleCreateBreakoutRooms = () => {
+    sendCollabAction('breakout:create', 'breakout:create', {
+      count: breakoutCountDraft,
+      autoAssign: true,
+    });
+  };
+
+  const handleMoveBreakout = (targetPeerId: string, breakoutRoomId: string) => {
+    sendCollabAction('breakout:move', 'breakout:move', { targetPeerId, breakoutRoomId });
+  };
+
+  const handleBroadcastBreakout = () => {
+    const txt = breakoutBroadcastText.trim();
+    if (!txt) return;
+    sendCollabAction('breakout:broadcast', 'breakout:broadcast', { text: txt });
+    setBreakoutBroadcastText('');
+  };
+
+  const handleCloseBreakoutRooms = () => {
+    sendCollabAction('breakout:close', 'breakout:close');
+  };
+
+  const handleMuteAll = () => {
+    sendCollabAction('host:mute-all', 'mute-all');
+  };
+
+  const handleLowerAllHands = () => {
+    setHandRaised(false);
+    sendCollabAction('host:lower-all-hands', 'lower-all-hands');
+  };
+
+  // --- Local Recording (MediaRecorder -> auto download .webm) ---
+  const handleToggleRecording = () => {
+    if (isRecording) {
+      if (recordTimerRef.current) {
+        window.clearInterval(recordTimerRef.current);
+        recordTimerRef.current = null;
+      }
+      if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+        mediaRecorderRef.current.stop();
+      }
+      setIsRecording(false);
+      return;
+    }
+
+    if (typeof MediaRecorder === 'undefined') {
+      setMediaNotice('Trình duyệt hiện tại không hỗ trợ ghi hình cuộc họp cục bộ.');
+      return;
+    }
+
+    const recStream = new MediaStream();
+    const audioTrack = localStreamRef.current?.getAudioTracks()[0];
+    const videoTrack =
+      screenStreamRef.current?.getVideoTracks()[0] ||
+      localStreamRef.current?.getVideoTracks()[0];
+    if (audioTrack && audioTrack.readyState === 'live') recStream.addTrack(audioTrack);
+    if (videoTrack && videoTrack.readyState === 'live') recStream.addTrack(videoTrack);
+
+    if (recStream.getTracks().length === 0) {
+      setMediaNotice('Vui lòng bật Micro, Camera hoặc Chia sẻ màn hình trước khi ghi hình.');
+      return;
+    }
+
+    const candidates =
+      recStream.getVideoTracks().length > 0
+        ? ['video/webm;codecs=vp8,opus', 'video/webm']
+        : ['audio/webm;codecs=opus', 'audio/webm'];
+    const mimeType = candidates.find((m) => MediaRecorder.isTypeSupported(m));
+
+    try {
+      const recorder = mimeType
+        ? new MediaRecorder(recStream, { mimeType })
+        : new MediaRecorder(recStream);
+      recordedChunksRef.current = [];
+      recorder.ondataavailable = (evt) => {
+        if (evt.data && evt.data.size > 0) {
+          recordedChunksRef.current.push(evt.data);
+        }
+      };
+      recorder.onstop = () => {
+        const blob = new Blob(recordedChunksRef.current, {
+          type: mimeType || 'video/webm',
+        });
+        if (blob.size > 0) {
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `roar-meet-${roomId.toLowerCase()}-${new Date().toISOString().slice(0, 10)}.webm`;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          URL.revokeObjectURL(url);
+        }
+        recordedChunksRef.current = [];
+        setRecordSec(0);
+      };
+      recorder.start(1000);
+      mediaRecorderRef.current = recorder;
+      setIsRecording(true);
+      setRecordSec(0);
+      recordTimerRef.current = window.setInterval(() => {
+        setRecordSec((s) => s + 1);
+      }, 1000);
+      setMediaNotice(null);
+    } catch {
+      setMediaNotice('Không thể bắt đầu ghi hình trên trình duyệt này.');
+    }
+  };
+
+  // --- Live Polls ---
+  const handleCreatePoll = async () => {
+    const q = pollQuestion.trim();
+    const opts = pollOptionsDraft.map((o) => o.trim()).filter(Boolean);
+    if (!q || opts.length < 2) return;
+    await sendCollabAction('poll:create', 'poll:create', { question: q, options: opts });
+    setPollQuestion('');
+    setPollOptionsDraft(['', '']);
+  };
+
+  const handleVotePoll = (pollId: string, optionId: string) => {
+    setMyVotes((prev) => ({ ...prev, [pollId]: optionId }));
+    sendCollabAction('poll:vote', 'poll:vote', { pollId, optionId });
+  };
+
+  const handleClosePoll = (pollId: string) => {
+    sendCollabAction('poll:close', 'poll:close', { pollId });
+  };
+
+  // --- Collaborative Whiteboard Canvas ---
+  const redrawWhiteboard = useCallback((strokes: MeetWhiteboardStroke[]) => {
+    const canvas = wbCanvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const w = canvas.width;
+    const h = canvas.height;
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(0, 0, w, h);
+
+    for (const stroke of strokes) {
+      if (!stroke.points.length) continue;
+      ctx.save();
+      ctx.strokeStyle = stroke.color;
+      ctx.lineWidth = stroke.width;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      ctx.moveTo(stroke.points[0].x * w, stroke.points[0].y * h);
+      for (let i = 1; i < stroke.points.length; i++) {
+        ctx.lineTo(stroke.points[i].x * w, stroke.points[i].y * h);
+      }
+      if (stroke.points.length === 1) {
+        ctx.lineTo(stroke.points[0].x * w + 0.5, stroke.points[0].y * h + 0.5);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+  }, []);
+
+  useEffect(() => {
+    if (sideTab === 'whiteboard') {
+      redrawWhiteboard(wbStrokes);
+    }
+  }, [sideTab, wbStrokes, redrawWhiteboard]);
+
+  const getCanvasPoint = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const canvas = wbCanvasRef.current;
+    if (!canvas) return { x: 0, y: 0 };
+    const rect = canvas.getBoundingClientRect();
+    return {
+      x: Math.max(0, Math.min(1, (e.clientX - rect.left) / (rect.width || 1))),
+      y: Math.max(0, Math.min(1, (e.clientY - rect.top) / (rect.height || 1))),
+    };
+  };
+
+  const handleWbPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const pt = getCanvasPoint(e);
+    const stroke: MeetWhiteboardStroke = {
+      id: `st_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+      color: wbColor,
+      width: wbWidth,
+      points: [pt],
+      author: currentUserName,
+    };
+    wbDrawingRef.current = { active: true, stroke };
+    e.currentTarget.setPointerCapture(e.pointerId);
+    redrawWhiteboard([...wbStrokes, stroke]);
+  };
+
+  const handleWbPointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!wbDrawingRef.current.active || !wbDrawingRef.current.stroke) return;
+    const pt = getCanvasPoint(e);
+    wbDrawingRef.current.stroke.points.push(pt);
+    redrawWhiteboard([...wbStrokes, wbDrawingRef.current.stroke]);
+  };
+
+  const handleWbPointerUp = () => {
+    if (!wbDrawingRef.current.active || !wbDrawingRef.current.stroke) return;
+    const finalStroke = wbDrawingRef.current.stroke;
+    wbDrawingRef.current = { active: false, stroke: null };
+    setWbStrokes((prev) =>
+      prev.some((s) => s.id === finalStroke.id) ? prev : [...prev.slice(-249), finalStroke]
+    );
+    sendCollabAction('wb:stroke', 'wb:stroke', { stroke: finalStroke });
+  };
+
+  const handleWbClear = () => {
+    setWbStrokes([]);
+    sendCollabAction('wb:clear', 'wb:clear');
+  };
+
+  const handleWbExport = () => {
+    const canvas = wbCanvasRef.current;
+    if (!canvas) return;
+    const url = canvas.toDataURL('image/png');
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `bang-trang-${roomId.toLowerCase()}.png`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+  };
+
+  // --- Keyboard shortcuts: M (mic), V (cam), H (hand) ---
+  shortcutHandlersRef.current = {
+    toggleMic: () => {
+      void handleToggleMic();
+    },
+    toggleCam: () => {
+      void handleToggleCam();
+    },
+    toggleHand: () => {
+      handleToggleHand();
+    },
+  };
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName?.toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || tag === 'select' || target?.isContentEditable) {
+        return;
+      }
+      const k = e.key.toLowerCase();
+      if (k === 'm') {
+        e.preventDefault();
+        shortcutHandlersRef.current.toggleMic();
+      } else if (k === 'v') {
+        e.preventDefault();
+        shortcutHandlersRef.current.toggleCam();
+      } else if (k === 'h') {
+        e.preventDefault();
+        shortcutHandlersRef.current.toggleHand();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
   const formattedTime = useMemo(() => {
     const mm = String(Math.floor(elapsedSec / 60)).padStart(2, '0');
     const ss = String(elapsedSec % 60).padStart(2, '0');
     return `${mm}:${ss}`;
   }, [elapsedSec]);
 
-  const remoteParticipants = useMemo(
-    () => participants.filter((p) => p.peerId !== peerIdRef.current),
+  const formattedRecTime = useMemo(() => {
+    const mm = String(Math.floor(recordSec / 60)).padStart(2, '0');
+    const ss = String(recordSec % 60).padStart(2, '0');
+    return `${mm}:${ss}`;
+  }, [recordSec]);
+
+  const myBreakoutRoomId = useMemo(
+    () => participants.find((p) => p.peerId === peerIdRef.current)?.breakoutRoomId || '',
     [participants]
+  );
+
+  const myBreakoutName = useMemo(() => {
+    if (!myBreakoutRoomId) return 'Phòng chính';
+    return roomMeta?.breakoutRooms?.find((b) => b.id === myBreakoutRoomId)?.name || 'Phòng nhóm';
+  }, [myBreakoutRoomId, roomMeta?.breakoutRooms]);
+
+  const remoteParticipants = useMemo(
+    () =>
+      participants.filter(
+        (p) => p.peerId !== peerIdRef.current && (p.breakoutRoomId || '') === myBreakoutRoomId
+      ),
+    [myBreakoutRoomId, participants]
   );
 
   const allTiles = useMemo(
@@ -1128,16 +1880,72 @@ export const InternalVideoMeetingModal: React.FC<InternalVideoMeetingModalProps>
   );
 
   const totalPeople = allTiles.length;
+  const totalRoomPeople = Math.max(participants.length, totalPeople);
   const pinnedTile = pinnedPeerId ? allTiles.find((t) => t.peerId === pinnedPeerId) || null : null;
+
+  // --- Access Denied (RBAC / Locked Room / Rejected) ---
+  if (accessDeniedMsg) {
+    return createPortal(
+      <div className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/95 p-4 text-slate-100">
+        <div className="w-full max-w-md space-y-4 rounded-2xl border border-rose-500/40 bg-slate-900 p-6 text-center shadow-2xl">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-rose-500/15 text-rose-400">
+            <ShieldAlert className="h-6 w-6" />
+          </div>
+          <h3 className="text-base font-bold text-white">Không thể vào phòng họp</h3>
+          <p className="text-xs leading-relaxed text-slate-300">{accessDeniedMsg}</p>
+          <button
+            type="button"
+            onClick={onLeave}
+            className="inline-flex h-10 items-center justify-center rounded-lg bg-slate-100 px-5 text-xs font-semibold text-slate-900 hover:bg-white"
+          >
+            Quay lại Thảo luận ERP
+          </button>
+        </div>
+      </div>,
+      document.body
+    );
+  }
+
+  // --- Waiting Room Screen ---
+  if (inWaitingRoom) {
+    return createPortal(
+      <div className="fixed inset-0 z-[120] flex items-center justify-center bg-gradient-to-br from-[#041810] via-slate-950 to-slate-900 p-4 text-slate-100">
+        <div className="w-full max-w-md space-y-4 rounded-2xl border border-[#C6A667]/40 bg-slate-900/95 p-6 text-center shadow-2xl">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[#00552B] text-[#C6A667]">
+            <Clock className="h-6 w-6 animate-pulse" />
+          </div>
+          <div>
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-[#C6A667]">
+              Phòng chờ ROAR Meet
+            </div>
+            <h3 className="mt-1 text-base font-bold text-white">{roomName}</h3>
+          </div>
+          <p className="text-xs leading-relaxed text-slate-300">
+            Yêu cầu tham gia của bạn ({currentUserName}) đã được gửi tới người chủ trì. Hệ thống sẽ tự đưa bạn vào phòng họp ngay khi được duyệt.
+          </p>
+          <button
+            type="button"
+            onClick={onLeave}
+            className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-4 text-xs font-semibold text-slate-100 hover:bg-slate-700"
+          >
+            <PhoneOff className="h-3.5 w-3.5 text-rose-400" />
+            Rời phòng chờ
+          </button>
+        </div>
+      </div>,
+      document.body
+    );
+  }
 
   // --- Minimized PiP Floating Bar ---
   if (minimized) {
-    return (
-      <div className="fixed bottom-4 right-4 z-50 flex w-80 items-center justify-between gap-3 rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-slate-100 shadow-lg">
+    return createPortal(
+      <div className="fixed bottom-4 right-4 z-[120] flex w-80 items-center justify-between gap-3 rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-slate-100 shadow-2xl">
         <div className="min-w-0">
           <div className="truncate text-xs font-semibold">{roomName}</div>
           <div className="font-mono-num text-[11px] text-emerald-400 tabular-nums">
-            Đang họp · {totalPeople} người · {formattedTime}
+            {isRecording ? `REC ${formattedRecTime} · ` : ''}Đang họp · {totalPeople} người ·{' '}
+            {formattedTime}
           </div>
         </div>
         <div className="flex items-center gap-1.5">
@@ -1147,7 +1955,7 @@ export const InternalVideoMeetingModal: React.FC<InternalVideoMeetingModalProps>
             className={`flex h-8 w-8 items-center justify-center rounded-lg ${
               micOn ? 'bg-slate-800 text-slate-100' : 'bg-rose-600 text-white'
             }`}
-            title={micOn ? 'Tắt Micro' : 'Bật Micro'}
+            title={micOn ? 'Tắt Micro (M)' : 'Bật Micro (M)'}
           >
             {micOn ? <Mic className="h-3.5 w-3.5" /> : <MicOff className="h-3.5 w-3.5" />}
           </button>
@@ -1168,37 +1976,68 @@ export const InternalVideoMeetingModal: React.FC<InternalVideoMeetingModalProps>
             <PhoneOff className="h-3.5 w-3.5" />
           </button>
         </div>
-      </div>
+      </div>,
+      document.body
     );
   }
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 flex flex-col bg-slate-950 text-slate-100"
+      className="fixed inset-0 z-[120] flex flex-col bg-slate-950 text-slate-100"
       role="dialog"
       aria-modal="true"
       aria-label={`Phòng họp trực tuyến ${roomName}`}
     >
       {/* Top Meeting Header */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 px-4 py-3">
-        <div className="flex items-center gap-3 min-w-0">
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-700 bg-slate-900 text-emerald-400">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 bg-[#041810] px-4 py-3">
+        <div className="flex min-w-0 items-center gap-3">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#C6A667]/40 bg-[#00552B] text-[#C6A667]">
             <Video className="h-4 w-4" />
           </div>
           <div className="min-w-0">
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <h2 className="truncate text-sm font-semibold text-white">{roomName}</h2>
               <span className="font-mono-num text-xs text-emerald-400 tabular-nums">
                 {formattedTime}
               </span>
+              {isRecording && (
+                <span className="inline-flex items-center gap-1 rounded-md bg-rose-600/90 px-2 py-0.5 text-[10px] font-bold tracking-wide text-white">
+                  <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-white" />
+                  REC {formattedRecTime}
+                </span>
+              )}
+              {roomMeta?.locked && (
+                <span className="inline-flex items-center gap-1 rounded-md border border-amber-500/40 bg-amber-950/70 px-2 py-0.5 text-[10px] font-semibold text-amber-300">
+                  <Lock className="h-2.5 w-2.5" />
+                  Đã khóa phòng
+                </span>
+              )}
             </div>
             <div className="text-[11px] text-slate-400">
-              {transportLabel} · {totalPeople} thành viên trong phòng
+              {transportLabel} · {turnReady ? 'STUN + TURN Relay' : 'STUN'} · {totalRoomPeople} thành viên
+              {roomMeta?.breakoutRooms && roomMeta.breakoutRooms.length > 0 ? ` · Đang ở: ${myBreakoutName}` : ''}
+              {' · '}Phím tắt: M mic · V cam · H giơ tay
             </div>
           </div>
         </div>
 
         <div className="flex items-center gap-2">
+          {isHost && (
+            <button
+              type="button"
+              onClick={handleToggleLockRoom}
+              className={`inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium ${
+                roomMeta?.locked
+                  ? 'border-amber-500/60 bg-amber-950/70 text-amber-200 hover:bg-amber-900/70'
+                  : 'border-slate-700 bg-slate-900 text-slate-200 hover:bg-slate-800'
+              }`}
+              title={roomMeta?.locked ? 'Mở khóa phòng họp' : 'Khóa phòng họp'}
+            >
+              {roomMeta?.locked ? <Unlock className="h-3.5 w-3.5" /> : <Lock className="h-3.5 w-3.5" />}
+              <span className="hidden sm:inline">{roomMeta?.locked ? 'Mở khóa' : 'Khóa phòng'}</span>
+            </button>
+          )}
+
           <button
             type="button"
             onClick={handleCopyInviteLink}
@@ -1207,12 +2046,12 @@ export const InternalVideoMeetingModal: React.FC<InternalVideoMeetingModalProps>
             {copiedLink ? (
               <>
                 <Check className="h-3.5 w-3.5 text-emerald-400" />
-                Đã sao chép link mời
+                Đã sao chép
               </>
             ) : (
               <>
                 <Copy className="h-3.5 w-3.5" />
-                Sao chép link mời
+                <span className="hidden sm:inline">Sao chép link mời</span>
               </>
             )}
           </button>
@@ -1224,7 +2063,7 @@ export const InternalVideoMeetingModal: React.FC<InternalVideoMeetingModalProps>
               className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-2.5 text-xs text-slate-200 hover:bg-slate-800"
             >
               <LayoutGrid className="h-3.5 w-3.5" />
-              Xem dạng Lưới
+              <span className="hidden sm:inline">Dạng lưới</span>
             </button>
           )}
 
@@ -1286,6 +2125,7 @@ export const InternalVideoMeetingModal: React.FC<InternalVideoMeetingModalProps>
                   handRaised={pinnedTile.handRaised}
                   isSpeaking={pinnedTile.isSpeaking}
                   isLocal={pinnedTile.isLocal}
+                  bgFilter={pinnedTile.isLocal ? bgFilter : 'none'}
                   isPinned
                   onPin={() => setPinnedPeerId(null)}
                 />
@@ -1307,6 +2147,7 @@ export const InternalVideoMeetingModal: React.FC<InternalVideoMeetingModalProps>
                         handRaised={t.handRaised}
                         isSpeaking={t.isSpeaking}
                         isLocal={t.isLocal}
+                        bgFilter={t.isLocal ? bgFilter : 'none'}
                         onPin={() => setPinnedPeerId(t.peerId)}
                       />
                     </div>
@@ -1339,6 +2180,7 @@ export const InternalVideoMeetingModal: React.FC<InternalVideoMeetingModalProps>
                   handRaised={t.handRaised}
                   isSpeaking={t.isSpeaking}
                   isLocal={t.isLocal}
+                  bgFilter={t.isLocal ? bgFilter : 'none'}
                   onPin={() => setPinnedPeerId(t.peerId)}
                 />
               ))}
@@ -1346,18 +2188,28 @@ export const InternalVideoMeetingModal: React.FC<InternalVideoMeetingModalProps>
           )}
         </div>
 
-        {/* Right Side Panel (Chat / Participants / Minutes / Devices) */}
+        {/* Right Side Panel (Chat / Participants / Polls / Whiteboard / Minutes / Devices) */}
         {sideTab !== 'none' && (
-          <aside className="flex w-80 shrink-0 flex-col border-l border-slate-800 bg-slate-900">
+          <aside
+            className={`flex shrink-0 flex-col border-l border-slate-800 bg-slate-900 ${
+              sideTab === 'whiteboard' ? 'w-[420px] max-w-[92vw]' : 'w-80 max-w-[90vw]'
+            }`}
+          >
             <div className="flex items-center justify-between border-b border-slate-800 px-3.5 py-2.5">
               <div className="text-xs font-semibold text-white">
                 {sideTab === 'chat'
                   ? `Trò chuyện kênh (${channelMessages.length})`
                   : sideTab === 'people'
-                    ? `Thành viên tham dự (${totalPeople})`
-                    : sideTab === 'minutes'
-                      ? 'Biên bản & Ghi chú họp'
-                      : 'Thiết bị Micro & Camera'}
+                    ? `Thành viên (${totalRoomPeople})${waitingList.length > 0 ? ` · Chờ: ${waitingList.length}` : ''}`
+                    : sideTab === 'breakout'
+                      ? 'Chia nhóm nhỏ (Breakout)'
+                      : sideTab === 'polls'
+                        ? `Bình chọn trực tiếp (${polls.length})`
+                        : sideTab === 'whiteboard'
+                          ? 'Bảng trắng cộng tác'
+                          : sideTab === 'minutes'
+                            ? 'Biên bản AI & Giao việc ERP'
+                            : 'Thiết bị & Hiệu ứng hình ảnh'}
               </div>
               <button
                 type="button"
@@ -1421,62 +2273,625 @@ export const InternalVideoMeetingModal: React.FC<InternalVideoMeetingModalProps>
             )}
 
             {sideTab === 'people' && (
-              <div className="flex-1 divide-y divide-slate-800 overflow-y-auto p-3 text-xs">
-                {allTiles.map((t) => (
-                  <div key={t.peerId} className="flex items-center justify-between py-2.5">
-                    <div className="min-w-0">
-                      <div className="truncate font-medium text-slate-100">
-                        {t.name} {t.isLocal ? '(Bạn)' : ''}
-                      </div>
-                      <div className="text-[11px] text-slate-400">
-                        {t.handRaised ? 'Đang giơ tay · ' : ''}
-                        {t.screenSharing ? 'Đang chia sẻ màn hình' : t.role}
-                      </div>
+              <div className="flex flex-1 flex-col overflow-hidden">
+                {isHost && (
+                  <div className="space-y-2 border-b border-slate-800 bg-slate-950/60 p-2.5">
+                    <div className="flex flex-wrap gap-1.5">
+                      <button
+                        type="button"
+                        onClick={handleMuteAll}
+                        className="inline-flex flex-1 items-center justify-center gap-1 rounded-lg border border-slate-700 bg-slate-900 px-2 py-1.5 text-[11px] font-medium text-slate-200 hover:bg-slate-800"
+                      >
+                        <VolumeX className="h-3 w-3 text-rose-400" />
+                        Tắt mic tất cả
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleLowerAllHands}
+                        className="inline-flex flex-1 items-center justify-center gap-1 rounded-lg border border-slate-700 bg-slate-900 px-2 py-1.5 text-[11px] font-medium text-slate-200 hover:bg-slate-800"
+                      >
+                        <Hand className="h-3 w-3 text-amber-400" />
+                        Hạ tất cả tay
+                      </button>
                     </div>
-                    <div className="flex items-center gap-1.5 text-slate-400">
-                      {t.micOn ? (
-                        <Mic className="h-3.5 w-3.5 text-emerald-400" />
-                      ) : (
-                        <MicOff className="h-3.5 w-3.5 text-rose-400" />
-                      )}
-                      {t.camOn ? (
-                        <Video className="h-3.5 w-3.5 text-emerald-400" />
-                      ) : (
-                        <VideoOff className="h-3.5 w-3.5 text-slate-500" />
-                      )}
-                    </div>
+                    <button
+                      type="button"
+                      onClick={handleToggleWaitingRoom}
+                      className={`inline-flex w-full items-center justify-center gap-1.5 rounded-lg border px-2 py-1.5 text-[11px] font-medium ${
+                        roomMeta?.waitingRoomEnabled
+                          ? 'border-[#C6A667]/60 bg-[#003D25] text-[#C6A667]'
+                          : 'border-slate-700 bg-slate-900 text-slate-300 hover:bg-slate-800'
+                      }`}
+                    >
+                      <Clock className="h-3 w-3" />
+                      {roomMeta?.waitingRoomEnabled ? 'Phòng chờ duyệt: ĐANG BẬT' : 'Bật phòng chờ duyệt (Waiting Room)'}
+                    </button>
                   </div>
-                ))}
+                )}
+
+                {isHost && waitingList.length > 0 && (
+                  <div className="space-y-1.5 border-b border-amber-500/30 bg-amber-950/30 p-2.5 text-xs">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-semibold text-amber-300">
+                        Đang chờ duyệt ({waitingList.length})
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleAdmitWaiter('all')}
+                        className="rounded bg-emerald-600 px-2 py-0.5 text-[10px] font-semibold text-white hover:bg-emerald-500"
+                      >
+                        Duyệt tất cả
+                      </button>
+                    </div>
+                    {waitingList.map((w) => (
+                      <div key={w.peerId} className="flex items-center justify-between gap-2 rounded bg-slate-900/80 px-2 py-1.5">
+                        <span className="truncate text-[11px] text-white">{w.name}</span>
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => handleAdmitWaiter(w.peerId)}
+                            className="inline-flex h-6 w-6 items-center justify-center rounded bg-emerald-600 text-white hover:bg-emerald-500"
+                            title="Cho vào phòng"
+                          >
+                            <UserCheck className="h-3 w-3" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDenyWaiter(w.peerId)}
+                            className="inline-flex h-6 w-6 items-center justify-center rounded bg-rose-600 text-white hover:bg-rose-500"
+                            title="Từ chối"
+                          >
+                            <UserX className="h-3 w-3" />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                <div className="flex-1 divide-y divide-slate-800 overflow-y-auto p-3 text-xs">
+                  {participants.map((p) => {
+                    const isSelf = p.peerId === peerIdRef.current;
+                    const boName = p.breakoutRoomId
+                      ? roomMeta?.breakoutRooms?.find((b) => b.id === p.breakoutRoomId)?.name || 'Nhóm'
+                      : '';
+                    return (
+                      <div key={p.peerId} className="flex items-center justify-between py-2.5">
+                        <div className="min-w-0">
+                          <div className="truncate font-medium text-slate-100">
+                            {p.name} {isSelf ? '(Bạn)' : ''}
+                            {roomMeta?.hostPeerId === p.peerId ? ' · Chủ trì' : ''}
+                          </div>
+                          <div className="text-[11px] text-slate-400">
+                            {boName ? `${boName} · ` : ''}
+                            {p.handRaised ? 'Đang giơ tay · ' : ''}
+                            {p.screenSharing ? 'Đang chia sẻ màn hình' : p.role}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-1.5 text-slate-400">
+                          {p.micOn ? (
+                            <Mic className="h-3.5 w-3.5 text-emerald-400" />
+                          ) : (
+                            <MicOff className="h-3.5 w-3.5 text-rose-400" />
+                          )}
+                          {p.camOn ? (
+                            <Video className="h-3.5 w-3.5 text-emerald-400" />
+                          ) : (
+                            <VideoOff className="h-3.5 w-3.5 text-slate-500" />
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                  {participants.length === 0 &&
+                    allTiles.map((t) => (
+                      <div key={t.peerId} className="flex items-center justify-between py-2.5">
+                        <div className="min-w-0">
+                          <div className="truncate font-medium text-slate-100">
+                            {t.name} (Bạn)
+                          </div>
+                          <div className="text-[11px] text-slate-400">{t.role}</div>
+                        </div>
+                        <div className="flex items-center gap-1.5 text-slate-400">
+                          {t.micOn ? (
+                            <Mic className="h-3.5 w-3.5 text-emerald-400" />
+                          ) : (
+                            <MicOff className="h-3.5 w-3.5 text-rose-400" />
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                </div>
+              </div>
+            )}
+
+            {sideTab === 'breakout' && (
+              <div className="flex flex-1 flex-col gap-3 overflow-y-auto p-3 text-xs">
+                <div className="rounded-lg border border-slate-800 bg-slate-950 p-2.5 text-[11px] text-slate-300">
+                  Vị trí hiện tại: <strong className="text-[#C6A667]">{myBreakoutName}</strong>
+                </div>
+
+                {(!roomMeta?.breakoutRooms || roomMeta.breakoutRooms.length === 0) ? (
+                  isHost ? (
+                    <div className="space-y-2.5 rounded-lg border border-slate-800 bg-slate-950 p-3">
+                      <div className="text-[11px] font-semibold text-white">
+                        Chia nhóm thảo luận nhỏ (Breakout Rooms)
+                      </div>
+                      <label className="block text-[11px] text-slate-400">
+                        Số lượng phòng nhóm (2–6)
+                      </label>
+                      <select
+                        value={breakoutCountDraft}
+                        onChange={(e) => setBreakoutCountDraft(Number(e.target.value))}
+                        className="h-8.5 w-full rounded-md border border-slate-700 bg-slate-900 px-2.5 text-xs text-white"
+                      >
+                        {[2, 3, 4, 5, 6].map((n) => (
+                          <option key={n} value={n}>
+                            {n} nhóm (tự chia đều thành viên)
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        onClick={handleCreateBreakoutRooms}
+                        className="inline-flex h-8.5 w-full items-center justify-center gap-1.5 rounded-lg bg-[#00552B] px-3 text-xs font-semibold text-white hover:bg-[#006935]"
+                      >
+                        <Layers className="h-3.5 w-3.5" />
+                        Mở phòng chia nhóm
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="py-6 text-center text-slate-400">
+                      Chủ trì chưa mở phòng chia nhóm nhỏ nào.
+                    </div>
+                  )
+                ) : (
+                  <>
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between rounded-lg border border-slate-800 bg-slate-950 px-2.5 py-2">
+                        <span className="font-semibold text-white">Phòng chính</span>
+                        {myBreakoutRoomId !== '' && (
+                          <button
+                            type="button"
+                            onClick={() => handleMoveBreakout(peerIdRef.current, '')}
+                            className="rounded bg-slate-800 px-2 py-0.5 text-[10px] font-medium text-slate-200 hover:bg-slate-700"
+                          >
+                            Về phòng chính
+                          </button>
+                        )}
+                      </div>
+
+                      {roomMeta.breakoutRooms.map((bo) => {
+                        const members = participants.filter((p) => p.breakoutRoomId === bo.id);
+                        const isMine = myBreakoutRoomId === bo.id;
+                        return (
+                          <div
+                            key={bo.id}
+                            className={`space-y-1.5 rounded-lg border p-2.5 ${
+                              isMine
+                                ? 'border-[#C6A667]/60 bg-[#003D25]/40'
+                                : 'border-slate-800 bg-slate-950'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between">
+                              <span className="font-semibold text-white">
+                                {bo.name} ({members.length})
+                              </span>
+                              {!isMine && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleMoveBreakout(peerIdRef.current, bo.id)}
+                                  className="rounded bg-[#00552B] px-2 py-0.5 text-[10px] font-semibold text-white hover:bg-[#006935]"
+                                >
+                                  Vào nhóm
+                                </button>
+                              )}
+                            </div>
+                            {members.length > 0 && (
+                              <div className="flex flex-wrap gap-1">
+                                {members.map((m) => (
+                                  <span
+                                    key={m.peerId}
+                                    className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-200"
+                                  >
+                                    {m.name}
+                                  </span>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    {isHost && (
+                      <div className="space-y-2 border-t border-slate-800 pt-2.5">
+                        <div className="text-[11px] font-semibold text-[#C6A667]">
+                          Phát thông báo tới mọi nhóm
+                        </div>
+                        <div className="flex gap-1.5">
+                          <input
+                            type="text"
+                            value={breakoutBroadcastText}
+                            onChange={(e) => setBreakoutBroadcastText(e.target.value)}
+                            placeholder="VD: Còn 2 phút quay lại phòng chính..."
+                            className="h-8 flex-1 rounded-md border border-slate-700 bg-slate-950 px-2 text-xs text-white"
+                          />
+                          <button
+                            type="button"
+                            disabled={!breakoutBroadcastText.trim()}
+                            onClick={handleBroadcastBreakout}
+                            className="rounded-md bg-amber-500 px-2.5 text-[11px] font-semibold text-slate-950 disabled:opacity-40"
+                          >
+                            Gửi
+                          </button>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={handleCloseBreakoutRooms}
+                          className="inline-flex h-8.5 w-full items-center justify-center rounded-lg border border-rose-500/50 bg-rose-950/60 text-xs font-semibold text-rose-200 hover:bg-rose-900/70"
+                        >
+                          Đóng tất cả nhóm &amp; gom về Phòng chính
+                        </button>
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+            )}
+
+            {sideTab === 'polls' && (
+              <div className="flex flex-1 flex-col gap-3 overflow-y-auto p-3 text-xs">
+                <div className="space-y-2 rounded-lg border border-slate-800 bg-slate-950 p-2.5">
+                  <div className="text-[11px] font-semibold text-[#C6A667]">Tạo bình chọn nhanh</div>
+                  <input
+                    type="text"
+                    value={pollQuestion}
+                    onChange={(e) => setPollQuestion(e.target.value)}
+                    placeholder="Câu hỏi bình chọn..."
+                    className="h-8 w-full rounded-md border border-slate-700 bg-slate-900 px-2.5 text-xs text-white placeholder:text-slate-500"
+                  />
+                  {pollOptionsDraft.map((opt, idx) => (
+                    <div key={idx} className="flex items-center gap-1">
+                      <input
+                        type="text"
+                        value={opt}
+                        onChange={(e) =>
+                          setPollOptionsDraft((prev) =>
+                            prev.map((item, i) => (i === idx ? e.target.value : item))
+                          )
+                        }
+                        placeholder={`Lựa chọn ${idx + 1}`}
+                        className="h-8 flex-1 rounded-md border border-slate-700 bg-slate-900 px-2.5 text-xs text-white placeholder:text-slate-500"
+                      />
+                      {pollOptionsDraft.length > 2 && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setPollOptionsDraft((prev) => prev.filter((_, i) => i !== idx))
+                          }
+                          className="flex h-8 w-7 items-center justify-center rounded-md text-slate-400 hover:bg-slate-800 hover:text-rose-400"
+                        >
+                          <Trash2 className="h-3 w-3" />
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                  <div className="flex items-center justify-between gap-2 pt-1">
+                    {pollOptionsDraft.length < 4 ? (
+                      <button
+                        type="button"
+                        onClick={() => setPollOptionsDraft((prev) => [...prev, ''])}
+                        className="inline-flex items-center gap-1 text-[11px] text-slate-300 hover:text-white"
+                      >
+                        <Plus className="h-3 w-3" />
+                        Thêm lựa chọn
+                      </button>
+                    ) : (
+                      <span />
+                    )}
+                    <button
+                      type="button"
+                      onClick={handleCreatePoll}
+                      disabled={
+                        !pollQuestion.trim() ||
+                        pollOptionsDraft.filter((o) => o.trim()).length < 2
+                      }
+                      className="rounded-md bg-[#00552B] px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-[#006935] disabled:opacity-40"
+                    >
+                      Phát hành
+                    </button>
+                  </div>
+                </div>
+
+                {polls.length === 0 ? (
+                  <div className="py-6 text-center text-slate-400">
+                    Chưa có bình chọn nào trong cuộc họp.
+                  </div>
+                ) : (
+                  polls.map((poll) => {
+                    const totalVotes = poll.options.reduce((sum, o) => sum + o.voterIds.length, 0);
+                    return (
+                      <div
+                        key={poll.id}
+                        className="space-y-2 rounded-lg border border-slate-800 bg-slate-950 p-2.5"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="font-semibold text-slate-100">{poll.question}</div>
+                          {poll.closed && (
+                            <span className="shrink-0 rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-300">
+                              Đã đóng
+                            </span>
+                          )}
+                        </div>
+                        <div className="space-y-1.5">
+                          {poll.options.map((opt) => {
+                            const count = opt.voterIds.length;
+                            const pct = totalVotes > 0 ? Math.round((count / totalVotes) * 100) : 0;
+                            const selected =
+                              myVotes[poll.id] === opt.id ||
+                              opt.voterIds.includes(peerIdRef.current);
+                            return (
+                              <button
+                                key={opt.id}
+                                type="button"
+                                disabled={poll.closed}
+                                onClick={() => handleVotePoll(poll.id, opt.id)}
+                                className={`relative w-full overflow-hidden rounded-md border px-2.5 py-1.5 text-left transition-colors ${
+                                  selected
+                                    ? 'border-emerald-500 bg-emerald-950/50'
+                                    : 'border-slate-700 bg-slate-900 hover:border-slate-500'
+                                } disabled:cursor-default`}
+                              >
+                                <div
+                                  className="absolute inset-y-0 left-0 bg-emerald-600/20"
+                                  style={{ width: `${pct}%` }}
+                                />
+                                <div className="relative flex items-center justify-between gap-2 text-[11px]">
+                                  <span className="truncate text-slate-100">
+                                    {selected ? '✓ ' : ''}
+                                    {opt.label}
+                                  </span>
+                                  <span className="font-mono-num shrink-0 text-slate-300">
+                                    {count} ({pct}%)
+                                  </span>
+                                </div>
+                              </button>
+                            );
+                          })}
+                        </div>
+                        <div className="flex items-center justify-between pt-0.5 text-[10px] text-slate-400">
+                          <span>
+                            {poll.createdBy} · {totalVotes} phiếu
+                          </span>
+                          {isHost && !poll.closed && (
+                            <button
+                              type="button"
+                              onClick={() => handleClosePoll(poll.id)}
+                              className="text-amber-300 hover:underline"
+                            >
+                              Đóng bình chọn
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            )}
+
+            {sideTab === 'whiteboard' && (
+              <div className="flex flex-1 flex-col gap-2.5 p-3 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5">
+                    {WB_COLORS.map((hex) => (
+                      <button
+                        key={hex}
+                        type="button"
+                        onClick={() => setWbColor(hex)}
+                        className={`h-5 w-5 rounded-full border-2 ${
+                          wbColor === hex ? 'border-white scale-110' : 'border-slate-700'
+                        }`}
+                        style={{ backgroundColor: hex }}
+                        title={`Màu bút ${hex}`}
+                      />
+                    ))}
+                  </div>
+                  <div className="flex items-center gap-1">
+                    {WB_WIDTHS.map((w) => (
+                      <button
+                        key={w}
+                        type="button"
+                        onClick={() => setWbWidth(w)}
+                        className={`rounded px-2 py-0.5 text-[10px] font-medium ${
+                          wbWidth === w
+                            ? 'bg-slate-200 text-slate-900'
+                            : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                        }`}
+                      >
+                        {w}px
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="relative flex-1 overflow-hidden rounded-lg border border-slate-700 bg-white">
+                  <canvas
+                    ref={wbCanvasRef}
+                    width={720}
+                    height={560}
+                    onPointerDown={handleWbPointerDown}
+                    onPointerMove={handleWbPointerMove}
+                    onPointerUp={handleWbPointerUp}
+                    onPointerCancel={handleWbPointerUp}
+                    className="h-full w-full cursor-crosshair touch-none"
+                  />
+                </div>
+
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] text-slate-400">
+                    Nét vẽ đồng bộ trực tiếp ({wbStrokes.length})
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={handleWbClear}
+                      className="inline-flex h-8 items-center gap-1 rounded-lg border border-slate-700 bg-slate-800 px-2.5 text-[11px] font-medium text-slate-200 hover:bg-slate-700"
+                    >
+                      <Eraser className="h-3.5 w-3.5" />
+                      Xóa bảng
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleWbExport}
+                      className="inline-flex h-8 items-center gap-1 rounded-lg bg-[#00552B] px-2.5 text-[11px] font-semibold text-white hover:bg-[#006935]"
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                      Tải PNG
+                    </button>
+                  </div>
+                </div>
               </div>
             )}
 
             {sideTab === 'minutes' && (
-              <div className="flex flex-1 flex-col gap-3 p-3 text-xs">
+              <div className="flex flex-1 flex-col gap-2.5 overflow-y-auto p-3 text-xs">
                 <p className="text-[11px] leading-relaxed text-slate-400">
-                  Ghi lại quyết định, đầu việc phân công trong cuộc họp. Khi bấm lưu, biên bản sẽ
-                  được đăng tự động vào kênh Thảo luận để cả phòng theo dõi.
+                  Ghi chú quyết định và đầu việc. Bấm <strong className="text-[#C6A667]">Tóm tắt AI &amp; Tách việc</strong> để tự tạo biên bản và đẩy thẳng vào danh sách Công việc ERP.
                 </p>
                 <textarea
-                  rows={10}
+                  rows={6}
                   value={minutesDraft}
                   onChange={(e) => setMinutesDraft(e.target.value)}
                   placeholder={'1. Nội dung chính đã thống nhất:\n- ...\n\n2. Đầu việc phân công & hạn chót:\n- ...'}
-                  className="flex-1 rounded-lg border border-slate-700 bg-slate-950 p-2.5 text-xs text-white placeholder:text-slate-500 focus:border-slate-500 focus:outline-none"
+                  className="min-h-[120px] rounded-lg border border-slate-700 bg-slate-950 p-2.5 text-xs text-white placeholder:text-slate-500 focus:border-slate-500 focus:outline-none"
                 />
+
+                <button
+                  type="button"
+                  disabled={aiSummarizing || (!minutesDraft.trim() && channelMessages.length === 0)}
+                  onClick={handleAiSummarize}
+                  className="inline-flex h-8.5 items-center justify-center gap-1.5 rounded-lg bg-[#C6A667] px-3 text-xs font-bold text-[#111111] hover:bg-[#d4b67a] disabled:opacity-45"
+                >
+                  <Sparkles className="h-3.5 w-3.5" />
+                  {aiSummarizing ? 'Đang phân tích biên bản...' : 'Tóm tắt AI & Tách việc'}
+                </button>
+
+                {aiError && (
+                  <div className="rounded-lg border border-rose-500/40 bg-rose-950/60 p-2 text-[11px] text-rose-200">
+                    {aiError}
+                  </div>
+                )}
+
+                {aiSummary && (
+                  <div className="space-y-2 rounded-lg border border-[#C6A667]/40 bg-slate-950 p-2.5">
+                    <div className="text-[11px] font-semibold text-[#C6A667]">Tóm tắt AI</div>
+                    <p className="text-[11px] leading-relaxed text-slate-200">{aiSummary}</p>
+                    {aiDecisions.length > 0 && (
+                      <ul className="list-disc space-y-0.5 pl-4 text-[11px] text-slate-300">
+                        {aiDecisions.map((d, idx) => (
+                          <li key={idx}>{d}</li>
+                        ))}
+                      </ul>
+                    )}
+                    {aiActions.length > 0 && (
+                      <div className="space-y-1.5 border-t border-slate-800 pt-2">
+                        <div className="text-[11px] font-semibold text-emerald-300">
+                          Đầu việc trích xuất ({aiActions.filter((a) => a.selected).length}/{aiActions.length})
+                        </div>
+                        {aiActions.map((item) => (
+                          <div key={item.id} className="space-y-1 rounded border border-slate-800 bg-slate-900 p-2">
+                            <label className="flex items-start gap-1.5 text-[11px] text-white">
+                              <input
+                                type="checkbox"
+                                checked={item.selected}
+                                onChange={(e) =>
+                                  setAiActions((prev) =>
+                                    prev.map((a) =>
+                                      a.id === item.id ? { ...a, selected: e.target.checked } : a
+                                    )
+                                  )
+                                }
+                                className="mt-0.5"
+                              />
+                              <span className="flex-1 leading-snug">{item.title}</span>
+                            </label>
+                            <div className="flex gap-1 pl-4">
+                              <input
+                                type="text"
+                                value={item.assigneeName}
+                                onChange={(e) =>
+                                  setAiActions((prev) =>
+                                    prev.map((a) =>
+                                      a.id === item.id ? { ...a, assigneeName: e.target.value } : a
+                                    )
+                                  )
+                                }
+                                placeholder="Phụ trách"
+                                className="h-6 flex-1 min-w-0 rounded border border-slate-700 bg-slate-950 px-1.5 text-[10px] text-slate-200"
+                              />
+                              <input
+                                type="date"
+                                value={item.dueDate}
+                                onChange={(e) =>
+                                  setAiActions((prev) =>
+                                    prev.map((a) =>
+                                      a.id === item.id ? { ...a, dueDate: e.target.value } : a
+                                    )
+                                  )
+                                }
+                                className="h-6 rounded border border-slate-700 bg-slate-950 px-1 text-[10px] text-slate-200"
+                              />
+                            </div>
+                          </div>
+                        ))}
+                        <button
+                          type="button"
+                          disabled={committingActions || aiActions.filter((a) => a.selected).length === 0}
+                          onClick={handleCommitActionsToErp}
+                          className="inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-md bg-[#00552B] text-[11px] font-semibold text-white hover:bg-[#006935] disabled:opacity-45"
+                        >
+                          <Check className="h-3.5 w-3.5" />
+                          {committingActions
+                            ? 'Đang chuyển...'
+                            : `Chuyển ${aiActions.filter((a) => a.selected).length} việc vào ERP`}
+                        </button>
+                      </div>
+                    )}
+                    {actionsCommittedMsg && (
+                      <div className="text-[11px] font-medium text-emerald-400">
+                        {actionsCommittedMsg}
+                      </div>
+                    )}
+                  </div>
+                )}
+
                 {minutesSavedOk && (
                   <div className="text-[11px] font-medium text-emerald-400">
                     Đã lưu biên bản cuộc họp vào kênh Thảo luận.
                   </div>
                 )}
-                <button
-                  type="button"
-                  disabled={savingMinutes || !minutesDraft.trim()}
-                  onClick={handleSaveMinutes}
-                  className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-3 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-45"
-                >
-                  <FileText className="h-3.5 w-3.5" />
-                  {savingMinutes ? 'Đang lưu biên bản...' : 'Lưu Biên bản vào Kênh'}
-                </button>
+                <div className="mt-auto flex gap-2">
+                  <button
+                    type="button"
+                    disabled={savingMinutes || (!minutesDraft.trim() && !aiSummary.trim())}
+                    onClick={handleSaveMinutes}
+                    className="inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-3 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-45"
+                  >
+                    <FileText className="h-3.5 w-3.5" />
+                    {savingMinutes ? 'Đang lưu...' : 'Lưu vào Kênh'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleDownloadMinutes}
+                    className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 text-xs font-medium text-slate-100 hover:bg-slate-700"
+                    title="Tải biên bản về máy (.txt)"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    .txt
+                  </button>
+                </div>
               </div>
             )}
 
@@ -1522,6 +2937,34 @@ export const InternalVideoMeetingModal: React.FC<InternalVideoMeetingModalProps>
                       ))
                     )}
                   </select>
+                </div>
+
+                <div>
+                  <label className="mb-1.5 block text-[11px] font-medium text-slate-400">
+                    Hiệu ứng nền & ánh sáng cục bộ
+                  </label>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {(
+                      [
+                        { id: 'none', label: 'Tự nhiên' },
+                        { id: 'blur', label: 'Làm mờ viền' },
+                        { id: 'roar_studio', label: 'ROAR Studio' },
+                      ] as const
+                    ).map((preset) => (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        onClick={() => setBgFilter(preset.id)}
+                        className={`rounded-lg border px-2 py-2 text-[11px] font-medium ${
+                          bgFilter === preset.id
+                            ? 'border-[#C6A667] bg-[#003D25] text-white'
+                            : 'border-slate-700 bg-slate-950 text-slate-300 hover:bg-slate-800'
+                        }`}
+                      >
+                        {preset.label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
 
                 <button
@@ -1608,9 +3051,30 @@ export const InternalVideoMeetingModal: React.FC<InternalVideoMeetingModalProps>
                 ? 'bg-amber-500 text-slate-950 hover:bg-amber-400'
                 : 'border border-slate-700 bg-slate-900 text-white hover:bg-slate-800'
             }`}
+            title="Giơ tay phát biểu (H)"
           >
             <Hand className="h-4 w-4" />
             <span className="hidden md:inline">{handRaised ? 'Hạ tay' : 'Giơ tay'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleToggleRecording}
+            className={`inline-flex h-10 items-center gap-1.5 rounded-lg px-3.5 text-xs font-semibold transition-colors ${
+              isRecording
+                ? 'bg-rose-700 text-white hover:bg-rose-800'
+                : 'border border-slate-700 bg-slate-900 text-white hover:bg-slate-800'
+            }`}
+            title={isRecording ? 'Dừng ghi hình & tải .webm' : 'Ghi hình cuộc họp cục bộ (.webm)'}
+          >
+            {isRecording ? (
+              <Square className="h-3.5 w-3.5 fill-current" />
+            ) : (
+              <Circle className="h-3.5 w-3.5 text-rose-400" />
+            )}
+            <span className="hidden md:inline">
+              {isRecording ? `Dừng ghi (${formattedRecTime})` : 'Ghi hình'}
+            </span>
           </button>
 
           <button
@@ -1624,7 +3088,7 @@ export const InternalVideoMeetingModal: React.FC<InternalVideoMeetingModalProps>
         </div>
 
         {/* Right drawer toggles */}
-        <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
           <button
             type="button"
             onClick={() => setSideTab((t) => (t === 'devices' ? 'none' : 'devices'))}
@@ -1633,9 +3097,35 @@ export const InternalVideoMeetingModal: React.FC<InternalVideoMeetingModalProps>
                 ? 'border-slate-500 bg-slate-800 text-white'
                 : 'border-slate-800 bg-slate-900 text-slate-300 hover:bg-slate-800'
             }`}
-            title="Chọn Micro & Camera"
+            title="Chọn Micro, Camera & Hiệu ứng nền"
           >
             <Settings className="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => setSideTab((t) => (t === 'whiteboard' ? 'none' : 'whiteboard'))}
+            className={`inline-flex h-9 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium ${
+              sideTab === 'whiteboard'
+                ? 'border-slate-500 bg-slate-800 text-white'
+                : 'border-slate-800 bg-slate-900 text-slate-300 hover:bg-slate-800'
+            }`}
+            title="Bảng trắng cộng tác thời gian thực"
+          >
+            <PenTool className="h-3.5 w-3.5" />
+            <span className="hidden xl:inline">Bảng trắng</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setSideTab((t) => (t === 'polls' ? 'none' : 'polls'))}
+            className={`inline-flex h-9 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium ${
+              sideTab === 'polls'
+                ? 'border-slate-500 bg-slate-800 text-white'
+                : 'border-slate-800 bg-slate-900 text-slate-300 hover:bg-slate-800'
+            }`}
+            title="Bình chọn trực tiếp"
+          >
+            <BarChart3 className="h-3.5 w-3.5" />
+            {polls.length > 0 && <span className="font-mono-num">{polls.length}</span>}
           </button>
           <button
             type="button"
@@ -1648,7 +3138,22 @@ export const InternalVideoMeetingModal: React.FC<InternalVideoMeetingModalProps>
             title="Ghi biên bản cuộc họp"
           >
             <FileText className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Biên bản</span>
+            <span className="hidden xl:inline">Biên bản</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setSideTab((t) => (t === 'breakout' ? 'none' : 'breakout'))}
+            className={`inline-flex h-9 items-center gap-1 rounded-lg border px-2.5 text-xs font-medium ${
+              sideTab === 'breakout'
+                ? 'border-slate-500 bg-slate-800 text-white'
+                : 'border-slate-800 bg-slate-900 text-slate-300 hover:bg-slate-800'
+            }`}
+            title="Chia nhóm thảo luận nhỏ (Breakout Rooms)"
+          >
+            <Layers className="h-3.5 w-3.5" />
+            {roomMeta?.breakoutRooms && roomMeta.breakoutRooms.length > 0 && (
+              <span className="font-mono-num">{roomMeta.breakoutRooms.length}</span>
+            )}
           </button>
           <button
             type="button"
@@ -1660,7 +3165,12 @@ export const InternalVideoMeetingModal: React.FC<InternalVideoMeetingModalProps>
             }`}
           >
             <Users className="h-3.5 w-3.5" />
-            <span className="font-mono-num">{totalPeople}</span>
+            <span className="font-mono-num">{totalRoomPeople}</span>
+            {isHost && waitingList.length > 0 && (
+              <span className="rounded bg-amber-500 px-1 text-[10px] font-bold text-slate-950">
+                +{waitingList.length}
+              </span>
+            )}
           </button>
           <button
             type="button"
@@ -1676,7 +3186,8 @@ export const InternalVideoMeetingModal: React.FC<InternalVideoMeetingModalProps>
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };
 
