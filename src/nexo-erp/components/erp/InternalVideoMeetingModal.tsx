@@ -77,9 +77,21 @@ interface MeetRoomMeta {
   hostName: string;
   locked: boolean;
   restricted?: boolean;
+  chatDisabled?: boolean;
   waitingRoomEnabled?: boolean;
   breakoutRooms?: MeetBreakoutRoom[];
   breakoutAnnouncement?: { id: string; byName: string; text: string; ts: string } | null;
+}
+
+interface MeetChatMessage {
+  id: string;
+  roomId: string;
+  breakoutRoomId?: string;
+  senderPeerId: string;
+  senderName: string;
+  senderRole: string;
+  content: string;
+  createdAt: string;
 }
 
 interface MeetPollOption {
@@ -399,6 +411,11 @@ export const InternalVideoMeetingModal: React.FC<InternalVideoMeetingModalProps>
   const [reactions, setReactions] = useState<FloatingReaction[]>([]);
   const [chatInput, setChatInput] = useState<string>('');
   const [sendingChat, setSendingChat] = useState<boolean>(false);
+  const [chatError, setChatError] = useState<string | null>(null);
+  const [roomChatMessages, setRoomChatMessages] = useState<MeetChatMessage[]>([]);
+  const [unreadChat, setUnreadChat] = useState<number>(0);
+  const chatEndRef = useRef<HTMLDivElement | null>(null);
+  const sideTabRef = useRef<SideTab>('none');
   const [minutesDraft, setMinutesDraft] = useState<string>('');
   const [savingMinutes, setSavingMinutes] = useState<boolean>(false);
   const [minutesSavedOk, setMinutesSavedOk] = useState<boolean>(false);
@@ -541,7 +558,11 @@ export const InternalVideoMeetingModal: React.FC<InternalVideoMeetingModalProps>
         if (Array.isArray(data?.waitingList)) {
           setWaitingList(data.waitingList as MeetWaitingParticipant[]);
         }
+        if (Array.isArray(data?.chatMessages)) {
+          setRoomChatMessages(data.chatMessages as MeetChatMessage[]);
+        }
       }
+      return res;
     },
     [roomId]
   );
@@ -887,6 +908,9 @@ export const InternalVideoMeetingModal: React.FC<InternalVideoMeetingModalProps>
             if (Array.isArray(data.whiteboardStrokes)) {
               setWbStrokes(data.whiteboardStrokes as MeetWhiteboardStroke[]);
             }
+            if (Array.isArray(data.chatMessages)) {
+              setRoomChatMessages(data.chatMessages as MeetChatMessage[]);
+            }
             if (Array.isArray(data.participants)) {
               setParticipants(data.participants);
               reconcilePeerConnections(data.participants);
@@ -938,6 +962,9 @@ export const InternalVideoMeetingModal: React.FC<InternalVideoMeetingModalProps>
           if (Array.isArray(data.polls)) setPolls(data.polls as MeetPollItem[]);
           if (Array.isArray(data.whiteboardStrokes)) {
             setWbStrokes(data.whiteboardStrokes as MeetWhiteboardStroke[]);
+          }
+          if (Array.isArray(data.chatMessages)) {
+            setRoomChatMessages(data.chatMessages as MeetChatMessage[]);
           }
           if (Array.isArray(data.participants)) {
             setParticipants(data.participants);
@@ -1083,6 +1110,23 @@ export const InternalVideoMeetingModal: React.FC<InternalVideoMeetingModalProps>
             if (Array.isArray(data.whiteboardStrokes)) {
               setWbStrokes(data.whiteboardStrokes as MeetWhiteboardStroke[]);
             }
+            if (Array.isArray(data.chatMessages)) {
+              setRoomChatMessages(data.chatMessages as MeetChatMessage[]);
+            }
+          } else if (t === 'chat:message' && data.message) {
+            const incomingMsg = data.message as MeetChatMessage;
+            setRoomChatMessages((prev) =>
+              prev.some((m) => m.id === incomingMsg.id)
+                ? prev
+                : [...prev.slice(-199), incomingMsg]
+            );
+            if (sideTabRef.current !== 'chat' && incomingMsg.senderPeerId !== peerIdRef.current) {
+              setUnreadChat((c) => c + 1);
+            }
+            return;
+          } else if (t === 'chat:error') {
+            setChatError(String(data.error || 'Không thể gửi tin nhắn lúc này.'));
+            return;
           } else if (t === 'polls:update' && Array.isArray(data.polls)) {
             setPolls(data.polls as MeetPollItem[]);
             return;
@@ -1394,14 +1438,144 @@ export const InternalVideoMeetingModal: React.FC<InternalVideoMeetingModalProps>
     }
   };
 
+  useEffect(() => {
+    sideTabRef.current = sideTab;
+    if (sideTab === 'chat') {
+      setUnreadChat(0);
+      setChatError(null);
+      window.setTimeout(() => {
+        chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+      }, 60);
+    }
+  }, [sideTab]);
+
+  const mergedChatMessages = useMemo(() => {
+    const combined: Array<{
+      id: string;
+      senderName: string;
+      content: string;
+      createdAt: string;
+      ts: number;
+      source: 'room' | 'channel';
+    }> = [];
+    const seenIds = new Set<string>();
+    const roomEntries: Array<{ sender: string; content: string; ts: number }> = [];
+
+    for (const m of roomChatMessages) {
+      if (seenIds.has(m.id)) continue;
+      seenIds.add(m.id);
+      const ts = new Date(m.createdAt).getTime() || 0;
+      roomEntries.push({
+        sender: m.senderName.trim().toLowerCase(),
+        content: m.content.trim(),
+        ts,
+      });
+      combined.push({
+        id: m.id,
+        senderName: m.senderName,
+        content: m.content,
+        createdAt: m.createdAt,
+        ts,
+        source: 'room',
+      });
+    }
+
+    for (const m of channelMessages) {
+      if (seenIds.has(m.id)) continue;
+      const sender = m.senderName.trim().toLowerCase();
+      const content = m.content.trim();
+      const ts = new Date(m.createdAt).getTime() || 0;
+      const echoedInRoom = roomEntries.some(
+        (r) => r.sender === sender && r.content === content && Math.abs(r.ts - ts) <= 15_000
+      );
+      if (echoedInRoom) continue;
+      seenIds.add(m.id);
+      combined.push({
+        id: m.id,
+        senderName: m.senderName,
+        content: m.content,
+        createdAt: m.createdAt,
+        ts,
+        source: 'channel',
+      });
+    }
+
+    combined.sort((a, b) => a.ts - b.ts);
+    return combined.slice(-80);
+  }, [channelMessages, roomChatMessages]);
+
+  useEffect(() => {
+    if (sideTab === 'chat') {
+      chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    }
+  }, [mergedChatMessages.length, sideTab]);
+
+  const handleToggleChatLock = async () => {
+    const nextDisabled = !roomMeta?.chatDisabled;
+    await sendCollabAction('chat:toggle', 'chat:toggle', { disabled: nextDisabled });
+  };
+
   const handleSendChat = async () => {
-    if (!chatInput.trim()) return;
+    const content = chatInput.trim();
+    if (!content) return;
+    if (roomMeta?.chatDisabled && !isHost) {
+      setChatError('Chủ trì đang tạm khóa chat trong phòng họp.');
+      return;
+    }
     setSendingChat(true);
-    const ok = await onSendChannelMessage(
-      chatInput.trim(),
+    setChatError(null);
+    const clientMsgId = `mchat_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+    let delivered = false;
+
+    const ws = wsRef.current;
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      try {
+        ws.send(JSON.stringify({ type: 'chat:send', content, clientMsgId }));
+        delivered = true;
+        setRoomChatMessages((prev) =>
+          prev.some((m) => m.id === clientMsgId)
+            ? prev
+            : [
+                ...prev.slice(-199),
+                {
+                  id: clientMsgId,
+                  roomId,
+                  senderPeerId: peerIdRef.current,
+                  senderName: currentUserName,
+                  senderRole: isHost ? 'Quản lý' : 'Nhân viên',
+                  content,
+                  createdAt: new Date().toISOString(),
+                },
+              ]
+        );
+      } catch {
+        delivered = false;
+      }
+    }
+
+    if (!delivered) {
+      const res = await sendCollabAction('chat:send', 'chat:send', { content, clientMsgId });
+      if (res && res.ok) {
+        delivered = true;
+      } else if (res && res.status === 403) {
+        const err = await res.json().catch(() => ({}));
+        setChatError(String(err?.error || 'Chủ trì đang tạm khóa chat trong phòng họp.'));
+        setSendingChat(false);
+        return;
+      }
+    }
+
+    // Also persist to ERP Discuss history (non-blocking if signaling already delivered)
+    const persisted = await onSendChannelMessage(
+      content,
       `HOP-${roomId.slice(-6).toUpperCase()}`
-    );
-    if (ok) setChatInput('');
+    ).catch(() => false);
+
+    if (delivered || persisted) {
+      setChatInput('');
+    } else {
+      setChatError('Không thể gửi tin nhắn. Vui lòng kiểm tra kết nối và thử lại.');
+    }
     setSendingChat(false);
   };
 
@@ -1437,7 +1611,7 @@ export const InternalVideoMeetingModal: React.FC<InternalVideoMeetingModalProps>
           roomId,
           roomName,
           notes: minutesDraft.trim(),
-          chatMessages: channelMessages.slice(-30).map((m) => ({
+          chatMessages: mergedChatMessages.slice(-30).map((m) => ({
             senderName: m.senderName,
             content: m.content,
           })),
@@ -2222,13 +2396,31 @@ export const InternalVideoMeetingModal: React.FC<InternalVideoMeetingModalProps>
 
             {sideTab === 'chat' && (
               <>
+                {isHost && (
+                  <div className="flex items-center justify-between border-b border-slate-800 bg-slate-950/60 px-3 py-2 text-[11px]">
+                    <span className="text-slate-400">
+                      {roomMeta?.chatDisabled ? 'Đang khóa chat (chỉ chủ trì)' : 'Mọi thành viên đều chat được'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={handleToggleChatLock}
+                      className={`rounded border px-2 py-0.5 text-[10px] font-medium ${
+                        roomMeta?.chatDisabled
+                          ? 'border-emerald-700 bg-emerald-950 text-emerald-300 hover:bg-emerald-900'
+                          : 'border-amber-700/70 bg-amber-950/60 text-amber-200 hover:bg-amber-900/60'
+                      }`}
+                    >
+                      {roomMeta?.chatDisabled ? 'Mở chat' : 'Khóa chat'}
+                    </button>
+                  </div>
+                )}
                 <div className="flex-1 space-y-2.5 overflow-y-auto p-3 text-xs">
-                  {channelMessages.length === 0 ? (
+                  {mergedChatMessages.length === 0 ? (
                     <div className="py-8 text-center text-slate-400">
-                      Tin nhắn gửi tại đây được đồng bộ thẳng vào kênh Thảo luận nội bộ.
+                      Tin nhắn gửi tại đây được đồng bộ tức thì cho mọi người trong phòng họp và lưu vào Thảo luận nội bộ.
                     </div>
                   ) : (
-                    channelMessages.slice(-40).map((m) => (
+                    mergedChatMessages.map((m) => (
                       <div key={m.id} className="rounded-lg border border-slate-800 bg-slate-950 p-2.5">
                         <div className="flex items-baseline justify-between gap-2">
                           <span className="font-semibold text-slate-100">{m.senderName}</span>
@@ -2243,31 +2435,46 @@ export const InternalVideoMeetingModal: React.FC<InternalVideoMeetingModalProps>
                       </div>
                     ))
                   )}
+                  <div ref={chatEndRef} />
                 </div>
-                <div className="border-t border-slate-800 p-2.5">
-                  <div className="flex gap-1.5">
-                    <input
-                      type="text"
-                      value={chatInput}
-                      onChange={(e) => setChatInput(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' && chatInput.trim()) {
-                          e.preventDefault();
-                          handleSendChat();
-                        }
-                      }}
-                      placeholder="Nhắn tin trong cuộc họp..."
-                      className="h-8.5 flex-1 rounded-lg border border-slate-700 bg-slate-950 px-2.5 text-xs text-white placeholder:text-slate-500 focus:border-slate-500 focus:outline-none"
-                    />
-                    <button
-                      type="button"
-                      disabled={sendingChat || !chatInput.trim()}
-                      onClick={handleSendChat}
-                      className="flex h-8.5 w-8.5 items-center justify-center rounded-lg bg-slate-100 text-slate-900 disabled:opacity-40"
-                    >
-                      <Send className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
+                <div className="space-y-1.5 border-t border-slate-800 p-2.5">
+                  {chatError && (
+                    <div className="rounded border border-rose-800/80 bg-rose-950/70 px-2.5 py-1.5 text-[11px] text-rose-200">
+                      {chatError}
+                    </div>
+                  )}
+                  {roomMeta?.chatDisabled && !isHost ? (
+                    <div className="rounded-lg border border-slate-800 bg-slate-950 px-2.5 py-2 text-center text-[11px] text-slate-400">
+                      Chủ trì đang tạm khóa tính năng chat trong phòng họp này.
+                    </div>
+                  ) : (
+                    <div className="flex gap-1.5">
+                      <input
+                        type="text"
+                        value={chatInput}
+                        onChange={(e) => {
+                          setChatInput(e.target.value);
+                          if (chatError) setChatError(null);
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' && chatInput.trim()) {
+                            e.preventDefault();
+                            handleSendChat();
+                          }
+                        }}
+                        placeholder="Nhắn tin trong cuộc họp..."
+                        className="h-8.5 flex-1 rounded-lg border border-slate-700 bg-slate-950 px-2.5 text-xs text-white placeholder:text-slate-500 focus:border-slate-500 focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        disabled={sendingChat || !chatInput.trim()}
+                        onClick={handleSendChat}
+                        className="flex h-8.5 w-8.5 items-center justify-center rounded-lg bg-slate-100 text-slate-900 disabled:opacity-40"
+                      >
+                        <Send className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  )}
                 </div>
               </>
             )}
@@ -3183,6 +3390,11 @@ export const InternalVideoMeetingModal: React.FC<InternalVideoMeetingModalProps>
           >
             <MessageSquare className="h-3.5 w-3.5" />
             <span className="hidden sm:inline">Chat</span>
+            {unreadChat > 0 && sideTab !== 'chat' && (
+              <span className="rounded bg-emerald-500 px-1 text-[10px] font-bold text-slate-950">
+                {unreadChat > 99 ? '99+' : unreadChat}
+              </span>
+            )}
           </button>
         </div>
       </div>

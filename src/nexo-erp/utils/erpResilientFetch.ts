@@ -796,6 +796,26 @@ async function handleLocalErpApiFallback(input: string, init: RequestInit = {}):
     return jsonResponse({ ok: true, state: suiteState });
   }
 
+  if (pathname === '/api/erp/discuss/messages' && method === 'POST') {
+    const channelId = String(body.channelId || '').trim();
+    const content = String(body.content || '').trim().slice(0, 1000);
+    if (!channelId || !content) {
+      return jsonResponse({ error: 'Vui lòng nhập nội dung trao đổi.' }, 400);
+    }
+    const msg = {
+      id: makeId('dm'),
+      channelId,
+      senderName: localFallbackUser?.fullName || 'Thành viên',
+      senderRole: localFallbackUser?.role === 'manager' ? 'Quản lý' : 'Nhân viên',
+      content,
+      referenceTag: String(body.referenceTag || '').trim() || undefined,
+      createdAt: new Date().toISOString(),
+    };
+    state.discussMessages = [...(Array.isArray(state.discussMessages) ? state.discussMessages : []), msg].slice(-600);
+    writeLocalJson(LOCAL_ERP_STATE_KEY, state);
+    return jsonResponse({ ok: true, message: msg, state }, 201);
+  }
+
   return jsonResponse({ ok: true, state });
 }
 

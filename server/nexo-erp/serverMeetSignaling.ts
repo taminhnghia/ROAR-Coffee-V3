@@ -53,6 +53,17 @@ export interface MeetPollItem {
   options: MeetPollOption[];
 }
 
+export interface MeetChatMessage {
+  id: string;
+  roomId: string;
+  breakoutRoomId?: string;
+  senderPeerId: string;
+  senderName: string;
+  senderRole: string;
+  content: string;
+  createdAt: string;
+}
+
 export interface MeetWhiteboardStroke {
   id: string;
   color: string;
@@ -79,6 +90,7 @@ interface MeetRoomInternal {
   hostName: string;
   locked: boolean;
   restricted: boolean;
+  chatDisabled: boolean;
   waitingRoomEnabled: boolean;
   participants: Map<string, MeetParticipantInfo>;
   waitingRoom: Map<string, MeetWaitingParticipant>;
@@ -90,6 +102,7 @@ interface MeetRoomInternal {
   signalQueues: Map<string, MeetSignalEnvelope[]>;
   polls: MeetPollItem[];
   whiteboardStrokes: MeetWhiteboardStroke[];
+  chatMessages: MeetChatMessage[];
 }
 
 export interface MeetAuthPayload {
@@ -190,6 +203,7 @@ function toPublicRoomMeta(room: MeetRoomInternal) {
     hostName: room.hostName,
     locked: room.locked,
     restricted: room.restricted,
+    chatDisabled: room.chatDisabled,
     waitingRoomEnabled: room.waitingRoomEnabled,
     breakoutRooms: room.breakoutRooms,
     breakoutAnnouncement: room.breakoutAnnouncement,
@@ -216,6 +230,7 @@ function getOrCreateRoom(
       hostName: clampText(hostName, 80) || '',
       locked: false,
       restricted: isRestrictedRoom(roomId),
+      chatDisabled: false,
       waitingRoomEnabled: false,
       participants: new Map(),
       waitingRoom: new Map(),
@@ -227,6 +242,7 @@ function getOrCreateRoom(
       signalQueues: new Map(),
       polls: [],
       whiteboardStrokes: [],
+      chatMessages: [],
     };
     rooms.set(roomId, room);
   } else {
@@ -529,6 +545,7 @@ export function registerMeetHttpRoutes(app: express.Express, deps: MeetSignaling
       waitingList: Array.from(room.waitingRoom.values()).map(toPublicWaiting),
       polls: room.polls,
       whiteboardStrokes: room.whiteboardStrokes.slice(-250),
+      chatMessages: room.chatMessages.slice(-150),
     });
   });
 
@@ -618,6 +635,7 @@ export function registerMeetHttpRoutes(app: express.Express, deps: MeetSignaling
       signals,
       polls: room.polls,
       whiteboardStrokes: room.whiteboardStrokes.slice(-250),
+      chatMessages: room.chatMessages.slice(-150),
     });
   });
 
@@ -807,6 +825,44 @@ export function registerMeetHttpRoutes(app: express.Express, deps: MeetSignaling
         room: toPublicRoomMeta(room),
         participants: Array.from(room.participants.values()).map(toPublicParticipant),
       });
+    } else if (action === 'chat:toggle' && isHost) {
+      room.chatDisabled = Boolean(req.body?.disabled);
+      broadcastRoomWs(room, { type: 'room:meta', room: toPublicRoomMeta(room) });
+    } else if (action === 'chat:send') {
+      if (room.chatDisabled && !isHost) {
+        res.status(403).json({ error: 'Chủ trì đang tạm khóa chat trong phòng họp.' });
+        return;
+      }
+      const content = clampText(req.body?.content, 1000);
+      if (!content) {
+        res.status(400).json({ error: 'Vui lòng nhập nội dung tin nhắn.' });
+        return;
+      }
+      const msgItem: MeetChatMessage = {
+        id: clampText(req.body?.clientMsgId, 64) || `mchat_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+        roomId,
+        breakoutRoomId: me?.breakoutRoomId || '',
+        senderPeerId: peerId || session.payload.sub,
+        senderName: actorName,
+        senderRole: session.payload.role === 'manager' ? 'Quản lý' : 'Nhân viên',
+        content,
+        createdAt: new Date().toISOString(),
+      };
+      if (!room.chatMessages.some((m) => m.id === msgItem.id)) {
+        room.chatMessages = [...room.chatMessages.slice(-199), msgItem];
+        broadcastRoomWs(room, { type: 'chat:message', message: msgItem });
+      }
+      res.json({
+        ok: true,
+        message: msgItem,
+        room: toPublicRoomMeta(room),
+        waitingList: Array.from(room.waitingRoom.values()).map(toPublicWaiting),
+        polls: room.polls,
+        whiteboardStrokes: room.whiteboardStrokes.slice(-250),
+        chatMessages: room.chatMessages.slice(-150),
+        participants: Array.from(room.participants.values()).map(toPublicParticipant),
+      });
+      return;
     }
 
     res.json({
@@ -815,6 +871,7 @@ export function registerMeetHttpRoutes(app: express.Express, deps: MeetSignaling
       waitingList: Array.from(room.waitingRoom.values()).map(toPublicWaiting),
       polls: room.polls,
       whiteboardStrokes: room.whiteboardStrokes.slice(-250),
+      chatMessages: room.chatMessages.slice(-150),
       participants: Array.from(room.participants.values()).map(toPublicParticipant),
     });
   });
@@ -1037,6 +1094,7 @@ export function attachMeetWebSocketServer(
               waitingList,
               polls: room.polls,
               whiteboardStrokes: room.whiteboardStrokes.slice(-250),
+              chatMessages: room.chatMessages.slice(-150),
             })
           );
 
@@ -1301,6 +1359,41 @@ export function attachMeetWebSocketServer(
             room: toPublicRoomMeta(room),
             participants: Array.from(room.participants.values()).map(toPublicParticipant),
           });
+          return;
+        }
+
+        if (type === 'chat:toggle' && isHost) {
+          room.chatDisabled = Boolean(msg.disabled);
+          broadcastRoomWs(room, { type: 'room:meta', room: toPublicRoomMeta(room) });
+          return;
+        }
+
+        if (type === 'chat:send') {
+          if (room.chatDisabled && !isHost) {
+            ws.send(
+              JSON.stringify({
+                type: 'chat:error',
+                error: 'Chủ trì đang tạm khóa chat trong phòng họp.',
+              })
+            );
+            return;
+          }
+          const content = clampText(msg.content, 1000);
+          if (!content) return;
+          const msgItem: MeetChatMessage = {
+            id: clampText(msg.clientMsgId, 64) || `mchat_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+            roomId: joinedRoomId,
+            breakoutRoomId: me?.breakoutRoomId || '',
+            senderPeerId: joinedPeerId,
+            senderName: me?.name || authPayload.fullName || 'Thành viên',
+            senderRole: authPayload.role === 'manager' ? 'Quản lý' : 'Nhân viên',
+            content,
+            createdAt: new Date().toISOString(),
+          };
+          if (!room.chatMessages.some((m) => m.id === msgItem.id)) {
+            room.chatMessages = [...room.chatMessages.slice(-199), msgItem];
+            broadcastRoomWs(room, { type: 'chat:message', message: msgItem });
+          }
           return;
         }
 

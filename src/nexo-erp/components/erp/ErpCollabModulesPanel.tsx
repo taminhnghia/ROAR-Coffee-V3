@@ -392,10 +392,12 @@ export const ErpCollabModulesPanel: React.FC<ErpCollabModulesPanelProps> = ({
             currentUserName={currentUserName}
             channelMessages={messagesAll.filter((m) => m.channelId === joinedMeeting.roomId)}
             onSendChannelMessage={async (content, refTag) => {
-              const targetChId = channels.some((c) => c.id === joinedMeeting.roomId)
-                ? joinedMeeting.roomId
-                : activeChannel?.id || channels[0]?.id;
-              if (!targetChId) return false;
+              const targetChId =
+                refTag === 'BIEN-BAN-HOP'
+                  ? channels.some((c) => c.id === joinedMeeting.roomId)
+                    ? joinedMeeting.roomId
+                    : activeChannel?.id || channels[0]?.id || joinedMeeting.roomId
+                  : joinedMeeting.roomId;
               return runMutation(
                 '/api/erp/discuss/messages',
                 'POST',
