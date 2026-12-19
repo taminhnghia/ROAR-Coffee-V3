@@ -185,12 +185,7 @@ export const ErpFmcg3CopyPrintModal: React.FC<ErpFmcg3CopyPrintModalProps> = ({
   const handlePrint = () => {
     const root = printRootRef.current;
     if (!root) return;
-    const printWin = window.open('', '_blank', 'width=960,height=1100');
-    if (!printWin) {
-      window.print();
-      return;
-    }
-    printWin.document.write(`<!DOCTYPE html>
+    const html = `<!DOCTYPE html>
 <html lang="vi">
 <head>
 <meta charset="utf-8" />
@@ -225,12 +220,29 @@ export const ErpFmcg3CopyPrintModal: React.FC<ErpFmcg3CopyPrintModalProps> = ({
 </style>
 </head>
 <body>${root.innerHTML}</body>
-</html>`);
-    printWin.document.close();
-    printWin.focus();
-    setTimeout(() => {
-      printWin.print();
-    }, 250);
+</html>`;
+    const iframe = document.createElement('iframe');
+    iframe.style.position = 'fixed';
+    iframe.style.right = '0';
+    iframe.style.bottom = '0';
+    iframe.style.width = '0';
+    iframe.style.height = '0';
+    iframe.style.border = '0';
+    document.body.appendChild(iframe);
+    const cleanup = () => {
+      window.setTimeout(() => iframe.remove(), 1200);
+    };
+    iframe.onload = () => {
+      try {
+        iframe.contentWindow?.focus();
+        iframe.contentWindow?.print();
+      } catch {
+        window.print();
+      } finally {
+        cleanup();
+      }
+    };
+    iframe.srcdoc = html;
   };
 
   const handleDownloadPdf = async () => {

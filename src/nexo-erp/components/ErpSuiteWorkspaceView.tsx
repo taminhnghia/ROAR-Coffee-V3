@@ -849,6 +849,12 @@ export const ErpSuiteWorkspaceView: React.FC<ErpSuiteWorkspaceViewProps> = ({
   >('all');
   const [detailTarget, setDetailTarget] = useState<ErpDetailTarget | null>(null);
   const [linkPermissionNotice, setLinkPermissionNotice] = useState<string | null>(null);
+  const [globalMeetInvites, setGlobalMeetInvites] = useState<
+    Array<{ id: string; roomId: string; roomName: string; fromName: string; targetText: string; note: string }>
+  >([]);
+  const [dismissedGlobalInviteIds, setDismissedGlobalInviteIds] = useState<string[]>([]);
+  const [pendingGlobalJoinRoomId, setPendingGlobalJoinRoomId] = useState<string | null>(null);
+  const seenGlobalInviteRef = useRef<Set<string>>(new Set());
   const noticeTimerRef = useRef<number | null>(null);
   const [localInterlinkSheetOpen, setLocalInterlinkSheetOpen] = useState(false);
   const [recentModules, setRecentModules] = useState<ErpSubModuleId[]>(() => readRecentErpModules());
@@ -1099,6 +1105,58 @@ export const ErpSuiteWorkspaceView: React.FC<ErpSuiteWorkspaceViewProps> = ({
     window.addEventListener(ERP_OPEN_ROLE_HOME_EVENT, onOpenRoleHome);
     return () => window.removeEventListener(ERP_OPEN_ROLE_HOME_EVENT, onOpenRoleHome);
   }, []);
+
+  useEffect(() => {
+    let active = true;
+    const pollInvites = async () => {
+      try {
+        const res = await memberAuthFetch('/api/erp/discuss/meetings/invites');
+        if (!res.ok || !active) return;
+        const data = await res.json();
+        if (!Array.isArray(data?.invites)) return;
+        const list = data.invites as Array<{
+          id: string;
+          roomId: string;
+          roomName: string;
+          fromName: string;
+          targetText: string;
+          note: string;
+        }>;
+        const hasNew = list.some((inv) => !seenGlobalInviteRef.current.has(inv.id));
+        if (hasNew && seenGlobalInviteRef.current.size > 0 && activeSubModule !== 'discuss') {
+          try {
+            const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+            if (AudioCtx) {
+              const ctx = new AudioCtx();
+              const osc = ctx.createOscillator();
+              const gain = ctx.createGain();
+              osc.type = 'sine';
+              osc.frequency.setValueAtTime(587.33, ctx.currentTime);
+              osc.frequency.setValueAtTime(880, ctx.currentTime + 0.14);
+              gain.gain.setValueAtTime(0.06, ctx.currentTime);
+              gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.4);
+              osc.connect(gain);
+              gain.connect(ctx.destination);
+              osc.start();
+              osc.stop(ctx.currentTime + 0.42);
+            }
+          } catch {
+            // ignore autoplay restrictions
+          }
+        }
+        list.forEach((inv) => seenGlobalInviteRef.current.add(inv.id));
+        setGlobalMeetInvites(list);
+      } catch {
+        // ignore transient network errors
+      }
+    };
+    pollInvites();
+    const timer = window.setInterval(pollInvites, 15_000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [activeSubModule]);
 
   const showLinkNotice = useCallback((msg: string) => {
     setLinkPermissionNotice(msg);
@@ -3049,6 +3107,50 @@ export const ErpSuiteWorkspaceView: React.FC<ErpSuiteWorkspaceViewProps> = ({
             </div>
           )}
 
+          {effectiveActive !== 'discuss' &&
+            globalMeetInvites.filter((inv) => !dismissedGlobalInviteIds.includes(inv.id)).length > 0 && (
+              <div className="mb-3 space-y-2">
+                {globalMeetInvites
+                  .filter((inv) => !dismissedGlobalInviteIds.includes(inv.id))
+                  .slice(0, 2)
+                  .map((inv) => (
+                    <div
+                      key={inv.id}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#C6A667]/60 bg-[#003D25] px-3.5 py-2 text-xs text-white shadow-sm"
+                    >
+                      <div className="flex min-w-0 items-center gap-2">
+                        <Bell className="h-4 w-4 shrink-0 text-[#C6A667]" />
+                        <span className="truncate">
+                          <strong className="text-[#C6A667]">{inv.fromName}</strong> gọi họp @{inv.targetText}:{' '}
+                          {inv.note} <span className="opacity-80">({inv.roomName})</span>
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPendingGlobalJoinRoomId(inv.roomId);
+                            setDismissedGlobalInviteIds((prev) => [...prev, inv.id]);
+                            handleOpenErpModule('discuss');
+                          }}
+                          className="rounded-md bg-[#C6A667] px-2.5 py-1 text-[11px] font-bold text-[#111111] hover:bg-[#d4b67a]"
+                        >
+                          Vào họp ngay
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDismissedGlobalInviteIds((prev) => [...prev, inv.id])}
+                          className="rounded p-1 text-white/75 hover:bg-white/10"
+                          aria-label="Ẩn thông báo họp"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+              </div>
+            )}
+
           {linkPermissionNotice && (
             <div className="mb-3 flex items-center justify-between gap-3 rounded-lg border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-950 dark:border-amber-800/80 dark:bg-amber-950/60 dark:text-amber-100">
               <div className="flex items-center gap-2 min-w-0">
@@ -3335,8 +3437,11 @@ export const ErpSuiteWorkspaceView: React.FC<ErpSuiteWorkspaceViewProps> = ({
               onRefreshState={() => loadState(true)}
               isManager={isManager}
               currentUserName={currentUserName}
-              autoJoinMeetRoomId={autoJoinMeetRoomId}
-              onClearAutoJoinMeet={onClearAutoJoinMeet}
+              autoJoinMeetRoomId={pendingGlobalJoinRoomId || autoJoinMeetRoomId}
+              onClearAutoJoinMeet={() => {
+                setPendingGlobalJoinRoomId(null);
+                onClearAutoJoinMeet?.();
+              }}
             />
           )}
 

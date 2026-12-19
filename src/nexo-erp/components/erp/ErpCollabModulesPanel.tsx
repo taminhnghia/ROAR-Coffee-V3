@@ -85,6 +85,11 @@ export const ErpCollabModulesPanel: React.FC<ErpCollabModulesPanelProps> = ({
   const [newChName, setNewChName] = useState('');
   const [newChDesc, setNewChDesc] = useState('');
   const [activeMeetings, setActiveMeetings] = useState<ActiveMeetingRoomSummary[]>([]);
+  const [meetInvites, setMeetInvites] = useState<
+    Array<{ id: string; roomId: string; roomName: string; fromName: string; targetText: string; note: string; createdAt: string }>
+  >([]);
+  const [dismissedInviteIds, setDismissedInviteIds] = useState<string[]>([]);
+  const seenInviteRef = React.useRef<Set<string>>(new Set());
   const [quickMeetTitle, setQuickMeetTitle] = useState('');
   const [joinCodeInput, setJoinCodeInput] = useState('');
   const [creatingMeet, setCreatingMeet] = useState(false);
@@ -133,18 +138,63 @@ export const ErpCollabModulesPanel: React.FC<ErpCollabModulesPanelProps> = ({
   const [srvRespName, setSrvRespName] = useState('');
   const [srvAnswers, setSrvAnswers] = useState<Record<string, Record<string, string>>>({});
 
+  const playInviteChime = useCallback(() => {
+    try {
+      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(587.33, ctx.currentTime);
+      osc.frequency.setValueAtTime(880, ctx.currentTime + 0.14);
+      gain.gain.setValueAtTime(0.08, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.45);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.46);
+    } catch {
+      // autoplay blocked or unsupported
+    }
+  }, []);
+
   const fetchActiveMeetings = useCallback(async () => {
     try {
-      const res = await memberAuthFetch('/api/erp/discuss/meetings/active');
-      if (!res.ok) return;
-      const data = await res.json();
-      if (Array.isArray(data.rooms)) {
-        setActiveMeetings(data.rooms);
+      const [res, invRes] = await Promise.all([
+        memberAuthFetch('/api/erp/discuss/meetings/active'),
+        memberAuthFetch('/api/erp/discuss/meetings/invites').catch(() => null),
+      ]);
+      if (res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data.rooms)) {
+          setActiveMeetings(data.rooms);
+        }
+      }
+      if (invRes && invRes.ok) {
+        const invData = await invRes.json();
+        if (Array.isArray(invData.invites)) {
+          const list = invData.invites as Array<{
+            id: string;
+            roomId: string;
+            roomName: string;
+            fromName: string;
+            targetText: string;
+            note: string;
+            createdAt: string;
+          }>;
+          const hasBrandNew = list.some((inv) => !seenInviteRef.current.has(inv.id));
+          if (hasBrandNew && seenInviteRef.current.size > 0) {
+            playInviteChime();
+          }
+          list.forEach((inv) => seenInviteRef.current.add(inv.id));
+          setMeetInvites(list);
+        }
       }
     } catch {
       // ignore transient network error
     }
-  }, []);
+  }, [playInviteChime]);
 
   useEffect(() => {
     if (activeSubModule !== 'discuss') return;
@@ -577,6 +627,46 @@ export const ErpCollabModulesPanel: React.FC<ErpCollabModulesPanelProps> = ({
             </div>
           </div>
 
+          {/* Live Urgent Meeting Invites / @mention Banner */}
+          {meetInvites.filter((inv) => !dismissedInviteIds.includes(inv.id)).length > 0 && (
+            <div className="mt-3 space-y-2 border-t border-white/15 pt-3">
+              {meetInvites
+                .filter((inv) => !dismissedInviteIds.includes(inv.id))
+                .slice(0, 3)
+                .map((inv) => (
+                  <div
+                    key={inv.id}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#C6A667]/60 bg-[#C6A667]/15 px-3 py-2 text-xs text-white"
+                  >
+                    <div className="min-w-0">
+                      <span className="font-semibold text-[#C6A667]">
+                        <Bell className="mr-1 inline h-3.5 w-3.5" />
+                        {inv.fromName} gọi họp @{inv.targetText}:
+                      </span>{' '}
+                      <span>{inv.note}</span>{' '}
+                      <span className="text-[11px] text-emerald-200">({inv.roomName})</span>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => tryJoinRoom(inv.roomId, inv.roomName, 'video')}
+                        className="rounded-md bg-[#C6A667] px-2.5 py-1 text-[11px] font-bold text-[#111111] hover:bg-[#d4b67a]"
+                      >
+                        Vào họp ngay
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDismissedInviteIds((prev) => [...prev, inv.id])}
+                        className="rounded-md border border-white/25 px-2 py-1 text-[11px] text-white/80 hover:bg-white/10"
+                      >
+                        Ẩn
+                      </button>
+                    </div>
+                  </div>
+                ))}
+            </div>
+          )}
+
           {/* Active Live Meetings Strip across all channels */}
           {activeMeetings.length > 0 && (
             <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-white/15 pt-3">
@@ -585,13 +675,7 @@ export const ErpCollabModulesPanel: React.FC<ErpCollabModulesPanelProps> = ({
                 <button
                   key={m.roomId}
                   type="button"
-                  onClick={() =>
-                    setJoinedMeeting({
-                      roomId: m.roomId,
-                      roomName: m.channelName,
-                      initialMode: 'video',
-                    })
-                  }
+                  onClick={() => tryJoinRoom(m.roomId, m.channelName, 'video')}
                   className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-400/40 bg-emerald-500/15 px-2.5 py-1 text-[11px] font-medium text-emerald-100 hover:bg-emerald-500/25"
                 >
                   <Video className="h-3 w-3 text-emerald-300" />

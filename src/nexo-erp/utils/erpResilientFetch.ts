@@ -816,6 +816,57 @@ async function handleLocalErpApiFallback(input: string, init: RequestInit = {}):
     return jsonResponse({ ok: true, message: msg, state }, 201);
   }
 
+  if (pathname === '/api/erp/discuss/channels' && method === 'POST') {
+    const name = String(body.name || '').trim().slice(0, 60);
+    if (!name) return jsonResponse({ error: 'Vui lòng nhập tên kênh thảo luận.' }, 400);
+    const slug = name
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '') || `kenh-${Date.now().toString(36)}`;
+    const ch = {
+      id: makeId('ch'),
+      slug,
+      name,
+      description: String(body.description || '').trim().slice(0, 160),
+    };
+    state.discussChannels = [...(Array.isArray(state.discussChannels) ? state.discussChannels : []), ch].slice(0, 50);
+    writeLocalJson(LOCAL_ERP_STATE_KEY, state);
+    return jsonResponse({ ok: true, channel: ch, state }, 201);
+  }
+
+  if (pathname === '/api/erp/chatter/activities' && method === 'POST') {
+    const summary = String(body.summary || '').trim().slice(0, 220);
+    if (!summary) return jsonResponse({ error: 'Vui lòng nhập nội dung lịch/công việc.' }, 400);
+    const act = {
+      id: makeId('sact'),
+      module: (body.module || 'discuss') as NonNullable<ErpSuiteState['scheduledActivities']>[number]['module'],
+      recordId: String(body.recordId || 'meet:roar_standup').trim(),
+      recordCode: String(body.recordCode || 'HOP').trim(),
+      activityType: (body.activityType || 'meeting') as 'meeting' | 'todo' | 'call' | 'email',
+      summary,
+      dueDate: String(body.dueDate || new Date().toISOString().slice(0, 10)),
+      assigneeName: String(body.assigneeName || localFallbackUser?.fullName || 'Thành viên'),
+      status: 'open' as const,
+      createdBy: localFallbackUser?.fullName || 'Thành viên',
+      createdAt: new Date().toISOString(),
+    };
+    state.scheduledActivities = [act, ...(Array.isArray(state.scheduledActivities) ? state.scheduledActivities : [])].slice(0, 500);
+    writeLocalJson(LOCAL_ERP_STATE_KEY, state);
+    return jsonResponse({ ok: true, activity: act, state }, 201);
+  }
+
+  if (pathname.startsWith('/api/erp/chatter/activities/') && (method === 'PATCH' || method === 'PUT')) {
+    const id = decodeURIComponent(pathname.split('/').pop() || '');
+    const nextStatus = body.status === 'done' ? 'done' : 'open';
+    state.scheduledActivities = (Array.isArray(state.scheduledActivities) ? state.scheduledActivities : []).map((a) =>
+      a.id === id ? { ...a, status: nextStatus } : a
+    );
+    writeLocalJson(LOCAL_ERP_STATE_KEY, state);
+    return jsonResponse({ ok: true, state });
+  }
+
   return jsonResponse({ ok: true, state });
 }
 

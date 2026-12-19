@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom';
 import {
   BarChart3,
+  Bell,
+  Captions,
   Check,
   Circle,
   Clock,
@@ -19,6 +21,7 @@ import {
   MicOff,
   Minimize2,
   MonitorUp,
+  Paperclip,
   PenTool,
   PhoneOff,
   Pin,
@@ -38,6 +41,7 @@ import {
   Video,
   VideoOff,
   VolumeX,
+  Wifi,
   X,
 } from 'lucide-react';
 import type { ErpDiscussMessage } from '../../types/erpTypes';
@@ -83,6 +87,14 @@ interface MeetRoomMeta {
   breakoutAnnouncement?: { id: string; byName: string; text: string; ts: string } | null;
 }
 
+interface MeetChatAttachment {
+  name: string;
+  mimeType: string;
+  sizeBytes: number;
+  dataUrl: string;
+  isImage: boolean;
+}
+
 interface MeetChatMessage {
   id: string;
   roomId: string;
@@ -91,7 +103,29 @@ interface MeetChatMessage {
   senderName: string;
   senderRole: string;
   content: string;
+  attachment?: MeetChatAttachment;
   createdAt: string;
+}
+
+interface MeetTranscriptEntry {
+  id: string;
+  roomId: string;
+  peerId: string;
+  speakerName: string;
+  text: string;
+  createdAt: string;
+}
+
+interface MeetAttendanceEntry {
+  key: string;
+  userId: string;
+  name: string;
+  role: string;
+  joinedAt: string;
+  lastActiveAt: string;
+  leftAt?: string;
+  totalDurationSec: number;
+  isPresent: boolean;
 }
 
 interface MeetPollOption {
@@ -414,8 +448,26 @@ export const InternalVideoMeetingModal: React.FC<InternalVideoMeetingModalProps>
   const [chatError, setChatError] = useState<string | null>(null);
   const [roomChatMessages, setRoomChatMessages] = useState<MeetChatMessage[]>([]);
   const [unreadChat, setUnreadChat] = useState<number>(0);
+  const [pendingAttachment, setPendingAttachment] = useState<MeetChatAttachment | null>(null);
+  const [chatDragOver, setChatDragOver] = useState<boolean>(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const chatEndRef = useRef<HTMLDivElement | null>(null);
   const sideTabRef = useRef<SideTab>('none');
+
+  // Transcript (vi-VN Live Captions), Attendance, Invites, Low-Bandwidth
+  const [transcriptEntries, setTranscriptEntries] = useState<MeetTranscriptEntry[]>([]);
+  const [captionsActive, setCaptionsActive] = useState<boolean>(false);
+  const [interimCaption, setInterimCaption] = useState<string>('');
+  const recognitionRef = useRef<any>(null);
+  const captionsActiveRef = useRef<boolean>(false);
+  const [attendanceList, setAttendanceList] = useState<MeetAttendanceEntry[]>([]);
+  const [lowBandwidth, setLowBandwidth] = useState<boolean>(false);
+  const [shareSystemAudio, setShareSystemAudio] = useState<boolean>(true);
+  const [showInviteBar, setShowInviteBar] = useState<boolean>(false);
+  const [inviteTarget, setInviteTarget] = useState<string>('Toàn bộ đội ngũ');
+  const [inviteNote, setInviteNote] = useState<string>('Mời vào họp trực tuyến ngay');
+  const [inviteSending, setInviteSending] = useState<boolean>(false);
+  const [inviteStatus, setInviteStatus] = useState<string | null>(null);
   const [minutesDraft, setMinutesDraft] = useState<string>('');
   const [savingMinutes, setSavingMinutes] = useState<boolean>(false);
   const [minutesSavedOk, setMinutesSavedOk] = useState<boolean>(false);
@@ -560,6 +612,12 @@ export const InternalVideoMeetingModal: React.FC<InternalVideoMeetingModalProps>
         }
         if (Array.isArray(data?.chatMessages)) {
           setRoomChatMessages(data.chatMessages as MeetChatMessage[]);
+        }
+        if (Array.isArray(data?.transcript)) {
+          setTranscriptEntries(data.transcript as MeetTranscriptEntry[]);
+        }
+        if (Array.isArray(data?.attendance)) {
+          setAttendanceList(data.attendance as MeetAttendanceEntry[]);
         }
       }
       return res;
@@ -911,6 +969,12 @@ export const InternalVideoMeetingModal: React.FC<InternalVideoMeetingModalProps>
             if (Array.isArray(data.chatMessages)) {
               setRoomChatMessages(data.chatMessages as MeetChatMessage[]);
             }
+            if (Array.isArray(data.transcript)) {
+              setTranscriptEntries(data.transcript as MeetTranscriptEntry[]);
+            }
+            if (Array.isArray(data.attendance)) {
+              setAttendanceList(data.attendance as MeetAttendanceEntry[]);
+            }
             if (Array.isArray(data.participants)) {
               setParticipants(data.participants);
               reconcilePeerConnections(data.participants);
@@ -965,6 +1029,12 @@ export const InternalVideoMeetingModal: React.FC<InternalVideoMeetingModalProps>
           }
           if (Array.isArray(data.chatMessages)) {
             setRoomChatMessages(data.chatMessages as MeetChatMessage[]);
+          }
+          if (Array.isArray(data.transcript)) {
+            setTranscriptEntries(data.transcript as MeetTranscriptEntry[]);
+          }
+          if (Array.isArray(data.attendance)) {
+            setAttendanceList(data.attendance as MeetAttendanceEntry[]);
           }
           if (Array.isArray(data.participants)) {
             setParticipants(data.participants);
@@ -1113,6 +1183,21 @@ export const InternalVideoMeetingModal: React.FC<InternalVideoMeetingModalProps>
             if (Array.isArray(data.chatMessages)) {
               setRoomChatMessages(data.chatMessages as MeetChatMessage[]);
             }
+            if (Array.isArray(data.transcript)) {
+              setTranscriptEntries(data.transcript as MeetTranscriptEntry[]);
+            }
+            if (Array.isArray(data.attendance)) {
+              setAttendanceList(data.attendance as MeetAttendanceEntry[]);
+            }
+          } else if (t === 'transcript:entry' && data.entry) {
+            const entry = data.entry as MeetTranscriptEntry;
+            setTranscriptEntries((prev) =>
+              prev.some((x) => x.id === entry.id) ? prev : [...prev.slice(-249), entry]
+            );
+            return;
+          } else if (t === 'transcript:clear') {
+            setTranscriptEntries([]);
+            return;
           } else if (t === 'chat:message' && data.message) {
             const incomingMsg = data.message as MeetChatMessage;
             setRoomChatMessages((prev) =>
@@ -1165,6 +1250,9 @@ export const InternalVideoMeetingModal: React.FC<InternalVideoMeetingModalProps>
             const me = list.find((p) => p.peerId === peerIdRef.current);
             if (me && t === 'peer:state') {
               setHandRaised(me.handRaised);
+            }
+            if (Array.isArray(data.attendance)) {
+              setAttendanceList(data.attendance as MeetAttendanceEntry[]);
             }
             reconcilePeerConnections(list);
           } else if (t === 'signal' && data.envelope) {
@@ -1398,10 +1486,18 @@ export const InternalVideoMeetingModal: React.FC<InternalVideoMeetingModalProps>
       return;
     }
     try {
-      const displayStream = await navigator.mediaDevices.getDisplayMedia({
-        video: true,
-        audio: false,
-      });
+      let displayStream: MediaStream;
+      try {
+        displayStream = await navigator.mediaDevices.getDisplayMedia({
+          video: true,
+          audio: shareSystemAudio,
+        });
+      } catch {
+        displayStream = await navigator.mediaDevices.getDisplayMedia({
+          video: true,
+          audio: false,
+        });
+      }
       const [screenTrack] = displayStream.getVideoTracks();
       if (!screenTrack) return;
 
@@ -1411,10 +1507,24 @@ export const InternalVideoMeetingModal: React.FC<InternalVideoMeetingModalProps>
       };
 
       await attachTrackToAllPeers(screenTrack, displayStream);
+      const sysAudioTrack = displayStream.getAudioTracks()[0];
+      if (sysAudioTrack) {
+        for (const pc of pcsRef.current.values()) {
+          try {
+            pc.addTrack(sysAudioTrack, displayStream);
+          } catch {
+            // ignore duplicate sender
+          }
+        }
+      }
 
       setScreenSharing(true);
       setLocalStream(displayStream);
-      setMediaNotice(null);
+      setMediaNotice(
+        sysAudioTrack
+          ? 'Đang chia sẻ màn hình kèm âm thanh tab/hệ thống.'
+          : 'Đang chia sẻ màn hình (chỉ hình ảnh).'
+      );
       syncMyState({ screenSharing: true });
     } catch {
       // User cancelled screen picker
@@ -1454,6 +1564,7 @@ export const InternalVideoMeetingModal: React.FC<InternalVideoMeetingModalProps>
       id: string;
       senderName: string;
       content: string;
+      attachment?: MeetChatAttachment;
       createdAt: string;
       ts: number;
       source: 'room' | 'channel';
@@ -1474,6 +1585,7 @@ export const InternalVideoMeetingModal: React.FC<InternalVideoMeetingModalProps>
         id: m.id,
         senderName: m.senderName,
         content: m.content,
+        attachment: m.attachment,
         createdAt: m.createdAt,
         ts,
         source: 'room',
@@ -1510,6 +1622,240 @@ export const InternalVideoMeetingModal: React.FC<InternalVideoMeetingModalProps>
     }
   }, [mergedChatMessages.length, sideTab]);
 
+  // Cleanup speech recognition on unmount
+  useEffect(() => {
+    return () => {
+      captionsActiveRef.current = false;
+      try {
+        recognitionRef.current?.stop();
+      } catch {
+        // ignore
+      }
+    };
+  }, []);
+
+  const handleToggleCaptions = () => {
+    if (captionsActive) {
+      captionsActiveRef.current = false;
+      setCaptionsActive(false);
+      setInterimCaption('');
+      try {
+        recognitionRef.current?.stop();
+      } catch {
+        // ignore
+      }
+      return;
+    }
+    const SpeechRec =
+      (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+    if (!SpeechRec) {
+      setMediaNotice('Trình duyệt hiện tại chưa hỗ trợ phụ đề giọng nói (khuyến nghị Chrome / Edge).');
+      return;
+    }
+    try {
+      const rec = new SpeechRec();
+      rec.lang = 'vi-VN';
+      rec.continuous = true;
+      rec.interimResults = true;
+      rec.onresult = (event: any) => {
+        let interim = '';
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          const res = event.results[i];
+          const text = String(res?.[0]?.transcript || '').trim();
+          if (!text) continue;
+          if (res.isFinal) {
+            const entryId = `tr_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`;
+            setTranscriptEntries((prev) => [
+              ...prev.slice(-249),
+              {
+                id: entryId,
+                roomId,
+                peerId: peerIdRef.current,
+                speakerName: currentUserName,
+                text,
+                createdAt: new Date().toISOString(),
+              },
+            ]);
+            sendCollabAction('transcript:append', 'transcript:append', { entryId, text });
+            setInterimCaption('');
+          } else {
+            interim += `${text} `;
+          }
+        }
+        if (interim) setInterimCaption(interim.trim());
+      };
+      rec.onerror = () => {
+        // keep silent for transient no-speech
+      };
+      rec.onend = () => {
+        if (captionsActiveRef.current) {
+          try {
+            rec.start();
+          } catch {
+            // ignore
+          }
+        }
+      };
+      recognitionRef.current = rec;
+      captionsActiveRef.current = true;
+      setCaptionsActive(true);
+      rec.start();
+    } catch {
+      setMediaNotice('Không thể khởi động nhận diện giọng nói. Vui lòng kiểm tra quyền Micro.');
+    }
+  };
+
+  const handleInsertTranscriptToMinutes = () => {
+    if (transcriptEntries.length === 0) return;
+    const text = transcriptEntries
+      .map((t) => `[${new Date(t.createdAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}] ${t.speakerName}: ${t.text}`)
+      .join('\n');
+    setMinutesDraft((prev) => (prev.trim() ? `${prev.trim()}\n\n${text}` : text));
+  };
+
+  const handleExportAttendanceCsv = () => {
+    const rows =
+      attendanceList.length > 0
+        ? attendanceList
+        : allTiles.map((t) => ({
+            name: t.name,
+            role: t.role,
+            joinedAt: new Date().toISOString(),
+            leftAt: undefined as string | undefined,
+            totalDurationSec: elapsedSec,
+            isPresent: true,
+          }));
+    const esc = (s: string) => `"${String(s || '').replace(/"/g, '""')}"`;
+    const header = ['Họ tên', 'Vai trò', 'Giờ vào', 'Giờ rời', 'Thời lượng (phút)', 'Trạng thái'];
+    const lines = [
+      header.map(esc).join(','),
+      ...rows.map((r) =>
+        [
+          r.name,
+          r.role,
+          new Date(r.joinedAt).toLocaleString('vi-VN'),
+          r.leftAt ? new Date(r.leftAt).toLocaleString('vi-VN') : '',
+          String(Math.max(1, Math.round(r.totalDurationSec / 60))),
+          r.isPresent ? 'Đang họp' : 'Đã rời',
+        ]
+          .map(esc)
+          .join(',')
+      ),
+    ];
+    const blob = new Blob(['\uFEFF' + lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `DiemDanh_${roomId}_${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleToggleLowBandwidth = async () => {
+    const next = !lowBandwidth;
+    setLowBandwidth(next);
+    if (next && camOn) {
+      localStreamRef.current?.getVideoTracks().forEach((t) => {
+        t.enabled = false;
+      });
+      setCamOn(false);
+      syncMyState({ camOn: false });
+    }
+    for (const pc of pcsRef.current.values()) {
+      for (const sender of pc.getSenders()) {
+        if (sender.track?.kind === 'video') {
+          try {
+            const params = sender.getParameters();
+            if (!params.encodings || params.encodings.length === 0) params.encodings = [{}];
+            params.encodings[0].maxBitrate = next ? 150_000 : 1_200_000;
+            await sender.setParameters(params);
+          } catch {
+            // ignore unsupported bitrate cap
+          }
+        }
+      }
+    }
+    setMediaNotice(
+      next
+        ? 'Đã bật chế độ Tiết kiệm mạng (tắt camera đi, giới hạn băng thông video).'
+        : 'Đã tắt chế độ Tiết kiệm mạng (khôi phục chất lượng đầy đủ).'
+    );
+  };
+
+  const handleSendUrgentInvite = async () => {
+    setInviteSending(true);
+    setInviteStatus(null);
+    try {
+      const res = await memberAuthFetch(`/api/erp/discuss/meetings/${encodeURIComponent(roomId)}/invite`, {
+        method: 'POST',
+        headers: JSON_HEADERS,
+        body: JSON.stringify({
+          roomName,
+          targetText: inviteTarget.trim() || 'Toàn bộ đội ngũ',
+          note: inviteNote.trim() || 'Mời tham gia họp trực tuyến ngay',
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setInviteStatus(String(data?.error || 'Không gửi được lời mời.'));
+      } else {
+        setInviteStatus('Đã phát chuông mời họp lên ERP!');
+        window.setTimeout(() => {
+          setInviteStatus(null);
+          setShowInviteBar(false);
+        }, 1800);
+      }
+    } catch {
+      setInviteStatus('Lỗi kết nối khi gửi lời mời.');
+    } finally {
+      setInviteSending(false);
+    }
+  };
+
+  const handlePickAttachmentFile = (file: File | null | undefined) => {
+    if (!file) return;
+    setChatError(null);
+    const allowed = new Set([
+      'image/png',
+      'image/jpeg',
+      'image/webp',
+      'image/gif',
+      'application/pdf',
+      'text/plain',
+      'text/csv',
+      'application/msword',
+      'application/vnd.ms-excel',
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    ]);
+    const mime = (file.type || '').toLowerCase();
+    if (!allowed.has(mime)) {
+      setChatError('Chỉ hỗ trợ ảnh (PNG/JPG/WEBP/GIF), PDF, TXT, CSV, Word, Excel.');
+      return;
+    }
+    if (file.size > 2_500_000) {
+      setChatError('Tệp vượt quá dung lượng tối đa 2.5 MB.');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = String(reader.result || '');
+      if (!dataUrl.startsWith(`data:${mime};base64,`)) {
+        setChatError('Không thể đọc tệp đính kèm.');
+        return;
+      }
+      setPendingAttachment({
+        name: file.name,
+        mimeType: mime,
+        sizeBytes: file.size,
+        dataUrl,
+        isImage: mime.startsWith('image/'),
+      });
+    };
+    reader.onerror = () => setChatError('Không thể đọc tệp đính kèm.');
+    reader.readAsDataURL(file);
+  };
+
   const handleToggleChatLock = async () => {
     const nextDisabled = !roomMeta?.chatDisabled;
     await sendCollabAction('chat:toggle', 'chat:toggle', { disabled: nextDisabled });
@@ -1517,7 +1863,8 @@ export const InternalVideoMeetingModal: React.FC<InternalVideoMeetingModalProps>
 
   const handleSendChat = async () => {
     const content = chatInput.trim();
-    if (!content) return;
+    const attachment = pendingAttachment;
+    if (!content && !attachment) return;
     if (roomMeta?.chatDisabled && !isHost) {
       setChatError('Chủ trì đang tạm khóa chat trong phòng họp.');
       return;
@@ -1530,7 +1877,7 @@ export const InternalVideoMeetingModal: React.FC<InternalVideoMeetingModalProps>
     const ws = wsRef.current;
     if (ws && ws.readyState === WebSocket.OPEN) {
       try {
-        ws.send(JSON.stringify({ type: 'chat:send', content, clientMsgId }));
+        ws.send(JSON.stringify({ type: 'chat:send', content, attachment, clientMsgId }));
         delivered = true;
         setRoomChatMessages((prev) =>
           prev.some((m) => m.id === clientMsgId)
@@ -1544,6 +1891,7 @@ export const InternalVideoMeetingModal: React.FC<InternalVideoMeetingModalProps>
                   senderName: currentUserName,
                   senderRole: isHost ? 'Quản lý' : 'Nhân viên',
                   content,
+                  attachment: attachment || undefined,
                   createdAt: new Date().toISOString(),
                 },
               ]
@@ -1554,7 +1902,11 @@ export const InternalVideoMeetingModal: React.FC<InternalVideoMeetingModalProps>
     }
 
     if (!delivered) {
-      const res = await sendCollabAction('chat:send', 'chat:send', { content, clientMsgId });
+      const res = await sendCollabAction('chat:send', 'chat:send', {
+        content,
+        attachment,
+        clientMsgId,
+      });
       if (res && res.ok) {
         delivered = true;
       } else if (res && res.status === 403) {
@@ -1565,14 +1917,18 @@ export const InternalVideoMeetingModal: React.FC<InternalVideoMeetingModalProps>
       }
     }
 
-    // Also persist to ERP Discuss history (non-blocking if signaling already delivered)
+    // Persist text / attachment notice to ERP Discuss history (keep JSON small for Discuss store)
+    const discussText = attachment
+      ? `${content ? `${content}\n` : ''}[Tệp đính kèm trong họp: ${attachment.name} (${Math.max(1, Math.round(attachment.sizeBytes / 1024))} KB)]`
+      : content;
     const persisted = await onSendChannelMessage(
-      content,
+      discussText,
       `HOP-${roomId.slice(-6).toUpperCase()}`
     ).catch(() => false);
 
     if (delivered || persisted) {
       setChatInput('');
+      setPendingAttachment(null);
     } else {
       setChatError('Không thể gửi tin nhắn. Vui lòng kiểm tra kết nối và thử lại.');
     }
@@ -1582,10 +1938,13 @@ export const InternalVideoMeetingModal: React.FC<InternalVideoMeetingModalProps>
   const handleSaveMinutes = async () => {
     if (!minutesDraft.trim() && !aiSummary.trim()) return;
     setSavingMinutes(true);
-    const attendeeNames = allTiles.map((t) => t.name).join(', ');
+    const attendeeNames =
+      attendanceList.length > 0
+        ? attendanceList.map((a) => `${a.name} (${Math.max(1, Math.round(a.totalDurationSec / 60))}p)`).join(', ')
+        : allTiles.map((t) => t.name).join(', ');
     const blocks = [
       `[BIÊN BẢN CUỘC HỌP ${roomName}] [Mã phòng: ${roomId}]`,
-      `Thời lượng: ${formattedTime} · Tham dự: ${attendeeNames}`,
+      `Thời lượng: ${formattedTime} · Điểm danh: ${attendeeNames}`,
       aiSummary.trim() ? `\nTóm tắt AI:\n${aiSummary.trim()}` : '',
       aiDecisions.length > 0 ? `\nQuyết định chính:\n${aiDecisions.map((d) => `- ${d}`).join('\n')}` : '',
       minutesDraft.trim() ? `\nGhi chú chi tiết:\n${minutesDraft.trim()}` : '',
@@ -1611,11 +1970,18 @@ export const InternalVideoMeetingModal: React.FC<InternalVideoMeetingModalProps>
           roomId,
           roomName,
           notes: minutesDraft.trim(),
+          transcript: transcriptEntries.slice(-80).map((t) => ({
+            speakerName: t.speakerName,
+            text: t.text,
+          })),
           chatMessages: mergedChatMessages.slice(-30).map((m) => ({
             senderName: m.senderName,
             content: m.content,
           })),
-          attendees: allTiles.map((t) => t.name),
+          attendees:
+            attendanceList.length > 0
+              ? attendanceList.map((a) => a.name)
+              : allTiles.map((t) => t.name),
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -2195,7 +2561,31 @@ export const InternalVideoMeetingModal: React.FC<InternalVideoMeetingModalProps>
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            onClick={handleToggleLowBandwidth}
+            className={`inline-flex h-8 items-center gap-1 rounded-lg border px-2.5 text-xs font-medium ${
+              lowBandwidth
+                ? 'border-amber-500/60 bg-amber-950/70 text-amber-200'
+                : 'border-slate-700 bg-slate-900 text-slate-200 hover:bg-slate-800'
+            }`}
+            title="Chế độ tiết kiệm mạng (chỉ nghe, hạ băng thông video)"
+          >
+            <Wifi className="h-3.5 w-3.5" />
+            <span className="hidden lg:inline">{lowBandwidth ? 'Chỉ nghe' : 'Mạng chuẩn'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setShowInviteBar((v) => !v)}
+            className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#C6A667]/50 bg-[#003D25] px-2.5 text-xs font-medium text-[#C6A667] hover:bg-[#004D29]"
+            title="Gửi chuông mời họp / @mention tới ERP"
+          >
+            <Bell className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">Mời khẩn</span>
+          </button>
+
           {isHost && (
             <button
               type="button"
@@ -2251,6 +2641,53 @@ export const InternalVideoMeetingModal: React.FC<InternalVideoMeetingModalProps>
           </button>
         </div>
       </div>
+
+      {showInviteBar && (
+        <div className="flex flex-wrap items-center gap-2 border-b border-[#C6A667]/30 bg-[#052317] px-4 py-2 text-xs">
+          <Bell className="h-3.5 w-3.5 shrink-0 text-[#C6A667]" />
+          <input
+            type="text"
+            value={inviteTarget}
+            onChange={(e) => setInviteTarget(e.target.value)}
+            placeholder="@tên hoặc bộ phận..."
+            className="h-8 w-44 rounded-lg border border-emerald-800 bg-slate-950 px-2.5 text-xs text-white placeholder:text-slate-500"
+          />
+          <input
+            type="text"
+            value={inviteNote}
+            onChange={(e) => setInviteNote(e.target.value)}
+            placeholder="Nội dung gọi họp..."
+            className="h-8 flex-1 min-w-[160px] rounded-lg border border-emerald-800 bg-slate-950 px-2.5 text-xs text-white placeholder:text-slate-500"
+          />
+          <button
+            type="button"
+            disabled={inviteSending}
+            onClick={handleSendUrgentInvite}
+            className="h-8 rounded-lg bg-[#C6A667] px-3 text-xs font-bold text-[#111111] hover:bg-[#d4b67a] disabled:opacity-50"
+          >
+            {inviteSending ? 'Đang gửi...' : 'Phát chuông mời'}
+          </button>
+          {inviteStatus && <span className="text-[11px] text-emerald-300">{inviteStatus}</span>}
+          <button
+            type="button"
+            onClick={() => setShowInviteBar(false)}
+            className="ml-auto rounded p-1 text-slate-400 hover:text-white"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
+
+      {(captionsActive || interimCaption) && (
+        <div className="border-b border-emerald-900/60 bg-slate-950/90 px-4 py-1.5 text-center text-xs text-slate-100">
+          <span className="mr-2 font-semibold text-[#C6A667]">[Phụ đề vi-VN]</span>
+          <span>
+            {interimCaption ||
+              transcriptEntries[transcriptEntries.length - 1]?.text ||
+              'Đang lắng nghe giọng nói tiếng Việt...'}
+          </span>
+        </div>
+      )}
 
       {mediaNotice && (
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-900/60 bg-amber-950/60 px-4 py-2 text-xs text-amber-200">
@@ -2395,7 +2832,20 @@ export const InternalVideoMeetingModal: React.FC<InternalVideoMeetingModalProps>
             </div>
 
             {sideTab === 'chat' && (
-              <>
+              <div
+                className={`flex flex-1 flex-col overflow-hidden ${chatDragOver ? 'ring-2 ring-inset ring-[#C6A667]' : ''}`}
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setChatDragOver(true);
+                }}
+                onDragLeave={() => setChatDragOver(false)}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  setChatDragOver(false);
+                  const f = e.dataTransfer?.files?.[0];
+                  if (f) handlePickAttachmentFile(f);
+                }}
+              >
                 {isHost && (
                   <div className="flex items-center justify-between border-b border-slate-800 bg-slate-950/60 px-3 py-2 text-[11px]">
                     <span className="text-slate-400">
@@ -2417,7 +2867,7 @@ export const InternalVideoMeetingModal: React.FC<InternalVideoMeetingModalProps>
                 <div className="flex-1 space-y-2.5 overflow-y-auto p-3 text-xs">
                   {mergedChatMessages.length === 0 ? (
                     <div className="py-8 text-center text-slate-400">
-                      Tin nhắn gửi tại đây được đồng bộ tức thì cho mọi người trong phòng họp và lưu vào Thảo luận nội bộ.
+                      Tin nhắn &amp; tệp đính kèm (kéo-thả ảnh, PDF, Excel, Word ≤ 2.5MB) được đồng bộ tức thì cho mọi người trong phòng.
                     </div>
                   ) : (
                     mergedChatMessages.map((m) => (
@@ -2431,7 +2881,38 @@ export const InternalVideoMeetingModal: React.FC<InternalVideoMeetingModalProps>
                             })}
                           </span>
                         </div>
-                        <p className="mt-1 whitespace-pre-wrap text-slate-300">{m.content}</p>
+                        {m.content && (
+                          <p className="mt-1 whitespace-pre-wrap text-slate-300">{m.content}</p>
+                        )}
+                        {m.attachment && (
+                          <div className="mt-2">
+                            {m.attachment.isImage ? (
+                              <a
+                                href={m.attachment.dataUrl}
+                                download={m.attachment.name}
+                                className="block overflow-hidden rounded border border-slate-700"
+                              >
+                                <img
+                                  src={m.attachment.dataUrl}
+                                  alt={m.attachment.name}
+                                  className="max-h-40 w-full object-cover"
+                                />
+                              </a>
+                            ) : (
+                              <a
+                                href={m.attachment.dataUrl}
+                                download={m.attachment.name}
+                                className="inline-flex max-w-full items-center gap-1.5 rounded border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-[11px] text-emerald-300 hover:bg-slate-800"
+                              >
+                                <Download className="h-3 w-3 shrink-0" />
+                                <span className="truncate">{m.attachment.name}</span>
+                                <span className="shrink-0 text-[10px] text-slate-400">
+                                  ({Math.max(1, Math.round(m.attachment.sizeBytes / 1024))} KB)
+                                </span>
+                              </a>
+                            )}
+                          </div>
+                        )}
                       </div>
                     ))
                   )}
@@ -2443,12 +2924,44 @@ export const InternalVideoMeetingModal: React.FC<InternalVideoMeetingModalProps>
                       {chatError}
                     </div>
                   )}
+                  {pendingAttachment && (
+                    <div className="flex items-center justify-between gap-2 rounded border border-[#C6A667]/40 bg-slate-950 px-2 py-1 text-[11px] text-[#C6A667]">
+                      <span className="truncate">
+                        {pendingAttachment.name} ({Math.max(1, Math.round(pendingAttachment.sizeBytes / 1024))} KB)
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setPendingAttachment(null)}
+                        className="text-slate-400 hover:text-white"
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    </div>
+                  )}
                   {roomMeta?.chatDisabled && !isHost ? (
                     <div className="rounded-lg border border-slate-800 bg-slate-950 px-2.5 py-2 text-center text-[11px] text-slate-400">
                       Chủ trì đang tạm khóa tính năng chat trong phòng họp này.
                     </div>
                   ) : (
                     <div className="flex gap-1.5">
+                      <input
+                        ref={fileInputRef}
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp,image/gif,.pdf,.txt,.csv,.doc,.docx,.xls,.xlsx"
+                        className="hidden"
+                        onChange={(e) => {
+                          handlePickAttachmentFile(e.target.files?.[0]);
+                          e.target.value = '';
+                        }}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => fileInputRef.current?.click()}
+                        className="flex h-8.5 w-8.5 shrink-0 items-center justify-center rounded-lg border border-slate-700 bg-slate-950 text-slate-300 hover:bg-slate-800"
+                        title="Đính kèm ảnh / PDF / Excel / Word (≤ 2.5MB)"
+                      >
+                        <Paperclip className="h-3.5 w-3.5" />
+                      </button>
                       <input
                         type="text"
                         value={chatInput}
@@ -2457,26 +2970,26 @@ export const InternalVideoMeetingModal: React.FC<InternalVideoMeetingModalProps>
                           if (chatError) setChatError(null);
                         }}
                         onKeyDown={(e) => {
-                          if (e.key === 'Enter' && chatInput.trim()) {
+                          if (e.key === 'Enter' && (chatInput.trim() || pendingAttachment)) {
                             e.preventDefault();
                             handleSendChat();
                           }
                         }}
-                        placeholder="Nhắn tin trong cuộc họp..."
+                        placeholder="Nhắn tin hoặc kéo-thả tệp..."
                         className="h-8.5 flex-1 rounded-lg border border-slate-700 bg-slate-950 px-2.5 text-xs text-white placeholder:text-slate-500 focus:border-slate-500 focus:outline-none"
                       />
                       <button
                         type="button"
-                        disabled={sendingChat || !chatInput.trim()}
+                        disabled={sendingChat || (!chatInput.trim() && !pendingAttachment)}
                         onClick={handleSendChat}
-                        className="flex h-8.5 w-8.5 items-center justify-center rounded-lg bg-slate-100 text-slate-900 disabled:opacity-40"
+                        className="flex h-8.5 w-8.5 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-900 disabled:opacity-40"
                       >
                         <Send className="h-3.5 w-3.5" />
                       </button>
                     </div>
                   )}
                 </div>
-              </>
+              </div>
             )}
 
             {sideTab === 'people' && (
@@ -2608,6 +3121,46 @@ export const InternalVideoMeetingModal: React.FC<InternalVideoMeetingModalProps>
                         </div>
                       </div>
                     ))}
+                </div>
+                <div className="border-t border-slate-800 bg-slate-950/80 p-2.5 text-xs">
+                  <div className="mb-1.5 flex items-center justify-between">
+                    <span className="text-[11px] font-semibold text-[#C6A667]">
+                      Điểm danh tự động ({attendanceList.length || allTiles.length})
+                    </span>
+                    <button
+                      type="button"
+                      onClick={handleExportAttendanceCsv}
+                      className="inline-flex items-center gap-1 rounded border border-emerald-700 bg-emerald-950 px-2 py-0.5 text-[10px] font-semibold text-emerald-300 hover:bg-emerald-900"
+                    >
+                      <Download className="h-3 w-3" />
+                      Xuất CSV
+                    </button>
+                  </div>
+                  {attendanceList.length > 0 && (
+                    <div className="max-h-28 space-y-1 overflow-y-auto text-[10px] text-slate-300">
+                      {attendanceList.map((a) => (
+                        <div key={a.key} className="flex items-center justify-between gap-2 rounded bg-slate-900 px-2 py-1">
+                          <span className="truncate">
+                            {a.name} ·{' '}
+                            <span className={a.isPresent ? 'text-emerald-400' : 'text-slate-500'}>
+                              {a.isPresent ? 'Đang họp' : 'Đã rời'}
+                            </span>
+                          </span>
+                          <span className="font-mono-num shrink-0 text-slate-400">
+                            {Math.max(1, Math.round(a.totalDurationSec / 60))}p
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  <label className="mt-2 flex cursor-pointer items-center gap-1.5 text-[10px] text-slate-400">
+                    <input
+                      type="checkbox"
+                      checked={shareSystemAudio}
+                      onChange={(e) => setShareSystemAudio(e.target.checked)}
+                    />
+                    Chia sẻ màn hình kèm âm thanh tab/hệ thống
+                  </label>
                 </div>
               </div>
             )}
@@ -2975,9 +3528,38 @@ export const InternalVideoMeetingModal: React.FC<InternalVideoMeetingModalProps>
                   className="min-h-[120px] rounded-lg border border-slate-700 bg-slate-950 p-2.5 text-xs text-white placeholder:text-slate-500 focus:border-slate-500 focus:outline-none"
                 />
 
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={handleToggleCaptions}
+                    className={`inline-flex h-8 flex-1 items-center justify-center gap-1.5 rounded-lg border px-2 text-[11px] font-medium ${
+                      captionsActive
+                        ? 'border-emerald-500/70 bg-emerald-950 text-emerald-300'
+                        : 'border-slate-700 bg-slate-900 text-slate-200 hover:bg-slate-800'
+                    }`}
+                  >
+                    <Captions className="h-3.5 w-3.5" />
+                    {captionsActive ? 'Đang bật phụ đề vi-VN' : 'Bật phụ đề nói (vi-VN)'}
+                  </button>
+                  {transcriptEntries.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={handleInsertTranscriptToMinutes}
+                      className="inline-flex h-8 items-center rounded-lg border border-slate-700 bg-slate-900 px-2.5 text-[11px] text-slate-200 hover:bg-slate-800"
+                    >
+                      Chèn ({transcriptEntries.length})
+                    </button>
+                  )}
+                </div>
+
                 <button
                   type="button"
-                  disabled={aiSummarizing || (!minutesDraft.trim() && channelMessages.length === 0)}
+                  disabled={
+                    aiSummarizing ||
+                    (!minutesDraft.trim() &&
+                      mergedChatMessages.length === 0 &&
+                      transcriptEntries.length === 0)
+                  }
                   onClick={handleAiSummarize}
                   className="inline-flex h-8.5 items-center justify-center gap-1.5 rounded-lg bg-[#C6A667] px-3 text-xs font-bold text-[#111111] hover:bg-[#d4b67a] disabled:opacity-45"
                 >
@@ -3296,6 +3878,19 @@ export const InternalVideoMeetingModal: React.FC<InternalVideoMeetingModalProps>
 
         {/* Right drawer toggles */}
         <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            onClick={handleToggleCaptions}
+            className={`inline-flex h-9 items-center gap-1 rounded-lg border px-2.5 text-xs font-medium ${
+              captionsActive
+                ? 'border-emerald-500/70 bg-emerald-950 text-emerald-300'
+                : 'border-slate-800 bg-slate-900 text-slate-300 hover:bg-slate-800'
+            }`}
+            title="Bật/tắt phụ đề trực tiếp tiếng Việt (Speech-to-Text)"
+          >
+            <Captions className="h-3.5 w-3.5" />
+            <span className="hidden xl:inline">CC</span>
+          </button>
           <button
             type="button"
             onClick={() => setSideTab((t) => (t === 'devices' ? 'none' : 'devices'))}

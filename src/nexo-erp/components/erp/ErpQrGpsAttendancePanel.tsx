@@ -253,11 +253,11 @@ export const ErpQrGpsAttendancePanel: React.FC<ErpQrGpsAttendancePanelProps> = (
 
   const handlePrintQrPoster = () => {
     if (!qrModalLoc || !qrTokenInfo) return;
-    const w = window.open('', '_blank', 'width=720,height=920');
-    if (!w) return;
-    w.document.write(`<!DOCTYPE html>
+    const esc = (v: string) =>
+      String(v || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    const html = `<!DOCTYPE html>
 <html lang="vi">
-<head><meta charset="utf-8" /><title>Poster QR Chấm công - ${qrModalLoc.name}</title>
+<head><meta charset="utf-8" /><title>Poster QR Chấm công - ${esc(qrModalLoc.name)}</title>
 <style>
   body { font-family: Arial, sans-serif; text-align: center; padding: 36px; color: #0f172a; }
   .box { border: 3px solid #065f46; border-radius: 20px; padding: 32px; max-width: 520px; margin: 0 auto; }
@@ -271,17 +271,33 @@ export const ErpQrGpsAttendancePanel: React.FC<ErpQrGpsAttendancePanelProps> = (
 <body>
   <div class="box">
     <h1>ROAR COFFEE® · CHẤM CÔNG QR</h1>
-    <h2>${qrModalLoc.name} (${qrModalLoc.code})</h2>
-    <p>${qrModalLoc.address}</p>
-    <p>Giờ làm việc: ${qrModalLoc.shiftStartTime} – ${qrModalLoc.shiftEndTime} · Bán kính GPS: ${qrModalLoc.radiusMeters}m</p>
+    <h2>${esc(qrModalLoc.name)} (${esc(qrModalLoc.code)})</h2>
+    <p>${esc(qrModalLoc.address)}</p>
+    <p>Giờ làm việc: ${esc(qrModalLoc.shiftStartTime)} – ${esc(qrModalLoc.shiftEndTime)} · Bán kính GPS: ${esc(String(qrModalLoc.radiusMeters))}m</p>
     <img src="${qrTokenInfo.dataUrl}" alt="QR Chấm công" />
     <p><strong>Mở ROAR ERP → Chấm công QR/GPS → Quét mã này khi Vào ca & Ra ca</strong></p>
-    <div class="code">${qrTokenInfo.token}</div>
+    <div class="code">${esc(qrTokenInfo.token)}</div>
   </div>
-</body></html>`);
-    w.document.close();
-    w.focus();
-    setTimeout(() => w.print(), 250);
+</body></html>`;
+    const iframe = document.createElement('iframe');
+    iframe.style.position = 'fixed';
+    iframe.style.right = '0';
+    iframe.style.bottom = '0';
+    iframe.style.width = '0';
+    iframe.style.height = '0';
+    iframe.style.border = '0';
+    document.body.appendChild(iframe);
+    iframe.onload = () => {
+      try {
+        iframe.contentWindow?.focus();
+        iframe.contentWindow?.print();
+      } catch {
+        window.print();
+      } finally {
+        window.setTimeout(() => iframe.remove(), 1200);
+      }
+    };
+    iframe.srcdoc = html;
   };
 
   const startEditLocation = (loc: ErpAttendanceLocation) => {

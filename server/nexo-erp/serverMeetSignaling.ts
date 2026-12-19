@@ -53,6 +53,14 @@ export interface MeetPollItem {
   options: MeetPollOption[];
 }
 
+export interface MeetChatAttachment {
+  name: string;
+  mimeType: string;
+  sizeBytes: number;
+  dataUrl: string;
+  isImage: boolean;
+}
+
 export interface MeetChatMessage {
   id: string;
   roomId: string;
@@ -61,7 +69,41 @@ export interface MeetChatMessage {
   senderName: string;
   senderRole: string;
   content: string;
+  attachment?: MeetChatAttachment;
   createdAt: string;
+}
+
+export interface MeetTranscriptEntry {
+  id: string;
+  roomId: string;
+  peerId: string;
+  speakerName: string;
+  text: string;
+  createdAt: string;
+}
+
+export interface MeetAttendanceEntry {
+  key: string;
+  userId: string;
+  name: string;
+  role: string;
+  joinedAt: string;
+  lastActiveAt: string;
+  leftAt?: string;
+  totalDurationSec: number;
+  isPresent: boolean;
+}
+
+export interface MeetInviteAlert {
+  id: string;
+  roomId: string;
+  roomName: string;
+  fromName: string;
+  targetText: string;
+  note: string;
+  restricted: boolean;
+  createdAt: string;
+  expiresAtMs: number;
 }
 
 export interface MeetWhiteboardStroke {
@@ -93,6 +135,7 @@ interface MeetRoomInternal {
   chatDisabled: boolean;
   waitingRoomEnabled: boolean;
   participants: Map<string, MeetParticipantInfo>;
+  attendance: Map<string, MeetAttendanceEntry>;
   waitingRoom: Map<string, MeetWaitingParticipant>;
   admittedPeerIds: Set<string>;
   waitingSockets: Map<string, MeetSocketLike>;
@@ -103,6 +146,7 @@ interface MeetRoomInternal {
   polls: MeetPollItem[];
   whiteboardStrokes: MeetWhiteboardStroke[];
   chatMessages: MeetChatMessage[];
+  transcript: MeetTranscriptEntry[];
 }
 
 export interface MeetAuthPayload {
@@ -122,8 +166,115 @@ export interface MeetSignalingDeps {
 }
 
 const rooms = new Map<string, MeetRoomInternal>();
+const activeInvites: MeetInviteAlert[] = [];
 const STALE_HTTP_PEER_MS = 35_000;
+const INVITE_TTL_MS = 30 * 60_000;
+const MAX_ATTACHMENT_BYTES = 2_500_000;
+const ALLOWED_ATTACHMENT_MIMES = new Set([
+  'image/png',
+  'image/jpeg',
+  'image/webp',
+  'image/gif',
+  'application/pdf',
+  'text/plain',
+  'text/csv',
+  'application/msword',
+  'application/vnd.ms-excel',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+]);
 const RESTRICTED_ROOMS = new Set(['roar_board']);
+
+function sanitizeAttachment(raw: any): MeetChatAttachment | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const mimeType = String(raw.mimeType || '').trim().toLowerCase();
+  if (!ALLOWED_ATTACHMENT_MIMES.has(mimeType)) return undefined;
+  const dataUrl = String(raw.dataUrl || '').trim();
+  const expectedPrefix = `data:${mimeType};base64,`;
+  if (!dataUrl.startsWith(expectedPrefix) || dataUrl.length > 3_600_000) return undefined;
+  const sizeBytes = Math.max(0, Math.min(MAX_ATTACHMENT_BYTES, Number(raw.sizeBytes) || 0));
+  const base64Part = dataUrl.slice(expectedPrefix.length);
+  const estBytes = Math.floor((base64Part.length * 3) / 4);
+  if (estBytes > MAX_ATTACHMENT_BYTES) return undefined;
+  const safeName = clampText(String(raw.name || 'tep-dinh-kem').replace(/[\\/]/g, '_'), 120) || 'tep-dinh-kem';
+  return {
+    name: safeName,
+    mimeType,
+    sizeBytes: sizeBytes || estBytes,
+    dataUrl,
+    isImage: mimeType.startsWith('image/'),
+  };
+}
+
+function recordAttendanceJoin(room: MeetRoomInternal, p: MeetParticipantInfo) {
+  const key = p.userId || p.peerId;
+  const nowIso = new Date().toISOString();
+  const existing = room.attendance.get(key);
+  if (existing) {
+    existing.isPresent = true;
+    existing.name = p.name;
+    existing.role = p.role;
+    existing.lastActiveAt = nowIso;
+    existing.leftAt = undefined;
+  } else {
+    room.attendance.set(key, {
+      key,
+      userId: p.userId,
+      name: p.name,
+      role: p.role,
+      joinedAt: nowIso,
+      lastActiveAt: nowIso,
+      totalDurationSec: 0,
+      isPresent: true,
+    });
+  }
+}
+
+function recordAttendanceTouch(room: MeetRoomInternal, p: MeetParticipantInfo) {
+  const key = p.userId || p.peerId;
+  const entry = room.attendance.get(key);
+  if (!entry) {
+    recordAttendanceJoin(room, p);
+    return;
+  }
+  const now = Date.now();
+  const prev = new Date(entry.lastActiveAt).getTime() || now;
+  const delta = Math.max(0, Math.min(60, Math.round((now - prev) / 1000)));
+  entry.totalDurationSec += delta;
+  entry.lastActiveAt = new Date(now).toISOString();
+  entry.isPresent = true;
+}
+
+function recordAttendanceLeave(room: MeetRoomInternal, p: MeetParticipantInfo) {
+  const key = p.userId || p.peerId;
+  const entry = room.attendance.get(key);
+  if (!entry) return;
+  const now = Date.now();
+  const prev = new Date(entry.lastActiveAt).getTime() || now;
+  const delta = Math.max(0, Math.min(60, Math.round((now - prev) / 1000)));
+  entry.totalDurationSec += delta;
+  entry.lastActiveAt = new Date(now).toISOString();
+  entry.leftAt = new Date(now).toISOString();
+  entry.isPresent = false;
+}
+
+function toPublicAttendance(room: MeetRoomInternal): MeetAttendanceEntry[] {
+  return Array.from(room.attendance.values())
+    .map((a) => ({ ...a }))
+    .sort((a, b) => Number(b.isPresent) - Number(a.isPresent) || a.joinedAt.localeCompare(b.joinedAt));
+}
+
+function pruneInvites() {
+  const now = Date.now();
+  for (let i = activeInvites.length - 1; i >= 0; i--) {
+    if (activeInvites[i].expiresAtMs <= now) {
+      activeInvites.splice(i, 1);
+    }
+  }
+  if (activeInvites.length > 50) {
+    activeInvites.splice(50);
+  }
+}
 
 function buildIceServersConfig() {
   const iceServers: Array<{ urls: string | string[]; username?: string; credential?: string }> = [
@@ -233,6 +384,7 @@ function getOrCreateRoom(
       chatDisabled: false,
       waitingRoomEnabled: false,
       participants: new Map(),
+      attendance: new Map(),
       waitingRoom: new Map(),
       admittedPeerIds: new Set(),
       waitingSockets: new Map(),
@@ -243,6 +395,7 @@ function getOrCreateRoom(
       polls: [],
       whiteboardStrokes: [],
       chatMessages: [],
+      transcript: [],
     };
     rooms.set(roomId, room);
   } else {
@@ -330,6 +483,8 @@ function sendToWaitingSocket(room: MeetRoomInternal, peerId: string, message: Re
 function removePeerFromRoom(roomId: string, peerId: string) {
   const room = rooms.get(roomId);
   if (!room) return;
+  const leaving = room.participants.get(peerId);
+  if (leaving) recordAttendanceLeave(room, leaving);
   const existed = room.participants.delete(peerId);
   const wasWaiting = room.waitingRoom.delete(peerId);
   room.waitingSockets.delete(peerId);
@@ -347,6 +502,7 @@ function removePeerFromRoom(roomId: string, peerId: string) {
       peerId,
       room: toPublicRoomMeta(room),
       participants: Array.from(room.participants.values()).map(toPublicParticipant),
+      attendance: toPublicAttendance(room),
       waiting: Array.from(room.waitingRoom.values()).map(toPublicWaiting),
     });
   } else if (wasWaiting) {
@@ -424,6 +580,55 @@ export function registerMeetHttpRoutes(app: express.Express, deps: MeetSignaling
         };
       });
     res.json({ rooms: active });
+  });
+
+  // List active instant meeting invites / @mention pings
+  app.get('/api/erp/discuss/meetings/invites', (req, res) => {
+    const session = deps.requireMemberSession(req, res);
+    if (!session) return;
+    pruneInvites();
+    const isManager = session.payload.role === 'manager';
+    const visible = activeInvites
+      .filter((inv) => !inv.restricted || isManager)
+      .map(({ expiresAtMs: _e, ...rest }) => rest);
+    res.json({ invites: visible });
+  });
+
+  // Send an instant meeting invite / @mention alert to ERP workspace
+  app.post('/api/erp/discuss/meetings/:roomId/invite', (req, res) => {
+    const session = deps.requireMemberSession(req, res);
+    if (!session) return;
+    const roomId = sanitizeRoomId(req.params.roomId);
+    if (!roomId) {
+      res.status(400).json({ error: 'Mã phòng họp không hợp lệ.' });
+      return;
+    }
+    const restricted = isRestrictedRoom(roomId);
+    if (restricted && session.payload.role !== 'manager') {
+      res.status(403).json({ error: 'Bạn không có quyền gửi lời mời phòng Ban Giám đốc.' });
+      return;
+    }
+    pruneInvites();
+    const existingRoom = rooms.get(roomId);
+    const roomName =
+      clampText(req.body?.roomName, 100) || existingRoom?.channelName || `Phòng họp ${roomId}`;
+    const targetText = clampText(req.body?.targetText, 100) || 'Toàn bộ đội ngũ';
+    const note = clampText(req.body?.note, 180) || 'Mời tham gia họp trực tuyến ngay';
+    const invite: MeetInviteAlert = {
+      id: `minv_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+      roomId,
+      roomName,
+      fromName: session.payload.fullName || 'Thành viên ROAR',
+      targetText,
+      note,
+      restricted,
+      createdAt: new Date().toISOString(),
+      expiresAtMs: Date.now() + INVITE_TTL_MS,
+    };
+    activeInvites.unshift(invite);
+    if (activeInvites.length > 50) activeInvites.length = 50;
+    const { expiresAtMs: _e, ...pub } = invite;
+    res.status(201).json({ ok: true, invite: pub });
   });
 
   // Quick-create an instant Zoom/Meet-style meeting room code
@@ -521,8 +726,10 @@ export function registerMeetHttpRoutes(app: express.Express, deps: MeetSignaling
     };
     const isNew = !room.participants.has(peerId);
     room.participants.set(peerId, participant);
+    recordAttendanceJoin(room, participant);
 
     const list = Array.from(room.participants.values()).map(toPublicParticipant);
+    const attendance = toPublicAttendance(room);
     if (isNew) {
       broadcastRoomWs(
         room,
@@ -532,6 +739,7 @@ export function registerMeetHttpRoutes(app: express.Express, deps: MeetSignaling
           room: toPublicRoomMeta(room),
           peer: toPublicParticipant(participant),
           participants: list,
+          attendance,
           waiting: Array.from(room.waitingRoom.values()).map(toPublicWaiting),
         },
         peerId
@@ -542,10 +750,12 @@ export function registerMeetHttpRoutes(app: express.Express, deps: MeetSignaling
       waiting: false,
       room: toPublicRoomMeta(room),
       participants: list,
+      attendance,
       waitingList: Array.from(room.waitingRoom.values()).map(toPublicWaiting),
       polls: room.polls,
       whiteboardStrokes: room.whiteboardStrokes.slice(-250),
       chatMessages: room.chatMessages.slice(-150),
+      transcript: room.transcript.slice(-200),
     });
   });
 
@@ -624,18 +834,23 @@ export function registerMeetHttpRoutes(app: express.Express, deps: MeetSignaling
       });
       return;
     }
-    if (p) p.lastSeenMs = Date.now();
+    if (p) {
+      p.lastSeenMs = Date.now();
+      recordAttendanceTouch(room, p);
+    }
     const signals = room.signalQueues.get(peerId) || [];
     room.signalQueues.set(peerId, []);
     res.json({
       waiting: false,
       room: toPublicRoomMeta(room),
       participants: Array.from(room.participants.values()).map(toPublicParticipant),
+      attendance: toPublicAttendance(room),
       waitingList: Array.from(room.waitingRoom.values()).map(toPublicWaiting),
       signals,
       polls: room.polls,
       whiteboardStrokes: room.whiteboardStrokes.slice(-250),
       chatMessages: room.chatMessages.slice(-150),
+      transcript: room.transcript.slice(-200),
     });
   });
 
@@ -834,8 +1049,9 @@ export function registerMeetHttpRoutes(app: express.Express, deps: MeetSignaling
         return;
       }
       const content = clampText(req.body?.content, 1000);
-      if (!content) {
-        res.status(400).json({ error: 'Vui lòng nhập nội dung tin nhắn.' });
+      const attachment = sanitizeAttachment(req.body?.attachment);
+      if (!content && !attachment) {
+        res.status(400).json({ error: 'Vui lòng nhập nội dung hoặc đính kèm tệp hợp lệ.' });
         return;
       }
       const msgItem: MeetChatMessage = {
@@ -846,6 +1062,7 @@ export function registerMeetHttpRoutes(app: express.Express, deps: MeetSignaling
         senderName: actorName,
         senderRole: session.payload.role === 'manager' ? 'Quản lý' : 'Nhân viên',
         content,
+        attachment,
         createdAt: new Date().toISOString(),
       };
       if (!room.chatMessages.some((m) => m.id === msgItem.id)) {
@@ -860,9 +1077,30 @@ export function registerMeetHttpRoutes(app: express.Express, deps: MeetSignaling
         polls: room.polls,
         whiteboardStrokes: room.whiteboardStrokes.slice(-250),
         chatMessages: room.chatMessages.slice(-150),
+        transcript: room.transcript.slice(-200),
+        attendance: toPublicAttendance(room),
         participants: Array.from(room.participants.values()).map(toPublicParticipant),
       });
       return;
+    } else if (action === 'transcript:append') {
+      const text = clampText(req.body?.text, 500);
+      if (text) {
+        const entry: MeetTranscriptEntry = {
+          id: clampText(req.body?.entryId, 64) || `tr_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`,
+          roomId,
+          peerId: peerId || session.payload.sub,
+          speakerName: actorName,
+          text,
+          createdAt: new Date().toISOString(),
+        };
+        if (!room.transcript.some((x) => x.id === entry.id)) {
+          room.transcript = [...room.transcript.slice(-249), entry];
+          broadcastRoomWs(room, { type: 'transcript:entry', entry });
+        }
+      }
+    } else if (action === 'transcript:clear' && isHost) {
+      room.transcript = [];
+      broadcastRoomWs(room, { type: 'transcript:clear' });
     }
 
     res.json({
@@ -872,6 +1110,8 @@ export function registerMeetHttpRoutes(app: express.Express, deps: MeetSignaling
       polls: room.polls,
       whiteboardStrokes: room.whiteboardStrokes.slice(-250),
       chatMessages: room.chatMessages.slice(-150),
+      transcript: room.transcript.slice(-200),
+      attendance: toPublicAttendance(room),
       participants: Array.from(room.participants.values()).map(toPublicParticipant),
     });
   });
@@ -1081,20 +1321,24 @@ export function attachMeetWebSocketServer(
 
           room.participants.set(peerId, participant);
           room.sockets.set(peerId, ws);
+          recordAttendanceJoin(room, participant);
 
           const participants = Array.from(room.participants.values()).map(toPublicParticipant);
+          const attendance = toPublicAttendance(room);
           const waitingList = Array.from(room.waitingRoom.values()).map(toPublicWaiting);
 
-          // Deliver initial authoritative room state + polls + whiteboard + waiting list to joining peer
+          // Deliver initial authoritative room state + polls + whiteboard + waiting list + transcript + attendance
           ws.send(
             JSON.stringify({
               type: 'room:state',
               room: toPublicRoomMeta(room),
               participants,
+              attendance,
               waitingList,
               polls: room.polls,
               whiteboardStrokes: room.whiteboardStrokes.slice(-250),
               chatMessages: room.chatMessages.slice(-150),
+              transcript: room.transcript.slice(-200),
             })
           );
 
@@ -1107,6 +1351,7 @@ export function attachMeetWebSocketServer(
               room: toPublicRoomMeta(room),
               peer: toPublicParticipant(participant),
               participants,
+              attendance,
               waitingList,
             },
             peerId
@@ -1379,7 +1624,8 @@ export function attachMeetWebSocketServer(
             return;
           }
           const content = clampText(msg.content, 1000);
-          if (!content) return;
+          const attachment = sanitizeAttachment(msg.attachment);
+          if (!content && !attachment) return;
           const msgItem: MeetChatMessage = {
             id: clampText(msg.clientMsgId, 64) || `mchat_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
             roomId: joinedRoomId,
@@ -1388,12 +1634,37 @@ export function attachMeetWebSocketServer(
             senderName: me?.name || authPayload.fullName || 'Thành viên',
             senderRole: authPayload.role === 'manager' ? 'Quản lý' : 'Nhân viên',
             content,
+            attachment,
             createdAt: new Date().toISOString(),
           };
           if (!room.chatMessages.some((m) => m.id === msgItem.id)) {
             room.chatMessages = [...room.chatMessages.slice(-199), msgItem];
             broadcastRoomWs(room, { type: 'chat:message', message: msgItem });
           }
+          return;
+        }
+
+        if (type === 'transcript:append') {
+          const text = clampText(msg.text, 500);
+          if (!text) return;
+          const entry: MeetTranscriptEntry = {
+            id: clampText(msg.entryId, 64) || `tr_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`,
+            roomId: joinedRoomId,
+            peerId: joinedPeerId,
+            speakerName: me?.name || authPayload.fullName || 'Thành viên',
+            text,
+            createdAt: new Date().toISOString(),
+          };
+          if (!room.transcript.some((x) => x.id === entry.id)) {
+            room.transcript = [...room.transcript.slice(-249), entry];
+            broadcastRoomWs(room, { type: 'transcript:entry', entry });
+          }
+          return;
+        }
+
+        if (type === 'transcript:clear' && isHost) {
+          room.transcript = [];
+          broadcastRoomWs(room, { type: 'transcript:clear' });
           return;
         }
 

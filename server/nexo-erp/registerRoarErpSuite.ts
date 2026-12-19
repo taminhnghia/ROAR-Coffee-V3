@@ -2647,12 +2647,20 @@ export function registerRoarErpSuite(
             )
             .join('\n')
         : '';
+      const transcript = Array.isArray(req.body?.transcript)
+        ? req.body.transcript
+            .slice(-80)
+            .map((t: { speakerName?: string; text?: string }) =>
+              `${String(t?.speakerName || 'Thành viên').slice(0, 50)}: ${String(t?.text || '').slice(0, 300)}`
+            )
+            .join('\n')
+        : '';
       const attendees = Array.isArray(req.body?.attendees)
         ? req.body.attendees.slice(0, 30).map((a: unknown) => String(a || '').slice(0, 60)).filter(Boolean).join(', ')
         : '';
 
-      if (!notes && !chatMessages) {
-        res.status(400).json({ error: 'Vui lòng nhập ghi chú cuộc họp hoặc có tin nhắn trao đổi trước khi tóm tắt.' });
+      if (!notes && !chatMessages && !transcript) {
+        res.status(400).json({ error: 'Vui lòng nhập ghi chú, bật phụ đề nói hoặc có tin nhắn trao đổi trước khi tóm tắt.' });
         return;
       }
 
@@ -2668,7 +2676,8 @@ export function registerRoarErpSuite(
         `Ngày họp: ${todayStr}`,
         attendees ? `Thành viên tham dự: ${attendees}` : '',
         notes ? `Ghi chú họp:\n${notes}` : '',
-        chatMessages ? `Trao đổi trong cuộc họp:\n${chatMessages}` : '',
+        transcript ? `Phụ đề lời nói trực tiếp (Speech-to-Text):\n${transcript}` : '',
+        chatMessages ? `Trao đổi chat trong cuộc họp:\n${chatMessages}` : '',
       ]
         .filter(Boolean)
         .join('\n\n');
