@@ -503,7 +503,49 @@ async function handleLocalErpApiFallback(input: string, init: RequestInit = {}):
   const state = await hydrateLocalErpState();
 
   if (pathname === '/api/erp/state' || pathname === '/api/erp/extended/state') {
-    return jsonResponse({ ok: true, state });
+    return jsonResponse({ ok: true, state, version: Date.now() });
+  }
+
+  if (pathname === '/api/erp/state/delta') {
+    return jsonResponse({ ok: true, changed: true, version: Date.now(), state });
+  }
+
+  if (pathname === '/api/erp/customer-flows/overview') {
+    return jsonResponse({
+      ok: true,
+      notifications: [],
+      reconciledPayments: [],
+      webLeads: [],
+      config: {
+        vietqrWebhookConfigured: false,
+        zaloConfigured: false,
+        emailConfigured: false,
+      },
+      stats: {
+        totalNotifications: 0,
+        totalReconciled: 0,
+        totalReconciledVnd: 0,
+        totalWebLeads: 0,
+        openWebTasks: 0,
+      },
+      recentSalesOrders: (state.salesOrders || []).slice(0, 20).map((o) => ({
+        id: o.id,
+        code: o.code,
+        customerName: o.customerName,
+        customerPhone: o.customerPhone,
+        totalVnd: Math.round(Number(o.totalVnd || 0)),
+        status: o.status,
+        deliveryStatus: o.deliveryStatus,
+        paymentStatus: o.paymentStatus,
+      })),
+    });
+  }
+
+  if (pathname.startsWith('/api/erp/customer-flows/') && method === 'POST') {
+    return jsonResponse(
+      { ok: false, error: 'Tính năng này cần kết nối máy chủ trực tuyến để đồng bộ giao dịch.' },
+      503
+    );
   }
 
   if (pathname === '/api/erp/state/hydrate' && method === 'POST') {

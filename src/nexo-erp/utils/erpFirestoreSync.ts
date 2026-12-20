@@ -73,6 +73,9 @@ function buildCompactErpPayload(state: ErpSuiteState): Record<string, unknown> {
     stockLots: (state.stockLots || []).slice(0, 150),
     glAccounts: (state.glAccounts || []).slice(0, 60),
     journalEntries: (state.journalEntries || []).slice(0, 100),
+    discussChannels: (state.discussChannels || []).slice(0, 30),
+    discussMessages: (state.discussMessages || []).slice(-120),
+    scheduledActivities: (state.scheduledActivities || []).slice(0, 120),
     masterSetup: (state as unknown as Record<string, unknown>).masterSetup || null,
   };
 
@@ -84,6 +87,8 @@ function buildCompactErpPayload(state: ErpSuiteState): Record<string, unknown> {
       cashTransactions: (state.cashTransactions || []).slice(0, 60),
       stockLots: (state.stockLots || []).slice(0, 60),
       journalEntries: (state.journalEntries || []).slice(0, 40),
+      discussMessages: (state.discussMessages || []).slice(-50),
+      scheduledActivities: (state.scheduledActivities || []).slice(0, 60),
     };
     serialized = JSON.stringify(trimmed);
   }

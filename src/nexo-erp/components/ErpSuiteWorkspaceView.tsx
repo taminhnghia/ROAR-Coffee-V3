@@ -198,10 +198,13 @@ const ErpUnifiedReportsHubPanel = lazyNamedWithRetry(() => import('./erp/ErpUnif
 const ErpRoasteryAndTreasuryProPanel = lazyNamedWithRetry(() => import('./erp/ErpRoasteryAndTreasuryProPanel'), 'ErpRoasteryAndTreasuryProPanel');
 const ErpHrmManagementPanel = lazyNamedWithRetry(() => import('./erp/ErpHrmManagementPanel'), 'ErpHrmManagementPanel');
 import type { ExecutiveProTabId } from './erp/ErpExecutiveProSuitePanel';
-import { ErpCommandPaletteModal } from './erp/ErpCommandPaletteModal';
-import { ErpTvWarRoomOverlay } from './erp/ErpTvWarRoomOverlay';
-import { ERP_QUICK_CREATE_LABEL, ErpQuickCreateModal } from './erp/ErpQuickCreateModal';
-import { ErpRecordDetailDrawer, type ErpDetailTarget } from './erp/ErpRecordDetailDrawer';
+import { ERP_QUICK_CREATE_LABEL } from './erp/erpQuickCreateLabels';
+import type { ErpDetailTarget } from './erp/ErpRecordDetailDrawer';
+import type { MasterSetupTabId } from './erp/ErpMasterSetupPanel';
+const ErpCommandPaletteModal = lazyNamedWithRetry(() => import('./erp/ErpCommandPaletteModal'), 'ErpCommandPaletteModal');
+const ErpTvWarRoomOverlay = lazyNamedWithRetry(() => import('./erp/ErpTvWarRoomOverlay'), 'ErpTvWarRoomOverlay');
+const ErpQuickCreateModal = lazyNamedWithRetry(() => import('./erp/ErpQuickCreateModal'), 'ErpQuickCreateModal');
+const ErpRecordDetailDrawer = lazyNamedWithRetry(() => import('./erp/ErpRecordDetailDrawer'), 'ErpRecordDetailDrawer');
 import { resolveTargetByCode } from './erp/erpOrderLinkResolver';
 import {
   ERP_DIRECT_NAVIGATE_MODULE_EVENT,
@@ -210,12 +213,13 @@ import {
   openErpRecordDirect,
   type ErpDirectRecordRequest,
 } from '../utils/erpDirectLink';
-import { ErpEmployeeProfileModal } from './erp/ErpEmployeeProfileModal';
+const ErpEmployeeProfileModal = lazyNamedWithRetry(() => import('./erp/ErpEmployeeProfileModal'), 'ErpEmployeeProfileModal');
 import { ErpRoleHomeDashboard } from './erp/ErpRoleHomeDashboard';
 import { ERP_OPEN_ROLE_HOME_EVENT } from '../data/erpRoleDashboardConfig';
 import { ErpModuleDashboard } from './erp/ErpModuleDashboard';
-import { ErpDriveBackupModal } from './erp/ErpDriveBackupModal';
-import { ErpMasterSetupPanel, type MasterSetupTabId } from './erp/ErpMasterSetupPanel';
+const ErpDriveBackupModal = lazyNamedWithRetry(() => import('./erp/ErpDriveBackupModal'), 'ErpDriveBackupModal');
+const ErpCustomerFlowHubModal = lazyNamedWithRetry(() => import('./erp/ErpCustomerFlowHubModal'), 'ErpCustomerFlowHubModal');
+const ErpMasterSetupPanel = lazyNamedWithRetry(() => import('./erp/ErpMasterSetupPanel'), 'ErpMasterSetupPanel');
 import { ErpModuleSettingsAndReportBar } from './erp/ErpModuleSettingsAndReportBar';
 import {
   ErpInterlinkFooterPanel,
@@ -842,6 +846,7 @@ export const ErpSuiteWorkspaceView: React.FC<ErpSuiteWorkspaceViewProps> = ({
   const [quickCreateOpen, setQuickCreateOpen] = useState(false);
   const [commandOpen, setCommandOpen] = useState(false);
   const [driveBackupOpen, setDriveBackupOpen] = useState(false);
+  const [customerFlowHubOpen, setCustomerFlowHubOpen] = useState(false);
   const [tvWarRoomOpen, setTvWarRoomOpen] = useState(false);
   const [proSuiteTab, setProSuiteTab] = useState<ExecutiveProTabId>('ai_scanner');
   const [alertCategoryFilter, setAlertCategoryFilter] = useState<
@@ -855,6 +860,9 @@ export const ErpSuiteWorkspaceView: React.FC<ErpSuiteWorkspaceViewProps> = ({
   const [dismissedGlobalInviteIds, setDismissedGlobalInviteIds] = useState<string[]>([]);
   const [pendingGlobalJoinRoomId, setPendingGlobalJoinRoomId] = useState<string | null>(null);
   const seenGlobalInviteRef = useRef<Set<string>>(new Set());
+  const activeSubModuleRef = useRef<ErpSubModuleId>(activeSubModule);
+  const inFlightSilentLoadRef = useRef<boolean>(false);
+  const lastStateVersionRef = useRef<number>(0);
   const noticeTimerRef = useRef<number | null>(null);
   const [localInterlinkSheetOpen, setLocalInterlinkSheetOpen] = useState(false);
   const [recentModules, setRecentModules] = useState<ErpSubModuleId[]>(() => readRecentErpModules());
@@ -972,14 +980,50 @@ export const ErpSuiteWorkspaceView: React.FC<ErpSuiteWorkspaceViewProps> = ({
 
   const loadState = useCallback(
     async (silent = false) => {
-      if (!silent) {
+      if (silent && inFlightSilentLoadRef.current) return;
+      if (silent) {
+        inFlightSilentLoadRef.current = true;
+      } else {
         setLoading(true);
         setError(null);
       }
       try {
+        if (silent && lastStateVersionRef.current > 0) {
+          const deltaRes = await memberAuthFetch(
+            `/api/erp/state/delta?since=${lastStateVersionRef.current}`
+          );
+          const deltaParsed = await safeReadApiJson<{
+            ok?: boolean;
+            changed?: boolean;
+            version?: number;
+            state?: ErpSuiteState;
+          }>(deltaRes);
+          if (!deltaParsed.errorText && deltaRes.ok && deltaParsed.data?.ok) {
+            if (typeof deltaParsed.data.version === 'number' && deltaParsed.data.version > 0) {
+              lastStateVersionRef.current = deltaParsed.data.version;
+            }
+            if (deltaParsed.data.changed === false) {
+              return;
+            }
+            if (deltaParsed.data.state) {
+              setState((prev) =>
+                prev ? { ...prev, ...deltaParsed.data!.state } : deltaParsed.data!.state!
+              );
+              return;
+            }
+          }
+        }
+
         const res = await memberAuthFetch('/api/erp/extended/state');
-        const { data, errorText } = await safeReadApiJson<{ state?: ErpSuiteState; error?: string }>(res);
+        const { data, errorText } = await safeReadApiJson<{
+          state?: ErpSuiteState;
+          version?: number;
+          error?: string;
+        }>(res);
         if (!errorText && res.ok && data?.state) {
+          if (typeof data.version === 'number' && data.version > 0) {
+            lastStateVersionRef.current = data.version;
+          }
           setState((prev) => (prev ? { ...prev, ...data.state } : data.state!));
           void hydrateFromCloudIfAvailable();
           return;
@@ -989,8 +1033,15 @@ export const ErpSuiteWorkspaceView: React.FC<ErpSuiteWorkspaceViewProps> = ({
         if (res.status >= 500 || res.status === 404) {
           try {
             const fallbackRes = await memberAuthFetch('/api/erp/state');
-            const fb = await safeReadApiJson<{ state?: ErpSuiteState; error?: string }>(fallbackRes);
+            const fb = await safeReadApiJson<{
+              state?: ErpSuiteState;
+              version?: number;
+              error?: string;
+            }>(fallbackRes);
             if (!fb.errorText && fallbackRes.ok && fb.data?.state) {
+              if (typeof fb.data.version === 'number' && fb.data.version > 0) {
+                lastStateVersionRef.current = fb.data.version;
+              }
               setState((prev) => (prev ? { ...prev, ...fb.data!.state } : fb.data!.state!));
               void hydrateFromCloudIfAvailable();
               return;
@@ -1008,11 +1059,19 @@ export const ErpSuiteWorkspaceView: React.FC<ErpSuiteWorkspaceViewProps> = ({
           setError('Không thể kết nối máy chủ ERP. Vui lòng kiểm tra kết nối mạng và thử lại.');
         }
       } finally {
-        if (!silent) setLoading(false);
+        if (silent) {
+          inFlightSilentLoadRef.current = false;
+        } else {
+          setLoading(false);
+        }
       }
     },
     [hydrateFromCloudIfAvailable]
   );
+
+  const handleRefreshStateSilent = useCallback(() => {
+    void loadState(true);
+  }, [loadState]);
 
   useEffect(() => {
     loadState(false);
@@ -1107,8 +1166,13 @@ export const ErpSuiteWorkspaceView: React.FC<ErpSuiteWorkspaceViewProps> = ({
   }, []);
 
   useEffect(() => {
+    activeSubModuleRef.current = activeSubModule;
+  }, [activeSubModule]);
+
+  useEffect(() => {
     let active = true;
     const pollInvites = async () => {
+      if (document.visibilityState === 'hidden') return;
       try {
         const res = await memberAuthFetch('/api/erp/discuss/meetings/invites');
         if (!res.ok || !active) return;
@@ -1123,7 +1187,7 @@ export const ErpSuiteWorkspaceView: React.FC<ErpSuiteWorkspaceViewProps> = ({
           note: string;
         }>;
         const hasNew = list.some((inv) => !seenGlobalInviteRef.current.has(inv.id));
-        if (hasNew && seenGlobalInviteRef.current.size > 0 && activeSubModule !== 'discuss') {
+        if (hasNew && seenGlobalInviteRef.current.size > 0 && activeSubModuleRef.current !== 'discuss') {
           try {
             const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
             if (AudioCtx) {
@@ -1150,13 +1214,18 @@ export const ErpSuiteWorkspaceView: React.FC<ErpSuiteWorkspaceViewProps> = ({
         // ignore transient network errors
       }
     };
-    pollInvites();
-    const timer = window.setInterval(pollInvites, 15_000);
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') void pollInvites();
+    };
+    void pollInvites();
+    const timer = window.setInterval(pollInvites, 20_000);
+    document.addEventListener('visibilitychange', onVisibility);
     return () => {
       active = false;
       window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, [activeSubModule]);
+  }, []);
 
   const showLinkNotice = useCallback((msg: string) => {
     setLinkPermissionNotice(msg);
@@ -2260,6 +2329,16 @@ export const ErpSuiteWorkspaceView: React.FC<ErpSuiteWorkspaceViewProps> = ({
 
             {/* Single Flat Utility Icon Cluster */}
             <div className="flex items-center rounded-md border border-slate-200 bg-slate-50/70 p-0.5 dark:border-slate-700 dark:bg-slate-950/60 shrink-0">
+              <button
+                type="button"
+                onClick={() => setCustomerFlowHubOpen(true)}
+                title="Trung tâm Tương tác Khách hàng, Zalo/Email & Đối soát VietQR"
+                aria-label="Khách hàng và VietQR"
+                className="inline-flex h-6 w-6 items-center justify-center rounded text-emerald-600 hover:bg-white transition-colors cursor-pointer dark:text-emerald-400 dark:hover:bg-slate-800"
+              >
+                <QrCode className="h-3.5 w-3.5" />
+              </button>
+
               <button
                 type="button"
                 onClick={() => setTvWarRoomOpen(true)}
@@ -3434,7 +3513,7 @@ export const ErpSuiteWorkspaceView: React.FC<ErpSuiteWorkspaceViewProps> = ({
               activeSubModule={effectiveActive}
               state={state}
               onStateChange={mergeErpState}
-              onRefreshState={() => loadState(true)}
+              onRefreshState={handleRefreshStateSilent}
               isManager={isManager}
               currentUserName={currentUserName}
               autoJoinMeetRoomId={pendingGlobalJoinRoomId || autoJoinMeetRoomId}
@@ -3488,74 +3567,105 @@ export const ErpSuiteWorkspaceView: React.FC<ErpSuiteWorkspaceViewProps> = ({
             </>
           )}
 
-          <ErpQuickCreateModal
-            open={quickCreateOpen}
-            onClose={() => setQuickCreateOpen(false)}
-            activeSubModule={effectiveActive}
-            state={state}
-            onStateChange={mergeErpState}
-            isManager={isManager}
-            currentUserName={currentUserName}
-          />
+          <Suspense fallback={null}>
+            {quickCreateOpen && (
+              <ErpQuickCreateModal
+                open={quickCreateOpen}
+                onClose={() => setQuickCreateOpen(false)}
+                activeSubModule={effectiveActive}
+                state={state}
+                onStateChange={mergeErpState}
+                isManager={isManager}
+                currentUserName={currentUserName}
+              />
+            )}
 
-          <ErpRecordDetailDrawer
-            target={detailTarget}
-            onClose={() => setDetailTarget(null)}
-            onSelectTarget={handleOpenDetailGuarded}
-            state={state}
-            onStateChange={mergeErpState}
-            onNavigateModule={(sub) => {
-              if (handleOpenErpModule(sub)) {
-                setDetailTarget(null);
-              }
-            }}
-            isManager={isManager}
-            currentUserName={currentUserName}
-          />
+            {detailTarget && (
+              <ErpRecordDetailDrawer
+                target={detailTarget}
+                onClose={() => setDetailTarget(null)}
+                onSelectTarget={handleOpenDetailGuarded}
+                state={state}
+                onStateChange={mergeErpState}
+                onNavigateModule={(sub) => {
+                  if (handleOpenErpModule(sub)) {
+                    setDetailTarget(null);
+                  }
+                }}
+                isManager={isManager}
+                currentUserName={currentUserName}
+              />
+            )}
 
-          <ErpDriveBackupModal
-            open={driveBackupOpen}
-            onClose={() => setDriveBackupOpen(false)}
-            state={state}
-            actorName={currentUserName}
-          />
+            {driveBackupOpen && (
+              <ErpDriveBackupModal
+                open={driveBackupOpen}
+                onClose={() => setDriveBackupOpen(false)}
+                state={state}
+                actorName={currentUserName}
+              />
+            )}
 
-          <ErpEmployeeProfileModal
-            profiles={state.employeeProfiles || []}
-            state={state}
-            onNavigateModule={handleOpenErpModule}
-          />
+            <ErpEmployeeProfileModal
+              profiles={state.employeeProfiles || []}
+              state={state}
+              onNavigateModule={handleOpenErpModule}
+            />
+          </Suspense>
         </>
       ) : null}
 
-      <ErpCommandPaletteModal
-        open={commandOpen}
-        onClose={() => setCommandOpen(false)}
-        state={state}
-        modules={commandModules.map((m) => ({
-          id: m.id,
-          label: m.label,
-          desc: m.subtitle,
-        }))}
-        onNavigateModule={(id) => {
-          setRoleHomeOpen(false);
-          handleOpenErpModule(id);
-        }}
-        onOpenExecutivePro={(tab) => {
-          setProSuiteTab(tab);
-          setRoleHomeOpen(false);
-          handleOpenErpModule('executive_pro');
-        }}
-        onOpenTvWarRoom={() => setTvWarRoomOpen(true)}
-        onSwitchRole={(roleId) => setActiveDemoRoleId(roleId)}
-      />
+      <Suspense fallback={null}>
+        {commandOpen && (
+          <ErpCommandPaletteModal
+            open={commandOpen}
+            onClose={() => setCommandOpen(false)}
+            state={state}
+            modules={commandModules.map((m) => ({
+              id: m.id,
+              label: m.label,
+              desc: m.subtitle,
+            }))}
+            onNavigateModule={(id) => {
+              setRoleHomeOpen(false);
+              handleOpenErpModule(id);
+            }}
+            onOpenExecutivePro={(tab) => {
+              setProSuiteTab(tab);
+              setRoleHomeOpen(false);
+              handleOpenErpModule('executive_pro');
+            }}
+            onOpenTvWarRoom={() => setTvWarRoomOpen(true)}
+            onSwitchRole={(roleId) => setActiveDemoRoleId(roleId)}
+            onOpenQuickCreate={() => setQuickCreateOpen(true)}
+            onOpenMeetRoom={(roomId) => {
+              setRoleHomeOpen(false);
+              setPendingGlobalJoinRoomId(roomId);
+              handleOpenErpModule('discuss');
+            }}
+            onOpenDriveBackup={() => setDriveBackupOpen(true)}
+            onOpenCustomerFlowHub={() => setCustomerFlowHubOpen(true)}
+          />
+        )}
 
-      <ErpTvWarRoomOverlay
-        open={tvWarRoomOpen}
-        onClose={() => setTvWarRoomOpen(false)}
-        state={state}
-        onRefreshState={() => loadState(false)}
-      />
+        {customerFlowHubOpen && (
+          <ErpCustomerFlowHubModal
+            open={customerFlowHubOpen}
+            onClose={() => setCustomerFlowHubOpen(false)}
+            isManager={effectiveIsManager}
+            onRefreshErpState={handleRefreshStateSilent}
+          />
+        )}
+
+        {tvWarRoomOpen && (
+          <ErpTvWarRoomOverlay
+            open={tvWarRoomOpen}
+            onClose={() => setTvWarRoomOpen(false)}
+            state={state}
+            onRefreshState={() => loadState(false)}
+          />
+        )}
+      </Suspense>
 
       <ErpMobileInterlinkSheet
         open={isInterlinkSheetOpen}

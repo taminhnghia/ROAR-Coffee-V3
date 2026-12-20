@@ -198,9 +198,16 @@ export const ErpCollabModulesPanel: React.FC<ErpCollabModulesPanelProps> = ({
 
   useEffect(() => {
     if (activeSubModule !== 'discuss') return;
-    fetchActiveMeetings();
-    const timer = window.setInterval(fetchActiveMeetings, 6000);
-    return () => window.clearInterval(timer);
+    const poll = () => {
+      if (document.visibilityState === 'visible') void fetchActiveMeetings();
+    };
+    void fetchActiveMeetings();
+    const timer = window.setInterval(poll, 8000);
+    document.addEventListener('visibilitychange', poll);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', poll);
+    };
   }, [activeSubModule, fetchActiveMeetings]);
 
   useEffect(() => {

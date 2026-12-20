@@ -59,6 +59,11 @@ export function attachErpRealtimeClient(req: Request, res: Response): void {
   } satisfies ErpRealtimeEventPayload);
 
   const heartbeat = setInterval(() => {
+    if (res.writableEnded || res.destroyed) {
+      clearInterval(heartbeat);
+      clients.delete(clientId);
+      return;
+    }
     try {
       res.write(`: heartbeat ${Date.now()}\n\n`);
     } catch {
@@ -90,6 +95,10 @@ export function broadcastErpRealtimeEvent(
   if (recentEvents.length > 40) recentEvents.length = 40;
 
   for (const [id, client] of clients.entries()) {
+    if (client.res.writableEnded || client.res.destroyed) {
+      clients.delete(id);
+      continue;
+    }
     try {
       writeSseFrame(client.res, 'erp_sync', payload);
     } catch {

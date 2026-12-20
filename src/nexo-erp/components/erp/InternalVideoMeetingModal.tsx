@@ -814,14 +814,21 @@ export const InternalVideoMeetingModal: React.FC<InternalVideoMeetingModalProps>
     return () => window.clearInterval(id);
   }, []);
 
-  // Poll channel messages every 4s while inside the call so in-call chat stays synced across peers
+  // Keep channel history synced softly in background (in-call chat is already real-time via WS/poll)
+  const onRefreshMessagesRef = useRef(onRefreshMessages);
+  useEffect(() => {
+    onRefreshMessagesRef.current = onRefreshMessages;
+  }, [onRefreshMessages]);
+
   useEffect(() => {
     if (!onRefreshMessages) return;
     const id = window.setInterval(() => {
-      onRefreshMessages();
-    }, 4000);
+      if (document.visibilityState === 'visible') {
+        onRefreshMessagesRef.current?.();
+      }
+    }, 30_000);
     return () => window.clearInterval(id);
-  }, [onRefreshMessages]);
+  }, [Boolean(onRefreshMessages)]);
 
   // Local audio activity indicator (highlights speaking tile border)
   useEffect(() => {

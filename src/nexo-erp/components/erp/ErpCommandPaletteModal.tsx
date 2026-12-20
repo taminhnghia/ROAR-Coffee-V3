@@ -1,13 +1,21 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
+  CalendarClock,
+  CheckSquare,
   Command,
   FileScan,
+  FileText,
+  HardDriveUpload,
   Package,
+  PlusCircle,
+  QrCode,
   Search,
+  ShoppingCart,
   Sparkles,
   Tv,
   Users,
+  Video,
   X,
 } from 'lucide-react';
 import type { ErpSubModuleId, ErpSuiteState } from '../../types/erpTypes';
@@ -29,6 +37,10 @@ interface ErpCommandPaletteModalProps {
   onOpenExecutivePro: (tab: ExecutiveProTabId) => void;
   onOpenTvWarRoom: () => void;
   onSwitchRole?: (roleId: string) => void;
+  onOpenQuickCreate?: () => void;
+  onOpenMeetRoom?: (roomId: string) => void;
+  onOpenDriveBackup?: () => void;
+  onOpenCustomerFlowHub?: () => void;
 }
 
 export const ErpCommandPaletteModal: React.FC<ErpCommandPaletteModalProps> = ({
@@ -40,6 +52,10 @@ export const ErpCommandPaletteModal: React.FC<ErpCommandPaletteModalProps> = ({
   onOpenExecutivePro,
   onOpenTvWarRoom,
   onSwitchRole,
+  onOpenQuickCreate,
+  onOpenMeetRoom,
+  onOpenDriveBackup,
+  onOpenCustomerFlowHub,
 }) => {
   const [query, setQuery] = useState('');
   const [activeIdx, setActiveIdx] = useState(0);
@@ -60,11 +76,72 @@ export const ErpCommandPaletteModal: React.FC<ErpCommandPaletteModalProps> = ({
       group: string;
       title: string;
       subtitle: string;
-      icon: 'action' | 'module' | 'product' | 'role';
+      icon: 'action' | 'module' | 'product' | 'role' | 'order' | 'approval' | 'minutes' | 'task';
       run: () => void;
     }> = [];
 
+    const pendingApprovalsCount = (state?.approvals || []).filter(
+      (a) => a.status === 'pending_l1' || a.status === 'pending_l2' || a.status === 'pending_l3'
+    ).length;
+
     const quickActions = [
+      ...(onOpenQuickCreate
+        ? [
+            {
+              id: 'act_quick_create',
+              title: 'Tạo nhanh Đơn sỉ / Phiếu mới theo phân hệ hiện tại',
+              subtitle: 'Mở form tạo nhanh chứng từ ngay lập tức không cần chuyển trang',
+              run: () => onOpenQuickCreate(),
+            },
+          ]
+        : []),
+      {
+        id: 'act_meet_morning',
+        title: 'Vào Họp Giao ban Sáng (ROAR Meet Video)',
+        subtitle: 'Tham gia ngay phòng họp trực tuyến, chat nội bộ & phụ đề tiếng Việt',
+        run: () => {
+          if (onOpenMeetRoom) {
+            onOpenMeetRoom('roar_general');
+          } else {
+            onNavigateModule('discuss');
+          }
+        },
+      },
+      {
+        id: 'act_discuss_schedule',
+        title: 'Mở Thảo luận, Lịch họp & Biên bản cuộc họp',
+        subtitle: 'Xem kênh chat, lịch hẹn sắp tới và kho lưu trữ biên bản họp',
+        run: () => onNavigateModule('discuss'),
+      },
+      {
+        id: 'act_approvals_hub',
+        title:
+          pendingApprovalsCount > 0
+            ? `Trung tâm Phê duyệt (${pendingApprovalsCount} phiếu đang chờ)`
+            : 'Mở Trung tâm Phê duyệt đa cấp',
+        subtitle: 'Duyệt nhanh đề xuất chi phí, mua hàng, hợp đồng & tăng lương',
+        run: () => onNavigateModule('approvals'),
+      },
+      ...(onOpenDriveBackup
+        ? [
+            {
+              id: 'act_drive_backup',
+              title: 'Sao lưu dữ liệu ERP lên Google Drive',
+              subtitle: 'Xuất bản snapshot an toàn JSON lên Drive quản trị',
+              run: () => onOpenDriveBackup(),
+            },
+          ]
+        : []),
+      ...(onOpenCustomerFlowHub
+        ? [
+            {
+              id: 'act_customer_flows',
+              title: 'Trung tâm Khách hàng, Zalo/Email & Đối soát VietQR',
+              subtitle: 'Xem lead giỏ bỏ quên, gửi trạng thái đơn & đối soát chuyển khoản tự động',
+              run: () => onOpenCustomerFlowHub(),
+            },
+          ]
+        : []),
       {
         id: 'act_ai_scan',
         title: 'AI Quét Hóa Đơn & Ủy Nhiệm Chi (Gemini Vision)',
@@ -111,7 +188,7 @@ export const ErpCommandPaletteModal: React.FC<ErpCommandPaletteModalProps> = ({
 
     for (const act of quickActions) {
       if (!q || act.title.toLowerCase().includes(q) || act.subtitle.toLowerCase().includes(q)) {
-        list.push({ ...act, group: 'Lệnh nhanh AI & Điều hành', icon: 'action' });
+        list.push({ ...act, group: 'Tác vụ 1 chạm & Điều hành', icon: 'action' });
       }
     }
 
@@ -134,6 +211,86 @@ export const ErpCommandPaletteModal: React.FC<ErpCommandPaletteModalProps> = ({
     }
 
     if (q.length >= 2) {
+      let orderHits = 0;
+      for (const order of (state?.salesOrders || []).slice(0, 120)) {
+        if (
+          order.code.toLowerCase().includes(q) ||
+          order.customerName.toLowerCase().includes(q) ||
+          (order.customerPhone || '').toLowerCase().includes(q)
+        ) {
+          list.push({
+            id: `so_${order.id}`,
+            group: 'Đơn hàng Sỉ & B2B',
+            title: `${order.code} — ${order.customerName}`,
+            subtitle: `${Math.round(order.totalVnd || 0).toLocaleString('vi-VN')} đ · TT: ${order.status} · Kho: ${order.warehouseName}`,
+            icon: 'order',
+            run: () => onNavigateModule('sales_fmcg'),
+          });
+          if (++orderHits >= 5) break;
+        }
+      }
+
+      let approvalHits = 0;
+      for (const ap of (state?.approvals || []).slice(0, 120)) {
+        if (
+          ap.code.toLowerCase().includes(q) ||
+          ap.title.toLowerCase().includes(q) ||
+          ap.requesterName.toLowerCase().includes(q)
+        ) {
+          list.push({
+            id: `ap_${ap.id}`,
+            group: 'Phiếu duyệt',
+            title: `${ap.code} — ${ap.title}`,
+            subtitle: `${ap.requesterName} · ${Math.round(ap.amountVnd || 0).toLocaleString('vi-VN')} đ · ${ap.status}`,
+            icon: 'approval',
+            run: () => onNavigateModule('approvals'),
+          });
+          if (++approvalHits >= 5) break;
+        }
+      }
+
+      let minuteHits = 0;
+      for (const msg of (state?.discussMessages || []).slice(-120).reverse()) {
+        const isMinute = (msg.referenceTag || '').toUpperCase().includes('BIEN-BAN-HOP');
+        if (!isMinute) continue;
+        if (
+          msg.content.toLowerCase().includes(q) ||
+          (msg.referenceTag || '').toLowerCase().includes(q) ||
+          msg.senderName.toLowerCase().includes(q)
+        ) {
+          const firstLine = msg.content.split('\n')[0]?.slice(0, 88) || 'Biên bản cuộc họp';
+          list.push({
+            id: `min_${msg.id}`,
+            group: 'Biên bản cuộc họp',
+            title: `${msg.referenceTag || 'BIÊN BẢN'} — ${firstLine}`,
+            subtitle: `${msg.senderName} · ${new Date(msg.createdAt).toLocaleDateString('vi-VN')}`,
+            icon: 'minutes',
+            run: () => onNavigateModule('discuss'),
+          });
+          if (++minuteHits >= 4) break;
+        }
+      }
+
+      let taskHits = 0;
+      for (const task of (state?.scheduledActivities || []).slice(0, 120)) {
+        if (
+          task.summary.toLowerCase().includes(q) ||
+          task.assigneeName.toLowerCase().includes(q) ||
+          task.recordCode.toLowerCase().includes(q)
+        ) {
+          list.push({
+            id: `task_${task.id}`,
+            group: 'Công việc sau họp & Lịch nhắc',
+            title: task.summary,
+            subtitle: `${task.assigneeName} · Hạn: ${task.dueDate} · ${task.status === 'done' ? 'Hoàn thành' : 'Đang mở'}`,
+            icon: 'task',
+            run: () => onNavigateModule(task.module || 'discuss'),
+          });
+          if (++taskHits >= 4) break;
+        }
+      }
+
+      let prodHits = 0;
       for (const prod of (state?.productCatalog || []).slice(0, 120)) {
         if (
           prod.name.toLowerCase().includes(q) ||
@@ -147,7 +304,7 @@ export const ErpCommandPaletteModal: React.FC<ErpCommandPaletteModalProps> = ({
             icon: 'product',
             run: () => onNavigateModule('warehouse_wms'),
           });
-          if (list.length > 35) break;
+          if (++prodHits >= 6) break;
         }
       }
 
@@ -171,8 +328,20 @@ export const ErpCommandPaletteModal: React.FC<ErpCommandPaletteModalProps> = ({
       }
     }
 
-    return list.slice(0, 28);
-  }, [query, modules, state, onNavigateModule, onOpenExecutivePro, onOpenTvWarRoom, onSwitchRole]);
+    return list.slice(0, 34);
+  }, [
+    query,
+    modules,
+    state,
+    onNavigateModule,
+    onOpenExecutivePro,
+    onOpenTvWarRoom,
+    onSwitchRole,
+    onOpenQuickCreate,
+    onOpenMeetRoom,
+    onOpenDriveBackup,
+    onOpenCustomerFlowHub,
+  ]);
 
   useEffect(() => {
     setActiveIdx(0);
@@ -217,7 +386,7 @@ export const ErpCommandPaletteModal: React.FC<ErpCommandPaletteModalProps> = ({
             ref={inputRef}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Tìm nhanh phân hệ ERP, AI Quét Hóa Đơn, SKU sản phẩm, chức danh nhân sự..."
+            placeholder="Tìm phân hệ, đơn sỉ SO, phiếu duyệt, biên bản họp, công việc, SKU..."
             className="w-full bg-transparent text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none dark:text-white"
           />
           <button
@@ -265,12 +434,26 @@ export const ErpCommandPaletteModal: React.FC<ErpCommandPaletteModalProps> = ({
                           <Tv className="h-4 w-4 shrink-0 opacity-85" />
                         ) : item.id === 'act_ai_scan' ? (
                           <FileScan className="h-4 w-4 shrink-0 opacity-85" />
+                        ) : item.id === 'act_meet_morning' ? (
+                          <Video className="h-4 w-4 shrink-0 opacity-85" />
+                        ) : item.id === 'act_quick_create' ? (
+                          <PlusCircle className="h-4 w-4 shrink-0 opacity-85" />
+                        ) : item.id === 'act_drive_backup' ? (
+                          <HardDriveUpload className="h-4 w-4 shrink-0 opacity-85" />
+                        ) : item.id === 'act_approvals_hub' ? (
+                          <CheckSquare className="h-4 w-4 shrink-0 opacity-85" />
+                        ) : item.id === 'act_customer_flows' ? (
+                          <QrCode className="h-4 w-4 shrink-0 opacity-85" />
                         ) : (
                           <Sparkles className="h-4 w-4 shrink-0 opacity-85" />
                         ))}
                       {item.icon === 'module' && <Command className="h-4 w-4 shrink-0 opacity-75" />}
                       {item.icon === 'product' && <Package className="h-4 w-4 shrink-0 opacity-75" />}
                       {item.icon === 'role' && <Users className="h-4 w-4 shrink-0 opacity-75" />}
+                      {item.icon === 'order' && <ShoppingCart className="h-4 w-4 shrink-0 opacity-75" />}
+                      {item.icon === 'approval' && <CheckSquare className="h-4 w-4 shrink-0 opacity-75" />}
+                      {item.icon === 'minutes' && <FileText className="h-4 w-4 shrink-0 opacity-75" />}
+                      {item.icon === 'task' && <CalendarClock className="h-4 w-4 shrink-0 opacity-75" />}
                       <div className="min-w-0">
                         <div className="truncate text-xs font-semibold">{item.title}</div>
                         <div

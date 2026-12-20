@@ -1,4 +1,5 @@
 import crypto from 'crypto';
+import fs from 'fs';
 import type express from 'express';
 import type {
   ErpActivityLog,
@@ -624,11 +625,53 @@ export function registerErpExtendedRoutes(app: express.Express, deps: ErpRouterD
     deps.writeJsonFile(deps.erpSuiteStateFile, next);
   };
 
+  const getStateVersionMs = (): number => {
+    try {
+      return Math.floor(fs.statSync(deps.erpSuiteStateFile).mtimeMs);
+    } catch {
+      return Date.now();
+    }
+  };
+
   // Extended unified state read (guarantees Gói D defaults hydrated)
   app.get('/api/erp/extended/state', (req, res) => {
     const session = deps.requireMemberSession(req, res);
     if (!session) return;
-    res.json({ state: readFullState() });
+    res.json({ state: readFullState(), version: getStateVersionMs() });
+  });
+
+  // Delta / slice state check — avoids transferring full JSON when unchanged
+  app.get('/api/erp/state/delta', (req, res) => {
+    const session = deps.requireMemberSession(req, res);
+    if (!session) return;
+    const version = getStateVersionMs();
+    const sinceRaw = Number(req.query.since || 0);
+    const since = Number.isFinite(sinceRaw) && sinceRaw > 0 ? Math.floor(sinceRaw) : 0;
+    if (since > 0 && version <= since) {
+      res.json({ ok: true, changed: false, version });
+      return;
+    }
+
+    const fullState = readFullState();
+    const keysParam = typeof req.query.keys === 'string' ? req.query.keys.trim() : '';
+    if (keysParam) {
+      const requested = keysParam
+        .split(',')
+        .map((k) => k.trim())
+        .filter((k) => k && /^[a-zA-Z0-9_]+$/.test(k) && k !== '__proto__' && k !== 'constructor' && k !== 'prototype')
+        .slice(0, 40);
+      const slices: Record<string, unknown> = {};
+      const record = fullState as unknown as Record<string, unknown>;
+      for (const k of requested) {
+        if (Object.prototype.hasOwnProperty.call(record, k)) {
+          slices[k] = record[k];
+        }
+      }
+      res.json({ ok: true, changed: true, version, slices });
+      return;
+    }
+
+    res.json({ ok: true, changed: true, version, state: fullState });
   });
 
   // --- D12: Configurable Approval Workflows & Multi-Level Approvals ---

@@ -36,6 +36,7 @@ import {
   registerErpRoutes,
 } from './serverErpRoutes.ts';
 import { registerErpExtendedRoutes } from './serverErpExtendedRoutes.ts';
+import { registerCustomerFlowRoutes } from './serverCustomerFlowRoutes.ts';
 import {
   requireErpSetupPermission,
   syncProductsToPosFnbMenu,
@@ -124,11 +125,22 @@ const NEXO_HORIZON_FILE = path.join(ERP_DATA_DIR, 'nexo-horizon-state.json');
 const erpTokenStore = new Map<string, StoredErpTokenRecord>();
 const ERP_TOKEN_TTL_MS = 1000 * 60 * 60 * 24 * 7;
 
+const jsonReadCache = new Map<string, { mtimeMs: number; size: number; raw: string }>();
+
 function readJsonFile<T>(filePath: string, fallback: T): T {
   try {
-    if (!fs.existsSync(filePath)) return fallback;
+    if (!fs.existsSync(filePath)) {
+      jsonReadCache.delete(filePath);
+      return fallback;
+    }
+    const st = fs.statSync(filePath);
+    const cached = jsonReadCache.get(filePath);
+    if (cached && cached.mtimeMs === st.mtimeMs && cached.size === st.size) {
+      return JSON.parse(cached.raw) as T;
+    }
     const raw = fs.readFileSync(filePath, 'utf8');
     if (!raw.trim()) return fallback;
+    jsonReadCache.set(filePath, { mtimeMs: st.mtimeMs, size: st.size, raw });
     return JSON.parse(raw) as T;
   } catch {
     return fallback;
@@ -140,9 +152,17 @@ function writeJsonFile(filePath: string, data: unknown): void {
   if (!fs.existsSync(dir)) {
     fs.mkdirSync(dir, { recursive: true });
   }
-  const tmpPath = `${filePath}.${process.pid}.${Date.now()}.tmp`;
-  fs.writeFileSync(tmpPath, JSON.stringify(data, null, 2), 'utf8');
+  const raw = JSON.stringify(data);
+  const nonce = crypto.randomBytes(4).toString('hex');
+  const tmpPath = `${filePath}.${process.pid}.${Date.now()}.${nonce}.tmp`;
+  fs.writeFileSync(tmpPath, raw, 'utf8');
   fs.renameSync(tmpPath, filePath);
+  try {
+    const st = fs.statSync(filePath);
+    jsonReadCache.set(filePath, { mtimeMs: st.mtimeMs, size: st.size, raw });
+  } catch {
+    jsonReadCache.delete(filePath);
+  }
 }
 
 function hashMemberPassword(password: string): { salt: string; hash: string } {
@@ -2858,6 +2878,35 @@ export function registerRoarErpSuite(
     readJsonFile,
     writeJsonFile,
     requireMemberSession,
+  });
+
+  registerCustomerFlowRoutes(app, {
+    dataDir: ERP_DATA_DIR,
+    erpSuiteStateFile: ERP_SUITE_STATE_FILE,
+    roarDb,
+    readJsonFile,
+    writeJsonFile,
+    loadHydratedErpState,
+    requireMemberSession: (req, res) => {
+      const s = requireMemberSession(req, res);
+      if (!s) return null;
+      return {
+        sub: s.payload.sub,
+        role: s.payload.role,
+        fullName: s.payload.fullName,
+        email: s.payload.email,
+      };
+    },
+    requireManagerSession: (req, res) => {
+      const s = requireManagerSession(req, res);
+      if (!s) return null;
+      return {
+        sub: s.payload.sub,
+        role: s.payload.role,
+        fullName: s.payload.fullName,
+        email: s.payload.email,
+      };
+    },
   });
 
   if (httpServer) {

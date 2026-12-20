@@ -18,9 +18,9 @@ import { type Product, useStore } from '../context/StoreContext';
 import { fetchProductsWithFallback } from '../lib/staticFallback';
 import { MediaImage } from '../components/MediaImage';
 import { MarketComparisonMatrix } from '../components/MarketComparisonMatrix';
-import landingHeroImg from '../assets/images/landing_hero_roar_coffee.jpg';
-import landingRoasteryImg from '../assets/images/landing_roastery_craft.jpg';
-import landingBundleImg from '../assets/images/landing_tasting_bundle.jpg';
+import landingHeroImg from '../assets/images/landing_hero_roar_coffee.webp';
+import landingRoasteryImg from '../assets/images/landing_roastery_craft.webp';
+import landingBundleImg from '../assets/images/landing_tasting_bundle.webp';
 
 type GrindChoice = 'whole_bean' | 'phin' | 'espresso' | 'pour_over';
 type QuickFilter = 'all' | 'roasted' | 'roasted_beans' | 'drip_bag' | 'nuts_snacks_cacao';

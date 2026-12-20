@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { ArrowRight, Clock, ShoppingBag, X } from 'lucide-react';
+import { ArrowRight, CheckCircle2, Clock, PhoneCall, ShoppingBag, X } from 'lucide-react';
 import { stripLocalePrefix, useI18n } from '../i18n/I18nContext';
 import { useStore } from '../context/StoreContext';
 
@@ -72,6 +72,12 @@ export const UnfinishedOrderReminder: React.FC = () => {
       return '';
     }
   });
+  const [callbackOpen, setCallbackOpen] = useState(false);
+  const [cbName, setCbName] = useState('');
+  const [cbPhone, setCbPhone] = useState('');
+  const [cbBusy, setCbBusy] = useState(false);
+  const [cbDoneMsg, setCbDoneMsg] = useState('');
+  const [cbErr, setCbErr] = useState('');
 
   // Listen for local checkout creation / payment confirmation updates
   useEffect(() => {
@@ -193,6 +199,21 @@ export const UnfinishedOrderReminder: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
+          {hasAbandonedCart && (
+            <button
+              type="button"
+              onClick={() => {
+                setCallbackOpen((v) => !v);
+                setCbErr('');
+                setCbDoneMsg('');
+              }}
+              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-[#C6A667]/50 text-[#F3D79B] hover:bg-[#C6A667]/15 font-semibold text-[11px] whitespace-nowrap cursor-pointer"
+              title={t('Lưu giỏ & nhờ tư vấn gọi lại', 'Save cart & request callback')}
+            >
+              <PhoneCall className="w-3 h-3" />
+              <span>{t('Tư vấn', 'Callback')}</span>
+            </button>
+          )}
           <Link
             to={
               hasPendingOrder
@@ -214,6 +235,90 @@ export const UnfinishedOrderReminder: React.FC = () => {
           </button>
         </div>
       </div>
+
+      {hasAbandonedCart && callbackOpen && (
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            setCbErr('');
+            setCbDoneMsg('');
+            setCbBusy(true);
+            try {
+              const itemsSummary = cart
+                .slice(0, 4)
+                .map((it) => `${it.nameVi} x${it.quantity}`)
+                .join(', ');
+              const res = await fetch('/api/public/leads/capture', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  source: 'abandoned_cart',
+                  customerName: cbName.trim(),
+                  phone: cbPhone.trim(),
+                  itemsSummary,
+                  estimatedTotalVnd: cartSubtotalVnd,
+                }),
+              });
+              const d = await res.json().catch(() => ({}));
+              if (!res.ok || !d?.ok) {
+                setCbErr(d.error || t('Không gửi được yêu cầu.', 'Could not submit request.'));
+                return;
+              }
+              setCbDoneMsg(d.message || t('Đã lưu! Nhân viên sẽ gọi lại sớm.', 'Saved! We will call you back shortly.'));
+              setCbName('');
+              setCbPhone('');
+            } catch {
+              setCbErr(t('Lỗi kết nối máy chủ.', 'Network error.'));
+            } finally {
+              setCbBusy(false);
+            }
+          }}
+          className="mt-1.5 rounded-xl bg-[#0D1B14]/98 border border-[#C6A667]/40 p-2.5 text-xs text-[#F8F5EF] shadow-lg space-y-2"
+        >
+          <div className="text-[11px] font-semibold text-[#F3D79B]">
+            {t('Lưu giỏ hàng & nhận tư vấn báo giá sỉ', 'Save cart & request wholesale advice')}
+          </div>
+          <div className="grid grid-cols-2 gap-1.5">
+            <input
+              value={cbName}
+              onChange={(e) => setCbName(e.target.value)}
+              placeholder={t('Tên của bạn', 'Your name')}
+              className="rounded-lg border border-white/15 bg-white/10 px-2 py-1.5 text-[11px] text-white placeholder:text-white/50 focus:border-[#C6A667] focus:outline-none"
+              required
+            />
+            <input
+              value={cbPhone}
+              onChange={(e) => setCbPhone(e.target.value)}
+              placeholder={t('SĐT / Zalo', 'Phone / Zalo')}
+              className="rounded-lg border border-white/15 bg-white/10 px-2 py-1.5 text-[11px] text-white placeholder:text-white/50 focus:border-[#C6A667] focus:outline-none"
+              required
+            />
+          </div>
+          {cbErr && <div className="text-[11px] text-rose-300">{cbErr}</div>}
+          {cbDoneMsg && (
+            <div className="flex items-center gap-1 text-[11px] text-emerald-300">
+              <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+              <span>{cbDoneMsg}</span>
+            </div>
+          )}
+          <div className="flex justify-end gap-1.5">
+            <button
+              type="button"
+              onClick={() => setCallbackOpen(false)}
+              className="px-2 py-1 rounded text-[11px] text-white/65 hover:text-white cursor-pointer"
+            >
+              {t('Đóng', 'Close')}
+            </button>
+            <button
+              type="submit"
+              disabled={cbBusy}
+              className="px-2.5 py-1 rounded-lg bg-[#C6A667] text-[#111111] font-bold text-[11px] hover:bg-[#D5B77B] disabled:opacity-60 cursor-pointer"
+            >
+              {cbBusy ? t('Đang gửi...', 'Sending...') : t('Gửi yêu cầu', 'Submit')}
+            </button>
+          </div>
+        </form>
+      )}
     </div>
   );
 };

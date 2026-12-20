@@ -39,6 +39,7 @@ import { RecentlyViewedStrip } from '../components/RecentlyViewedStrip';
 import { clearUnfinishedOrderReminder, saveUnfinishedOrderReminder } from '../components/UnfinishedOrderReminder';
 import { saveLastOrderSnapshot } from '../components/QuickReorderRefillBar';
 import { PostSaleNpsWidget } from '../components/PostSaleNpsWidget';
+import { B2bSelfServiceReorderTab } from '../components/B2bSelfServiceReorderTab';
 import { useI18n } from '../i18n/I18nContext';
 import { type Product, useStore } from '../context/StoreContext';
 import { localizeOrderStatus, localizePaymentStatus, localizeVariantLabel } from '../lib/i18nHelpers';
@@ -3507,9 +3508,13 @@ export const OrderTrackPage: React.FC = () => {
     [addToCart, setCartOpen, setPendingVoucherCode, showToast, t]
   );
 
-  // Unified Compact Tab Mode ('quick' = Order/Phone/Email invoice & status | 'live' = Live Carrier + ETA)
-  const [activeTab, setActiveTab] = useState<'quick' | 'live'>(() =>
-    searchParams.get('orderId') || searchParams.get('orderNumber') ? 'live' : 'quick'
+  // Unified Compact Tab Mode ('quick' = Order/Phone/Email invoice & status | 'live' = Live Carrier + ETA | 'b2b' = Unified Web/ERP + B2B Reorder)
+  const [activeTab, setActiveTab] = useState<'quick' | 'live' | 'b2b'>(() =>
+    searchParams.get('tab') === 'b2b'
+      ? 'b2b'
+      : searchParams.get('orderId') || searchParams.get('orderNumber')
+        ? 'live'
+        : 'quick'
   );
 
   // Live Shipping Status & Estimated Arrival (Order ID + Email)
@@ -3696,10 +3701,25 @@ export const OrderTrackPage: React.FC = () => {
             <Truck className="w-3.5 h-3.5" />
             <span>{t('Vận chuyển Live', 'Live Shipping')}</span>
           </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('b2b')}
+            className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap inline-flex items-center gap-1.5 ${
+              activeTab === 'b2b'
+                ? 'bg-[#00552B] text-white'
+                : 'text-[#202020]/75 dark:text-[#F1EFEA]/75 hover:text-[#202020] dark:hover:text-white'
+            }`}
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+            <span>{t('Sỉ B2B & Đặt lại', 'B2B Reorder')}</span>
+          </button>
         </div>
       </div>
 
       {/* Unified Compact Search Console */}
+      {activeTab === 'b2b' ? (
+        <B2bSelfServiceReorderTab />
+      ) : (
       <div className="rounded-xl bg-white dark:bg-[#16221C] border border-[#202020]/10 dark:border-white/10 p-4 space-y-3">
         {activeTab === 'quick' ? (
           <form onSubmit={handleTrack} className="space-y-2.5">
@@ -3804,6 +3824,7 @@ export const OrderTrackPage: React.FC = () => {
           ))}
         </div>
       </div>
+      )}
 
       {/* Inline Errors */}
       {activeTab === 'live' && shippingError && (
