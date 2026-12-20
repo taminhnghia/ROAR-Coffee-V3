@@ -32,7 +32,30 @@ function sendJson(res: ServerResponse, status: number, payload: unknown) {
   res.end(JSON.stringify(payload));
 }
 
+const ALLOWED_VISION_MIME = new Set(['image/jpeg', 'image/png', 'image/webp']);
+const visionRateBucket = new Map<string, number[]>();
+const VISION_RATE_WINDOW_MS = 10 * 60 * 1000;
+const VISION_RATE_MAX_REQ = 25;
+
+function isVisionRateLimited(ip: string): boolean {
+  const now = Date.now();
+  const prev = (visionRateBucket.get(ip) || []).filter((ts) => now - ts < VISION_RATE_WINDOW_MS);
+  if (prev.length >= VISION_RATE_MAX_REQ) {
+    visionRateBucket.set(ip, prev);
+    return true;
+  }
+  prev.push(now);
+  visionRateBucket.set(ip, prev);
+  if (visionRateBucket.size > 500) {
+    const oldestKey = visionRateBucket.keys().next().value;
+    if (oldestKey) visionRateBucket.delete(oldestKey);
+  }
+  return false;
+}
+
 export default async function handler(req: IncomingMessage, res: ServerResponse) {
+  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
   if (req.method === 'OPTIONS') {
     res.statusCode = 204;
     res.end();
@@ -40,6 +63,13 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
   }
   if (req.method !== 'POST') {
     sendJson(res, 405, { error: 'Method Not Allowed' });
+    return;
+  }
+
+  const forwarded = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+  const ip = forwarded || req.socket?.remoteAddress || 'unknown';
+  if (isVisionRateLimited(ip)) {
+    sendJson(res, 429, { error: 'Quá nhiều yêu cầu phân tích ảnh. Vui lòng thử lại sau ít phút.', code: 'RATE_LIMITED' });
     return;
   }
 
@@ -61,7 +91,12 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
   }
 
   const imageBase64Raw = typeof body?.imageBase64 === 'string' ? body.imageBase64 : '';
-  const mimeType = typeof body?.mimeType === 'string' ? body.mimeType : 'image/jpeg';
+  const rawMime = typeof body?.mimeType === 'string' ? body.mimeType.trim().toLowerCase() : 'image/jpeg';
+  const mimeType = ALLOWED_VISION_MIME.has(rawMime) ? rawMime : '';
+  if (!mimeType) {
+    sendJson(res, 400, { error: 'Định dạng ảnh không hỗ trợ (chỉ chấp nhận JPG, PNG, WebP).', code: 'INVALID_MIME' });
+    return;
+  }
   const focusMode: FocusMode = ['espresso_puck', 'crema_cup', 'v60_phin_bed', 'grind_beans'].includes(body?.focusMode)
     ? body.focusMode
     : 'espresso_puck';
@@ -69,8 +104,8 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
   const isEn = body?.lang === 'en';
 
   const cleanBase64 = imageBase64Raw.replace(/^data:image\/[a-zA-Z0-9.+-]+;base64,/, '').trim();
-  if (!cleanBase64 || cleanBase64.length < 120) {
-    sendJson(res, 400, { error: 'Vui lòng tải lên hoặc chụp ảnh pha chế rõ nét.', code: 'INVALID_IMAGE' });
+  if (!cleanBase64 || cleanBase64.length < 120 || cleanBase64.length > 5_500_000) {
+    sendJson(res, 400, { error: 'Vui lòng tải lên hoặc chụp ảnh pha chế rõ nét (≤ 4MB).', code: 'INVALID_IMAGE' });
     return;
   }
 

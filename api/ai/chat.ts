@@ -102,7 +102,29 @@ function buildFallbackReply(cleanMsg: string, isEn: boolean) {
   };
 }
 
+const chatRateBucket = new Map<string, number[]>();
+const CHAT_RATE_WINDOW_MS = 10 * 60 * 1000;
+const CHAT_RATE_MAX_REQ = 35;
+
+function isChatRateLimited(ip: string): boolean {
+  const now = Date.now();
+  const prev = (chatRateBucket.get(ip) || []).filter((ts) => now - ts < CHAT_RATE_WINDOW_MS);
+  if (prev.length >= CHAT_RATE_MAX_REQ) {
+    chatRateBucket.set(ip, prev);
+    return true;
+  }
+  prev.push(now);
+  chatRateBucket.set(ip, prev);
+  if (chatRateBucket.size > 500) {
+    const oldestKey = chatRateBucket.keys().next().value;
+    if (oldestKey) chatRateBucket.delete(oldestKey);
+  }
+  return false;
+}
+
 export default async function handler(req: IncomingMessage, res: ServerResponse) {
+  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
   if (req.method === 'OPTIONS') {
     res.statusCode = 204;
     res.end();
@@ -110,6 +132,13 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
   }
   if (req.method !== 'POST') {
     sendJson(res, 405, { error: 'Method Not Allowed' });
+    return;
+  }
+
+  const forwarded = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+  const ip = forwarded || req.socket?.remoteAddress || 'unknown';
+  if (isChatRateLimited(ip)) {
+    sendJson(res, 429, { error: 'Too many requests' });
     return;
   }
 

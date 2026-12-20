@@ -173,8 +173,22 @@ function triggerHiddenIframePrint(htmlDocument: string, isVi = true, filenameBas
     scoped.textContent = styleMatch[1];
     directSheet.appendChild(scoped);
   }
+  const rawPrintBody = bodyMatch?.[1] || htmlDocument;
+  const parsedDoc = new DOMParser().parseFromString(rawPrintBody, 'text/html');
+  parsedDoc.querySelectorAll('script, iframe, object, embed, link[rel="import"]').forEach((el) => el.remove());
+  parsedDoc.querySelectorAll('*').forEach((el) => {
+    for (const attr of Array.from(el.attributes)) {
+      const name = attr.name.toLowerCase();
+      const val = attr.value.trim().toLowerCase();
+      if (name.startsWith('on') || ((name === 'href' || name === 'src' || name === 'formaction') && (val.startsWith('javascript:') || val.startsWith('vbscript:')))) {
+        el.removeAttribute(attr.name);
+      }
+    }
+  });
   const contentWrap = document.createElement('div');
-  contentWrap.innerHTML = bodyMatch?.[1] || htmlDocument;
+  while (parsedDoc.body.firstChild) {
+    contentWrap.appendChild(document.importNode(parsedDoc.body.firstChild, true));
+  }
   directSheet.appendChild(contentWrap);
   document.body.appendChild(directSheet);
 

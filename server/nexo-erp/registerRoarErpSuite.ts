@@ -232,7 +232,8 @@ function extractBearerToken(req: express.Request): string | null {
 
 function resolveErpSession(req: express.Request): UnifiedErpSession | null {
   const bearer = extractBearerToken(req);
-  const queryToken = typeof req.query?.token === 'string' ? req.query.token.trim() : '';
+  const isSseStream = req.path === '/api/erp/realtime/stream' || req.originalUrl?.startsWith('/api/erp/realtime/stream');
+  const queryToken = isSseStream && typeof req.query?.token === 'string' ? req.query.token.trim() : '';
   const candidateToken = bearer || queryToken;
   if (candidateToken) {
     const payload = verifyAuthToken(candidateToken);

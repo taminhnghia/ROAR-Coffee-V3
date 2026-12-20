@@ -1,0 +1,73 @@
+{
+  "version": "4.0.0-alpha.1",
+  "projectCode": "ROAR DOS 4.0",
+  "baselineCommit": null,
+  "currentCommit": null,
+  "gitBranch": null,
+  "gitBlocker": "Workspace is not a git repository (.git directory missing)",
+  "auditDate": "2026-12-20",
+  "metrics": {
+    "pages": 85,
+    "components": 394,
+    "erpFiles": 128,
+    "serverModules": 58,
+    "rootServerModules": 6,
+    "srcServerModules": 7,
+    "serverlessApiRoutes": 11,
+    "reactRoutes": 463,
+    "expressEndpoints": 1205,
+    "sqliteTables": 207,
+    "firestoreRulesLines": 2386,
+    "firestoreRulesEslintErrors": 0
+  },
+  "securityFindings": {
+    "fixedInSprint01": [
+      "server/auth.ts verifyPassword strict hex/salt validation and try/catch guard",
+      "server/nexo-erp/registerRoarErpSuite.ts query-string ?token= restricted strictly to SSE /api/erp/realtime/stream",
+      "api/erp-ai-scan.ts rate limiting, same-origin check, no-store/nosniff headers, sanitized error output",
+      "api/barista-vision.ts rate limiting, MIME allowlist (jpeg/png/webp), base64 size cap, no-store/nosniff",
+      "api/ai/chat.ts rate limiting, no-store/nosniff",
+      "vercel.json added X-Content-Type-Options, Referrer-Policy, Permissions-Policy, HSTS",
+      "src/lib/printDocuments.ts DOM sanitization before mounting print sheet content"
+    ],
+    "open": [
+      "R-01: Critical - legacy demo passwords in client offline fallback (src/lib/staticRuntime.ts, src/nexo-erp/utils/erpResilientFetch.ts)",
+      "R-02: Critical - bun audit reports 14 advisories (1 critical cross-spawn, 8 high including xlsx@0.18.5)",
+      "R-05: High - local SQLite + ERP JSON + in-memory token store require persistent volume or PostgreSQL/Redis",
+      "R-09: Medium - public/erp-seed JSON exposes internal ERP structure (no personal PII or secrets detected)"
+    ]
+  },
+  "integrationStatus": {
+    "firebaseFirestore": "configured_rules_eslint_clean",
+    "vietqrWebhook": "requires_external_secret",
+    "shippingCarriers": "manual_label_mode_awaiting_tokens",
+    "zaloZns": "requires_external_secret",
+    "resendEmail": "requires_external_secret",
+    "nexoErpExternal": "pending_external_integration",
+    "vinaOfficeExternal": "pending_external_integration"
+  },
+  "dataMigrationStatus": "planned_postgresql_target_currently_sqlite_plus_erp_json",
+  "productionReadiness": "staging_hardened_preview_not_cleared_for_unattended_prod",
+  "verification": {
+    "typecheck": "passed_0_errors",
+    "tests": "passed_10_of_10_node_test",
+    "build": "passed_vite_build",
+    "firestoreRulesEslint": "passed_0_errors",
+    "liveSmoke": {
+      "health": 200,
+      "headersNosniff": "present",
+      "headersReferrerPolicy": "present",
+      "productionReadinessUnauth": 401,
+      "erpRestQueryToken": 401,
+      "inventoryLive": 200,
+      "quoteInvalid": 404,
+      "catalogJson": 200
+    }
+  },
+  "nextActions": [
+    "Sync to GitHub and create branch feature/roar-dos-v4",
+    "Sprint 01B: remove hardcoded offline demo passwords and resolve xlsx/bun audit advisories",
+    "Sprint 02: migrate ERP JSON & in-memory token store to transactional DB/Redis",
+    "Configure external production secrets in host environment"
+  ]
+}

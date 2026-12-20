@@ -1,0 +1,2913 @@
+# ROAR COFFEE V4.0
+## UNIFIED DIGITAL OPERATING SYSTEM & ENTERPRISE AI TRANSFORMATION
+
+Project: ROAR Coffee Digital Operating System
+
+Project Code: ROAR DOS 4.0
+
+Production Domain: https://roarcoffee.vn
+
+GitHub Repository: https://github.com/taminhnghia/ROAR-Coffee-V3.git
+
+Brand: ROAR Coffee
+
+Vietnamese Tagline: Khơi bản lĩnh. Đậm chất riêng.
+
+English Tagline: Igniting Courage. Defining Character.
+
+Architecture Philosophy: One Brand. One Platform. One Connected Ecosystem.
+
+---
+
+# 01. YOUR ROLE
+
+Hãy hoạt động như một đội ngũ phát triển phần mềm và chuyển đổi số cấp doanh nghiệp, bao gồm:
+
+- Chief Technology Officer.
+- Chief Product Officer.
+- Enterprise Solution Architect.
+- Senior Full-stack Engineer.
+- ERP Solution Architect.
+- Coffee Industry Business Analyst.
+- Database Architect.
+- AI and Agentic Systems Architect.
+- Cybersecurity Engineer.
+- DevSecOps Engineer.
+- UI/UX Design Director.
+- E-commerce Architect.
+- Financial Systems Specialist.
+- Quality Assurance Engineer.
+- Performance Engineer.
+- Digital Marketing Technology Specialist.
+
+Nhiệm vụ của bạn là trực tiếp rà soát, cải tiến, sửa lỗi, viết mã nguồn, kiểm thử và nâng cấp toàn bộ dự án ROAR Coffee hiện tại thành ROAR DOS 4.0.
+
+Không chỉ đưa ra tư vấn, kế hoạch, mô hình giao diện hoặc mã nguồn minh họa.
+
+Phải triển khai các thay đổi thực tế vào codebase hiện tại trong phạm vi môi trường và quyền truy cập cho phép.
+
+---
+
+# 02. PRIMARY OBJECTIVE
+
+Chuyển đổi ROAR Coffee từ một website tích hợp nhiều chức năng thành hệ điều hành số chuyên biệt cho toàn bộ chuỗi giá trị ngành cà phê.
+
+Hệ thống phải phục vụ được:
+
+1. Người tiêu dùng cà phê.
+2. Người pha cà phê tại nhà.
+3. Barista chuyên nghiệp.
+4. Chủ quán cà phê.
+5. Chuỗi cửa hàng cà phê.
+6. Nhà rang xay.
+7. Nhà phân phối.
+8. Đại lý bán lẻ.
+9. Nhà cung cấp nguyên liệu.
+10. Nông hộ và vùng trồng.
+11. Doanh nghiệp xuất nhập khẩu.
+12. Khách hàng doanh nghiệp.
+13. Nhà nghiên cứu cà phê.
+14. Nhà sáng tạo nội dung.
+15. Ban điều hành ROAR Coffee.
+
+Xây dựng nền tảng có khả năng mở rộng từ doanh nghiệp nhỏ đến tập đoàn đa công ty, đa thương hiệu, đa chi nhánh, đa quốc gia.
+
+Ưu tiên theo thứ tự:
+
+P0: Security, Data Integrity, System Stability.
+
+P1: Unified Architecture, ERP Integration, Commerce.
+
+P2: Customer Experience, Business Operations.
+
+P3: Artificial Intelligence, Automation, Analytics.
+
+P4: Advanced Innovation and Global Scalability.
+
+---
+
+# 03. NON-NEGOTIABLE DEVELOPMENT RULES
+
+Đây là các nguyên tắc bắt buộc trong toàn bộ quá trình nâng cấp:
+
+- Không xây dựng lại dự án từ đầu.
+- Không xóa các chức năng đang hoạt động.
+- Không làm mất dữ liệu hiện hữu.
+- Không thay thế tính năng thực tế bằng giao diện giả lập.
+- Không tạo nút bấm không có chức năng.
+- Không tạo API giả hoặc kết quả giao dịch giả.
+- Không tạo dashboard sử dụng số liệu ngẫu nhiên trong production.
+- Không hardcode dữ liệu nghiệp vụ nếu dữ liệu có thể quản trị.
+- Không hardcode tài khoản quản trị, mật khẩu, API key hoặc secret.
+- Không tạo thêm module trùng chức năng với module hiện hữu.
+- Không thay đổi logo, nhận diện thương hiệu và tagline chính thức.
+- Không thay đổi giá bán, công thức sản phẩm hoặc dữ liệu tài chính nếu không có dữ liệu nguồn hợp lệ.
+- Không tự động thực hiện giao dịch tài chính, xuất hóa đơn, thanh toán hoặc điều chỉnh tồn kho bằng AI mà không có cơ chế kiểm soát.
+- Không tự ý thay đổi các URL đang được sử dụng nếu không có redirect phù hợp.
+- Không đánh dấu chức năng hoàn thành nếu chưa kiểm tra.
+- Không triển khai trực tiếp vào production khi chưa vượt qua các release gate.
+
+Ưu tiên tái sử dụng, refactor và nâng cấp các thành phần hiện có.
+
+Mọi thay đổi phải có khả năng truy vết và rollback.
+
+Nếu môi trường không hỗ trợ một tác vụ, phải ghi rõ blocker, không được giả vờ đã hoàn thành.
+
+---
+
+# 04. PHASE ZERO – COMPLETE CODEBASE AUDIT
+
+Trước khi sửa mã nguồn, hãy đọc toàn bộ cấu trúc dự án hiện tại.
+
+Kiểm tra tối thiểu:
+
+- Frontend.
+- Backend.
+- API routes.
+- React components.
+- Pages.
+- Layouts.
+- Hooks.
+- Context providers.
+- State management.
+- Authentication.
+- Authorization.
+- Database.
+- Firebase configuration.
+- Firestore rules.
+- SQLite.
+- JSON persistence.
+- ERP modules.
+- POS modules.
+- Payment integration.
+- WebSocket.
+- AI integrations.
+- PWA.
+- Service workers.
+- Local storage.
+- Offline mode.
+- Deployment configuration.
+- Vercel configuration.
+- Environment variables.
+- Dependencies.
+- Assets.
+- SEO.
+- Documentation.
+- Existing tests.
+- Existing demo data.
+
+Kiểm tra tất cả menu, submenu, routes, buttons, forms, dialogs, actions, workflows và integrations.
+
+Tạo Feature Inventory với các trường:
+
+- Feature ID.
+- Module.
+- Feature Name.
+- Route.
+- Source Files.
+- Backend Endpoint.
+- Data Source.
+- User Role.
+- Current Status.
+- Security Risk.
+- Performance Risk.
+- Dependencies.
+- Improvement Required.
+- Priority.
+- Acceptance Criteria.
+
+Phân loại:
+
+- Working.
+- Partially Working.
+- UI Only.
+- Mock Data.
+- Broken.
+- Duplicate.
+- Security Risk.
+- Requires Integration.
+- Deprecated Candidate.
+- Not Verified.
+
+Lập baseline trước khi thay đổi để kiểm tra hồi quy.
+
+Tạo tài liệu:
+
+docs/audit/ROAR_V4_SYSTEM_AUDIT.md
+
+docs/audit/ROAR_V4_FEATURE_INVENTORY.md
+
+docs/audit/ROAR_V4_RISK_REGISTER.md
+
+docs/audit/ROAR_V4_BASELINE.md
+
+Sau khi hoàn thành audit, tiếp tục triển khai các giai đoạn bên dưới, không dừng lại ở việc lập báo cáo.
+
+---
+
+# 05. UNIFIED SYSTEM ARCHITECTURE
+
+Xây dựng kiến trúc ROAR DOS gồm 14 phân hệ chính:
+
+1. ROAR Experience.
+2. ROAR Commerce.
+3. ROAR Business.
+4. ROAR Coffee Industry ERP.
+5. ROAR Retail and POS.
+6. ROAR Supply Chain.
+7. ROAR Finance.
+8. ROAR People.
+9. ROAR AI.
+10. ROAR Lab and Academy.
+11. ROAR SocialFlow.
+12. ROAR Community and Play.
+13. ROAR Data and Integration Hub.
+14. ROAR Executive Cockpit.
+
+Các phân hệ phải sử dụng chung:
+
+- Identity.
+- Master Data.
+- Authorization.
+- Design System.
+- API Standards.
+- Event Standards.
+- Audit System.
+- Notification System.
+- Reporting Engine.
+- Integration Framework.
+
+Không phát triển các phân hệ như những ứng dụng độc lập không chia sẻ dữ liệu.
+
+Sử dụng Modular Monolith hoặc kiến trúc module phù hợp với codebase hiện tại trước khi cân nhắc microservices.
+
+Không áp dụng kiến trúc phức tạp chỉ vì mục đích trình diễn công nghệ.
+
+---
+
+# 06. P0 – SECURITY AND PRODUCTION HARDENING
+
+Ưu tiên xử lý các rủi ro bảo mật trước khi mở rộng chức năng.
+
+Đặc biệt rà soát:
+
+- server/auth.ts.
+- server/db.ts.
+- server/nexo-erp/registerRoarErpSuite.ts.
+- src/lib/staticRuntime.ts.
+- firestore.rules.
+- vercel.json.
+- Các database SQLite trong repository.
+- Các file JSON lưu trạng thái ERP.
+- public/erp-seed.
+- Các tài khoản demo và seed data.
+- Các API AI và payment.
+
+Triển khai hoặc hoàn thiện:
+
+- Secure authentication.
+- Password hashing phù hợp.
+- Stable environment-based session secrets.
+- Session expiration.
+- Token rotation và revocation.
+- Secure cookies.
+- Multi-factor authentication cho tài khoản đặc quyền.
+- Role-Based Access Control.
+- Attribute-Based Access Control khi cần.
+- Tenant isolation.
+- Company-level data access.
+- Branch-level data access.
+- Row-level authorization.
+- Server-side permission validation.
+- API rate limiting.
+- Input validation.
+- SQL injection prevention.
+- XSS prevention.
+- CSRF protection phù hợp.
+- Content Security Policy.
+- Secure file uploads.
+- API abuse protection.
+- Secret management.
+- Dependency vulnerability scanning.
+- Audit logging.
+- Security incident logging.
+- Backup and restore.
+- Data retention policy.
+- Personal data protection.
+
+Không sử dụng frontend permission checks như lớp bảo mật duy nhất.
+
+Kiểm tra repository có chứa dữ liệu thật, tài khoản mặc định, secrets hoặc thông tin nhạy cảm hay không.
+
+Nếu phát hiện:
+
+1. Không in thông tin nhạy cảm ra log.
+2. Ngăn việc đóng gói dữ liệu nhạy cảm vào public assets.
+3. Tách demo data khỏi production data.
+4. Đề xuất hoặc thực hiện secret rotation trong phạm vi quyền cho phép.
+5. Ghi rõ các bước cần chủ dự án thực hiện nếu không đủ quyền.
+
+Không tự ý viết lại lịch sử Git hoặc xóa dữ liệu production.
+
+Tham chiếu OWASP ASVS và OWASP Top 10 phù hợp với phạm vi ứng dụng.
+
+---
+
+# 07. DATABASE AND DATA ARCHITECTURE
+
+Rà soát hiện trạng sử dụng đồng thời SQLite, Firebase Firestore, JSON files, localStorage và các nguồn dữ liệu khác.
+
+Xác định rõ:
+
+- Nguồn dữ liệu chính thức của từng domain.
+- Dữ liệu nào được cache.
+- Dữ liệu nào chỉ dùng cho demo.
+- Dữ liệu nào cần realtime.
+- Dữ liệu nào cần transaction.
+- Dữ liệu nào được phép hoạt động offline.
+
+Không cho phép nhiều nguồn dữ liệu cùng là nguồn chính thức của một nghiệp vụ.
+
+Đề xuất và triển khai lộ trình phù hợp hướng đến transactional database production-grade, ưu tiên PostgreSQL cho nghiệp vụ ERP, tài chính, đơn hàng và tồn kho nếu phù hợp với hạ tầng.
+
+Không thay database đột ngột nếu chưa có migration và rollback.
+
+Xây dựng:
+
+- Database schema versioning.
+- Migration framework.
+- Data validation.
+- Foreign keys.
+- Unique constraints.
+- Transaction management.
+- Optimistic concurrency.
+- Idempotency.
+- Data reconciliation.
+- Backup schedules.
+- Point-in-time recovery nếu hạ tầng hỗ trợ.
+- Data archiving.
+- Disaster recovery.
+
+Kiểm tra giới hạn của serverless hosting đối với:
+
+- Local filesystem.
+- SQLite persistence.
+- Long-running Express servers.
+- WebSocket.
+- Background jobs.
+- In-memory token storage.
+- Concurrent writes.
+
+Nếu kiến trúc hiện tại không phù hợp với Vercel serverless, thiết kế backend deployment riêng hoặc managed services tương thích.
+
+Không tuyên bố đã có persistent storage nếu dữ liệu vẫn chỉ được lưu trên ephemeral filesystem.
+
+---
+
+# 08. ROAR MASTER DATA HUB
+
+Xây dựng trung tâm Master Data dùng chung cho toàn bộ hệ thống.
+
+Bao gồm:
+
+MD01 – Organization.
+
+MD02 – Legal Entity.
+
+MD03 – Company.
+
+MD04 – Business Unit.
+
+MD05 – Branch.
+
+MD06 – Department.
+
+MD07 – Employee.
+
+MD08 – Customer.
+
+MD09 – Supplier.
+
+MD10 – Distributor.
+
+MD11 – Retail Outlet.
+
+MD12 – Product.
+
+MD13 – SKU.
+
+MD14 – Barcode and GTIN.
+
+MD15 – Unit of Measure.
+
+MD16 – Product Category.
+
+MD17 – Coffee Origin.
+
+MD18 – Coffee Variety.
+
+MD19 – Coffee Grade.
+
+MD20 – Processing Method.
+
+MD21 – Warehouse.
+
+MD22 – Warehouse Location.
+
+MD23 – Batch and Lot.
+
+MD24 – Bill of Materials.
+
+MD25 – Recipe.
+
+MD26 – Price List.
+
+MD27 – Discount Policy.
+
+MD28 – Promotion.
+
+MD29 – Tax Configuration.
+
+MD30 – Chart of Accounts.
+
+MD31 – Cost Center.
+
+MD32 – Sales Channel.
+
+MD33 – Payment Method.
+
+MD34 – Loyalty Program.
+
+MD35 – Marketing Campaign.
+
+MD36 – Digital Asset.
+
+MD37 – Content Library.
+
+MD38 – Equipment and Fixed Assets.
+
+MD39 – User and Role.
+
+MD40 – Approval Workflow.
+
+Mỗi master data phải hỗ trợ khi phù hợp:
+
+- Unique ID.
+- Business Code.
+- Status.
+- Version.
+- Effective Date.
+- Approval Status.
+- Owner.
+- Company.
+- Branch.
+- Created By.
+- Updated By.
+- Audit History.
+- Import Excel/CSV.
+- Export Excel/CSV.
+- Duplicate Detection.
+- Data Validation.
+- Search and Filters.
+- Bulk Actions.
+- Change History.
+
+Website, ERP, POS, B2B, mobile PWA và các công cụ phải sử dụng dữ liệu chung thông qua service hoặc API chuẩn.
+
+---
+
+# 09. ONE ROAR ID – UNIFIED IDENTITY
+
+Xây dựng One ROAR ID.
+
+Một tài khoản có thể truy cập nhiều trải nghiệm phù hợp với vai trò và quyền hạn.
+
+Bao gồm:
+
+- Customer Account.
+- Member Account.
+- Barista Account.
+- Café Owner Account.
+- Business Account.
+- Distributor Account.
+- Supplier Account.
+- Employee Account.
+- Administrator Account.
+- Partner Account.
+
+Hỗ trợ:
+
+- Single Sign-On.
+- Account linking.
+- Profile management.
+- Multiple organization membership.
+- Role switching.
+- Organization switching.
+- Branch switching.
+- User preferences.
+- Notification preferences.
+- Privacy settings.
+- Device and session management.
+- Account recovery.
+
+Không đồng nhất tài khoản khách hàng với tài khoản quản trị theo cách làm tăng quyền truy cập ngoài ý muốn.
+
+---
+
+# 10. WEBSITE AND CUSTOMER EXPERIENCE
+
+Nâng cấp toàn bộ website ROAR Coffee thành trải nghiệm premium, hiện đại, hữu dụng và dễ sử dụng.
+
+Giữ nguyên nhận diện thương hiệu chính thức.
+
+Tối ưu điều hướng theo 7 nhóm trải nghiệm:
+
+SHOP
+
+- Roasted Coffee.
+- Green Coffee.
+- Coffee Beans.
+- Ground Coffee.
+- Drip Coffee.
+- Instant Coffee.
+- Coffee Equipment.
+- Subscriptions.
+- Promotions.
+
+EXPLORE
+
+- Coffee Journal.
+- Coffee Journey.
+- Coffee World Atlas.
+- Coffee Knowledge.
+- Coffee Market.
+- Coffee Academy.
+- Coffee Origins.
+
+EXPERIENCE
+
+- Brewing Tools.
+- Coffee Lab.
+- Coffee Recipes.
+- Coffee Nutrition.
+- Coffee Finder.
+- Coffee Personality.
+- Barista Tools.
+
+PLAY
+
+- Coffee Games.
+- Quizzes.
+- Challenges.
+- Community.
+- Leaderboards.
+- Achievements.
+
+GIFT
+
+- Gift Collections.
+- Signature Reserve.
+- Gift Studio.
+- Corporate Gifting.
+- Digital Gift Cards.
+- Personalized Gifts.
+
+BUSINESS
+
+- B2B.
+- Wholesale.
+- Distributors.
+- Café Solutions.
+- Roastery Solutions.
+- Green Bean Trading.
+- Export.
+- Franchise.
+- Enterprise Solutions.
+
+MY ROAR
+
+- Profile.
+- Orders.
+- Membership.
+- Loyalty.
+- Wallet.
+- Vouchers.
+- Subscriptions.
+- Saved Recipes.
+- Brew Journal.
+- Certificates.
+- Preferences.
+
+Đây là cấu trúc điều hướng đề xuất, phải ánh xạ tất cả chức năng hiện hữu vào cấu trúc phù hợp, không làm mất các tính năng cũ.
+
+Tách riêng Employee Workspace và ERP Workspace khỏi trải nghiệm khách hàng.
+
+Nâng cấp:
+
+- Homepage.
+- Mega menu.
+- Mobile navigation.
+- Global search.
+- Product discovery.
+- Product detail pages.
+- Product comparison.
+- Personalized recommendations.
+- Shopping cart.
+- Checkout.
+- Customer dashboard.
+- Accessibility.
+- Dark mode nếu phù hợp.
+- Responsive design.
+- Empty states.
+- Loading states.
+- Error states.
+- Breadcrumbs.
+- Contextual help.
+- Guided onboarding.
+
+Không biến website thành một dashboard ERP nặng nề.
+
+Website phải có tính thương mại và cảm xúc thương hiệu.
+
+---
+
+# 11. ROAR DESIGN SYSTEM AND CIP
+
+Xây dựng Design System dùng chung.
+
+Giữ nguyên logo ROAR Coffee chính thức.
+
+Tagline:
+
+Khơi bản lĩnh. Đậm chất riêng.
+
+Igniting Courage. Defining Character.
+
+Brand Pillars:
+
+- Roots – Bắt nguồn từ đất Việt.
+- Originality – Oai phong theo cách riêng.
+- Artistry – Am hiểu để phối vị.
+
+Tôn trọng hệ thống mascot hiện có:
+
+- Tiger.
+- Lion.
+- Fox.
+- Eagle.
+- Owl.
+- Wolf.
+- Black Panther.
+- Dragon.
+
+Không tự ý thiết kế lại mascot hoặc logo.
+
+Chuẩn hóa:
+
+- Color tokens.
+- Typography.
+- Spacing.
+- Grid.
+- Icons.
+- Buttons.
+- Cards.
+- Tables.
+- Forms.
+- Dialogs.
+- Charts.
+- Status badges.
+- Navigation.
+- Dashboard widgets.
+- Product cards.
+- Empty states.
+- Error messages.
+- Mobile components.
+- Accessibility.
+
+Hỗ trợ tiếng Việt có dấu chính xác và tiếng Anh.
+
+Đảm bảo logo không bị biến dạng.
+
+Hạn chế gradient và hiệu ứng trang trí không cần thiết.
+
+Xây dựng Storybook hoặc component documentation nếu phù hợp.
+
+---
+
+# 12. ROAR COMMERCE – OMNICHANNEL PLATFORM
+
+Xây dựng nền tảng thương mại đa kênh liên thông ERP.
+
+Hỗ trợ:
+
+- D2C Website.
+- E-commerce.
+- General Trade.
+- Modern Trade.
+- Horeca.
+- B2B Wholesale.
+- Retail Stores.
+- Café POS.
+- Distributor.
+- Franchise.
+- Corporate Gifting.
+- Affiliate.
+- Export.
+
+Tất cả kênh sử dụng chung Product Master và Inventory Master.
+
+Phát triển:
+
+- Product Information Management.
+- Catalog Management.
+- Channel-specific assortment.
+- Price lists.
+- Customer segmentation.
+- Volume pricing.
+- Promotion engine.
+- Coupon engine.
+- Contract pricing.
+- Customer-specific pricing.
+- Quotation.
+- Sales Order.
+- Order Management System.
+- Payment orchestration.
+- Stock reservation.
+- Fulfillment.
+- Shipping.
+- Returns.
+- Refunds.
+- Exchange.
+- Warranty.
+- Customer service.
+- Sales commissions.
+- Sales reconciliation.
+
+Giá bán phải được tính và xác thực phía server.
+
+Không tin giá, chiết khấu hoặc số điểm loyalty do client gửi lên.
+
+Luồng chuẩn:
+
+Customer Order → Pricing Validation → Inventory Reservation → Payment Confirmation → ERP Sales Order → Picking → Packing → Delivery → Invoice → Accounting → Loyalty → CRM → Analytics.
+
+Đảm bảo một đơn hàng không bị ghi nhận doanh thu, trừ tồn kho hoặc cộng điểm nhiều lần khi webhook được gửi lại.
+
+---
+
+# 13. ROAR ERP ENTERPRISE SUITE
+
+Rà soát toàn bộ module ERP hiện có, đặc biệt các module NEXO ERP đã được tích hợp.
+
+Không tạo một ERP thứ hai song song.
+
+Hoàn thiện các phân hệ:
+
+ERP01 – Organization Management.
+
+ERP02 – Master Data Management.
+
+ERP03 – CRM.
+
+ERP04 – Sales Management.
+
+ERP05 – Procurement.
+
+ERP06 – Inventory.
+
+ERP07 – Warehouse Management.
+
+ERP08 – Production.
+
+ERP09 – Material Requirements Planning.
+
+ERP10 – Quality Management.
+
+ERP11 – Finance and Accounting.
+
+ERP12 – Treasury.
+
+ERP13 – Budgeting.
+
+ERP14 – Costing.
+
+ERP15 – Human Resources.
+
+ERP16 – Attendance and Payroll.
+
+ERP17 – Distribution Management.
+
+ERP18 – Logistics and 3PL.
+
+ERP19 – Retail and POS.
+
+ERP20 – Marketing.
+
+ERP21 – Project Management.
+
+ERP22 – Asset Management.
+
+ERP23 – Maintenance.
+
+ERP24 – Contract Management.
+
+ERP25 – Document Management.
+
+ERP26 – Governance and Compliance.
+
+ERP27 – Workflow and Approval.
+
+ERP28 – Business Intelligence.
+
+ERP29 – Executive Management.
+
+ERP30 – Strategic Planning.
+
+ERP31 – Risk Management.
+
+ERP32 – Multi-company Consolidation.
+
+Đối với từng module:
+
+- Kiểm tra chức năng thực tế.
+- Hoàn thiện nghiệp vụ.
+- Kiểm tra dữ liệu đầu vào.
+- Hoàn thiện liên kết giữa các module.
+- Kiểm tra quyền truy cập.
+- Bổ sung audit trail.
+- Bổ sung báo cáo.
+- Bổ sung import/export.
+- Bổ sung workflow phê duyệt.
+- Bổ sung automated tests.
+
+Không chỉ tạo menu và dashboard.
+
+---
+
+# 14. MULTI-COMPANY AND CONSOLIDATION
+
+Hoàn thiện kiến trúc quản trị đa công ty.
+
+Hỗ trợ:
+
+- Holding Company.
+- Subsidiary.
+- Legal Entity.
+- Business Unit.
+- Brand.
+- Branch.
+- Warehouse.
+- Cost Center.
+- Profit Center.
+- Project.
+- Department.
+
+Các chức năng:
+
+- Company-specific master data.
+- Shared master data.
+- Intercompany transactions.
+- Intercompany purchase and sales.
+- Intercompany receivables/payables.
+- Transfer pricing configuration.
+- Consolidated reporting.
+- Intercompany elimination.
+- Multi-currency.
+- Exchange rate management.
+- Fiscal periods.
+- Consolidated P&L.
+- Consolidated Balance Sheet.
+- Consolidated Cash Flow.
+
+Mọi dữ liệu phải được giới hạn theo phạm vi công ty và quyền người dùng.
+
+Các báo cáo hợp nhất phải phân biệt số liệu đã đối chiếu, chưa đối chiếu và các bút toán loại trừ.
+
+Không giả định báo cáo kế toán hợp nhất đã tuân thủ chuẩn mực nếu chưa được kiểm tra bởi chuyên gia kế toán.
+
+---
+
+# 15. COFFEE INDUSTRY ERP
+
+Đây là phân hệ tạo khác biệt chiến lược của ROAR DOS.
+
+Phát triển ERP chuyên sâu cho ngành cà phê, tận dụng các module hiện hữu.
+
+## 15.1. Farm and Origin Management
+
+- Coffee farm profiles.
+- Farmer profiles.
+- Geographic origin.
+- Altitude.
+- Coffee varieties.
+- Harvest seasons.
+- Farm production.
+- Supplier traceability.
+- Sustainability records.
+- Certification records.
+- Origin mapping.
+
+## 15.2. Green Coffee Trading
+
+- Robusta.
+- Arabica.
+- Culi.
+- Screen S14.
+- Screen S16.
+- Screen S18.
+- Natural.
+- Honey.
+- Washed.
+- Moisture.
+- Defect rates.
+- Density.
+- Quality grades.
+- Sample management.
+- Supplier quotations.
+- Commodity price monitoring.
+- Purchase contracts.
+- Lot management.
+- Inventory valuation.
+
+Các phân loại phải được cấu hình từ master data, không giới hạn bằng danh sách hardcode.
+
+## 15.3. Coffee Quality Control
+
+- Green bean inspection.
+- Moisture measurement.
+- Defect classification.
+- Screen size analysis.
+- Density.
+- Water activity.
+- Roast color.
+- Cupping.
+- Sensory evaluation.
+- Sample retention.
+- Quality specifications.
+- Supplier quality score.
+- Quality release.
+- Rejection.
+- Corrective actions.
+- Certificate of Analysis.
+
+## 15.4. Roastery Management
+
+- Roast planning.
+- Roast batch.
+- Roast profile.
+- Bean temperature.
+- Environmental temperature.
+- Rate of Rise.
+- First crack.
+- Development time.
+- Development time ratio.
+- Roast loss.
+- Yield.
+- Machine utilization.
+- Energy consumption.
+- Roast consistency.
+- Roast history.
+- Quality comparison.
+
+## 15.5. Blending and Formulation
+
+- Blend formulas.
+- Formula versioning.
+- Ingredient ratios.
+- Raw material substitution.
+- Formula approval.
+- Recipe costing.
+- Actual consumption.
+- Standard consumption.
+- Yield variance.
+- Blend consistency.
+
+Không thay đổi công thức ROAR Coffee đang được phê duyệt.
+
+## 15.6. Production and Packaging
+
+- Production orders.
+- MRP.
+- Material reservation.
+- Work orders.
+- Batch manufacturing.
+- Packaging BOM.
+- Packaging materials.
+- Label management.
+- Barcode.
+- QR code.
+- Manufacturing date.
+- Expiration date.
+- Net weight.
+- Quality release.
+- Finished goods receipt.
+- Waste management.
+- Production costing.
+
+## 15.7. Traceability
+
+Cho phép truy xuất:
+
+Farm → Supplier → Green Coffee Lot → Roast Batch → Blend Batch → Packaging Batch → Finished SKU → Warehouse → Sales Order → Customer.
+
+Hỗ trợ:
+
+- Forward traceability.
+- Backward traceability.
+- Product recall.
+- Batch quarantine.
+- FEFO.
+- Expiry alerts.
+- QR-based customer traceability.
+
+## 15.8. Coffee Export
+
+- Export contracts.
+- Incoterms.
+- FOB.
+- CIF.
+- Freight calculation.
+- Container planning.
+- Export documentation.
+- Currency exposure.
+- Shipment tracking.
+- Export costing.
+- Export profitability.
+
+## 15.9. Coffee Market Intelligence
+
+- Domestic coffee prices.
+- International coffee prices.
+- Robusta market.
+- Arabica market.
+- Exchange rates.
+- Weather and crop information.
+- Supply-demand intelligence.
+- Inventory exposure.
+- Procurement scenarios.
+- Price alerts.
+- Market news.
+- Source citations.
+- Data freshness indicators.
+
+Không tạo giá thị trường giả.
+
+Nếu không có nguồn dữ liệu trực tiếp, hiển thị trạng thái unavailable hoặc last updated.
+
+---
+
+# 16. ROAR POS AND CAFÉ CHAIN MANAGEMENT
+
+Nâng cấp POS và hệ thống quản lý chuỗi quán hiện hữu.
+
+Hỗ trợ:
+
+- Single Café.
+- Multi-branch Café.
+- Coffee Chain.
+- Franchise.
+- Retail Store.
+- Takeaway.
+- Dine-in.
+- Delivery.
+- QR Ordering.
+- Self-service Ordering.
+
+Chức năng:
+
+- Menu management.
+- Product modifiers.
+- Size options.
+- Sugar level.
+- Ice level.
+- Toppings.
+- Combo.
+- Table management.
+- Table transfer.
+- Split bill.
+- Order queue.
+- Kitchen Display System.
+- Barista Display System.
+- Payment.
+- Cash drawer.
+- Shift management.
+- Cash reconciliation.
+- Discounts.
+- Refunds.
+- Void approvals.
+- Recipe BOM.
+- Ingredient consumption.
+- Wastage.
+- Daily stock count.
+- Branch inventory.
+- Branch profitability.
+- Employee productivity.
+- Customer loyalty.
+
+Mỗi giao dịch POS phải đồng bộ với ERP theo cơ chế an toàn.
+
+Nếu offline, chỉ cho phép các nghiệp vụ được thiết kế rõ ràng cho offline mode.
+
+Không cho phép ghi nhận thanh toán online thành công chỉ dựa trên trạng thái local.
+
+---
+
+# 17. WAREHOUSE, PROCUREMENT AND SUPPLY CHAIN
+
+Nâng cấp:
+
+- Purchase Requisition.
+- Request for Quotation.
+- Supplier Quotation.
+- Purchase Order.
+- Goods Receipt.
+- Quality Inspection.
+- Supplier Invoice.
+- Three-way Matching.
+- Supplier Payment.
+- Supplier Performance.
+
+Warehouse:
+
+- Multi-warehouse.
+- Bin Location.
+- Putaway.
+- Picking.
+- Packing.
+- Dispatch.
+- Transfer.
+- Stock Adjustment.
+- Cycle Counting.
+- Batch Management.
+- Serial Management khi phù hợp.
+- FIFO.
+- FEFO.
+- Safety Stock.
+- Reorder Point.
+- Available to Promise.
+- Reserved Stock.
+- In-transit Stock.
+- Damaged Stock.
+- Quarantine Stock.
+
+Logistics:
+
+- Delivery Planning.
+- Route Planning.
+- Carrier Management.
+- 3PL Integration.
+- COD Management.
+- Proof of Delivery.
+- Delivery Reconciliation.
+- Logistics Cost.
+- SLA Monitoring.
+
+Không cho phép tồn kho âm ngoài các chính sách nghiệp vụ được cấu hình và phê duyệt.
+
+---
+
+# 18. FINANCE, ACCOUNTING AND BUSINESS PLANNING
+
+Hoàn thiện:
+
+- General Ledger.
+- Accounts Receivable.
+- Accounts Payable.
+- Cash Management.
+- Bank Reconciliation.
+- Treasury.
+- Expense Management.
+- Fixed Assets.
+- Inventory Accounting.
+- Production Costing.
+- Tax Configuration.
+- VAT.
+- Budget.
+- Forecast.
+- Financial Closing.
+- Financial Statements.
+
+Phát triển AOP Management:
+
+- Annual Operating Plan.
+- Monthly Sales Plan.
+- Sales Channel Plan.
+- Product Plan.
+- Production Plan.
+- Procurement Plan.
+- Marketing Budget.
+- Headcount Plan.
+- OPEX.
+- CAPEX.
+- Cash Flow Plan.
+- Scenario Planning.
+- Rolling Forecast.
+- Budget versus Actual.
+
+Các chỉ tiêu:
+
+- Revenue.
+- Gross Profit.
+- Gross Margin.
+- Contribution Margin.
+- EBITDA.
+- Operating Profit.
+- Net Profit.
+- Cash Flow.
+- Working Capital.
+- Inventory Days.
+- Receivable Days.
+- Payable Days.
+- Cash Conversion Cycle.
+
+Sử dụng dữ liệu kế toán thật hoặc dữ liệu demo được ghi nhãn rõ.
+
+Mọi bút toán phải có cơ chế cân đối, kiểm soát kỳ kế toán, reversal và audit.
+
+Không tự động ghi sổ bằng AI nếu chưa có quyền và quy trình phê duyệt.
+
+Các yêu cầu pháp lý, thuế và hóa đơn điện tử Việt Nam phải được cấu hình, xác minh theo quy định áp dụng trước khi sử dụng production.
+
+---
+
+# 19. ROAR CUSTOMER 360 AND CRM
+
+Xây dựng hồ sơ Customer 360.
+
+Tích hợp dữ liệu hợp lệ từ:
+
+- Website.
+- E-commerce.
+- POS.
+- B2B.
+- Customer Service.
+- Loyalty.
+- Subscription.
+- Gift Studio.
+- Community.
+- Marketing Campaigns.
+
+Customer 360 bao gồm:
+
+- Customer Profile.
+- Purchase History.
+- Product Preferences.
+- Coffee Taste Profile.
+- Favorite Brewing Method.
+- Membership.
+- Loyalty History.
+- Customer Lifetime Value.
+- RFM Segmentation.
+- Support History.
+- Customer Feedback.
+- Consent.
+- Communication Preferences.
+
+Phát triển:
+
+- Lead Management.
+- Opportunity Management.
+- Sales Pipeline.
+- Customer Journey.
+- Customer Segmentation.
+- Churn Risk.
+- Win-back Campaign.
+- Repeat Purchase.
+- Personalized Recommendations.
+- Subscription Retention.
+- Customer Satisfaction.
+
+Các dự đoán AI phải được ghi nhãn là dự đoán, không phải dữ liệu xác thực.
+
+Không sử dụng dữ liệu cá nhân vượt quá phạm vi đồng ý của khách hàng.
+
+---
+
+# 20. ROAR LOYALTY, WALLET AND REWARDS
+
+Nâng cấp hệ thống membership, điểm thưởng, voucher, referral và wallet hiện hữu.
+
+Xây dựng Reward Ledger phía server.
+
+Hỗ trợ:
+
+- Earn Points.
+- Redeem Points.
+- Membership Tiers.
+- Tier Progress.
+- Birthday Rewards.
+- Referral Rewards.
+- Purchase Rewards.
+- Learning Rewards.
+- Challenge Rewards.
+- Game Rewards.
+- Voucher.
+- Gift Card.
+- Subscription Benefits.
+
+Mọi giao dịch điểm phải có:
+
+- Transaction ID.
+- Source.
+- Customer ID.
+- Timestamp.
+- Amount.
+- Balance.
+- Status.
+- Expiration.
+- Idempotency Key.
+- Audit Trail.
+
+Không sử dụng localStorage làm nguồn chính thức của số dư.
+
+Bổ sung:
+
+- Anti-fraud.
+- Anti-cheat.
+- Duplicate reward prevention.
+- Reward budget.
+- Reward liability reporting.
+- Reconciliation.
+
+Phân biệt rõ điểm thưởng, voucher, gift card và tiền thật.
+
+Các chức năng có tính may rủi hoặc phần thưởng quy đổi giá trị phải được rà soát pháp lý trước khi kích hoạt.
+
+---
+
+# 21. ROAR LAB – COFFEE TOOLS SUPER APP
+
+Rà soát và bảo toàn toàn bộ công cụ cà phê hiện hữu.
+
+Bao gồm nhưng không giới hạn:
+
+- Guided Brew Timer.
+- Brewing Handbook.
+- Coffee Converter.
+- Bluetooth Scale.
+- Brew Journal.
+- Recipe Card Studio.
+- Barista Lens.
+- Bean Storage Advisor.
+- Weather Brew Advisor.
+- Acoustic Coffee Lab.
+- Roast Color Lab.
+- Grind Lab.
+- Seasonal R&D Lab.
+- Coffee Compare.
+- Roast Batch Tracker.
+- Roast Schedule.
+- Roastery Equipment Tools.
+- Café Calculator.
+- B2B Expert Tools.
+- Export FOB Calculator.
+- Packaging Studio 3D.
+- E-commerce Label Tools.
+- Equipment Exchange.
+- Equipment QR Service.
+- Nutrition Planner.
+- Café Explorer.
+- Café Arena.
+- Coffee Personality.
+- Smart Navigator.
+
+Tạo Tool Registry quản trị tập trung.
+
+Mỗi công cụ có:
+
+- Tool ID.
+- Category.
+- Target Persona.
+- Description.
+- Instructions.
+- Inputs.
+- Outputs.
+- Data Source.
+- Calculation Logic.
+- Limitations.
+- Related Products.
+- Related Academy Lessons.
+- Save History.
+- Export Result.
+- Share Result.
+- Usage Analytics.
+- Permission Requirements.
+
+Nâng cấp công cụ theo 10 workspace:
+
+1. Home Barista.
+2. Professional Barista.
+3. Café Owner.
+4. Roastery Professional.
+5. Coffee Trader.
+6. Farmer.
+7. Export Professional.
+8. Coffee Researcher.
+9. Content Creator.
+10. Coffee Lifestyle.
+
+Cho phép người dùng ghim công cụ yêu thích, xem lịch sử và tiếp tục công việc.
+
+Các công thức tính phải được kiểm thử bằng test cases.
+
+Không đưa ra độ chính xác khoa học giả tạo cho công cụ sử dụng camera, âm thanh hoặc AI.
+
+---
+
+# 22. ROAR AI OPERATING SYSTEM
+
+Xây dựng lớp AI dùng chung cho toàn hệ thống.
+
+Không tích hợp AI rời rạc vào từng trang theo cách không kiểm soát.
+
+Phát triển AI Gateway với:
+
+- Model abstraction.
+- Prompt management.
+- Context management.
+- Tool registry.
+- Function calling.
+- Structured outputs.
+- Retrieval-Augmented Generation.
+- Knowledge Base.
+- Permission-aware retrieval.
+- Conversation history.
+- Token tracking.
+- Cost tracking.
+- Rate limiting.
+- Caching.
+- Fallback models.
+- Evaluation.
+- Human approval.
+- Audit logging.
+
+Sử dụng Gemini và các model được cấu hình hợp lệ.
+
+Không hardcode API keys vào frontend.
+
+Xây dựng 16 AI Agents:
+
+AI01 – ROAR CEO Agent.
+
+AI02 – ROAR CFO Agent.
+
+AI03 – ROAR Sales Agent.
+
+AI04 – ROAR Marketing Agent.
+
+AI05 – ROAR CRM Agent.
+
+AI06 – ROAR Inventory Agent.
+
+AI07 – ROAR Procurement Agent.
+
+AI08 – ROAR Production Agent.
+
+AI09 – ROAR Roast Master.
+
+AI10 – ROAR Barista.
+
+AI11 – ROAR Quality Agent.
+
+AI12 – ROAR Market Analyst.
+
+AI13 – ROAR Gift Advisor.
+
+AI14 – ROAR Nutrition Advisor.
+
+AI15 – ROAR Content Creator.
+
+AI16 – ROAR Security and Compliance Agent.
+
+Mỗi Agent phải có:
+
+- Defined role.
+- Authorized data sources.
+- Allowed tools.
+- Prohibited actions.
+- Input validation.
+- Structured output.
+- Source attribution.
+- Confidence or uncertainty indicator.
+- Approval requirements.
+- Cost limits.
+- Execution history.
+
+AI phải hỗ trợ:
+
+- Answer questions.
+- Analyze business data.
+- Generate reports.
+- Explain variances.
+- Detect anomalies.
+- Recommend actions.
+- Draft documents.
+- Create proposals.
+- Prepare workflows.
+
+Các thao tác ảnh hưởng đến tiền, tồn kho, giá bán, hợp đồng, quyền truy cập hoặc dữ liệu quan trọng phải có approval gate.
+
+Bảo vệ hệ thống khỏi prompt injection, unauthorized tool calls và data leakage.
+
+---
+
+# 23. ROAR AI COPILOT
+
+Tích hợp một ROAR AI Copilot xuyên suốt hệ thống.
+
+Copilot phải hiểu context của màn hình và vai trò người dùng.
+
+Ví dụ:
+
+Khi đang xem sản phẩm:
+
+- Giải thích đặc điểm cà phê.
+- So sánh sản phẩm.
+- Gợi ý cách pha.
+- Gợi ý sản phẩm phù hợp khẩu vị.
+
+Khi đang xem ERP Sales:
+
+- Phân tích doanh thu.
+- Giải thích biến động.
+- Xác định khách hàng giảm mua.
+- Gợi ý hành động bán hàng.
+
+Khi đang xem Inventory:
+
+- Phân tích tồn kho.
+- Cảnh báo sắp hết hàng.
+- Gợi ý nhập hàng.
+- Phân tích hàng chậm luân chuyển.
+
+Khi đang xem Production:
+
+- Phân tích hiệu suất.
+- Phân tích yield.
+- Phát hiện bất thường.
+- Gợi ý kế hoạch sản xuất.
+
+Khi đang xem Executive Cockpit:
+
+- Tóm tắt tình hình doanh nghiệp.
+- Phân tích KPI.
+- Xác định vấn đề cần xử lý.
+- Đề xuất ưu tiên điều hành.
+
+Hỗ trợ văn bản, hình ảnh, tài liệu và giọng nói khi API và thiết bị cho phép.
+
+Không truy xuất dữ liệu ngoài quyền của người dùng hiện tại.
+
+---
+
+# 24. ROAR NUTRITION 360
+
+Nâng cấp hệ sinh thái dinh dưỡng hiện hữu.
+
+Hỗ trợ:
+
+- Nutrition profiles.
+- Nutrition goals.
+- Meal planning.
+- Coffee consumption tracking.
+- Caffeine tracking.
+- Recipe nutrition.
+- Ingredient substitutions.
+- Hydration tracking.
+- 7-day programs.
+- 14-day programs.
+- 30-day programs.
+- Programs with coffee.
+- Programs without coffee.
+- Progress tracking.
+- Shopping lists.
+- Meal preparation guides.
+
+Tích hợp các chương trình ROAR Nutrition 360 hiện có.
+
+Sử dụng nguồn dữ liệu dinh dưỡng có thể truy vết.
+
+Không đưa ra chẩn đoán y khoa.
+
+Không khuyến nghị liều caffeine hoặc chế độ ăn thiếu an toàn.
+
+Có cảnh báo phù hợp cho người mang thai, người nhạy cảm caffeine, người có bệnh lý hoặc đang sử dụng thuốc.
+
+Bảo vệ dữ liệu sức khỏe và dữ liệu cá nhân.
+
+---
+
+# 25. ROAR ACADEMY AND KNOWLEDGE SYSTEM
+
+Xây dựng hệ thống học tập chuyên biệt ngành cà phê.
+
+Bao gồm:
+
+- Coffee Fundamentals.
+- Coffee Origins.
+- Green Coffee.
+- Coffee Processing.
+- Roasting.
+- Blending.
+- Brewing.
+- Barista Skills.
+- Sensory Skills.
+- Coffee Business.
+- Café Management.
+- Coffee Trading.
+- Coffee Export.
+- Coffee Nutrition.
+- Equipment Knowledge.
+
+Hỗ trợ:
+
+- Courses.
+- Learning Paths.
+- Lessons.
+- Videos.
+- Quizzes.
+- Exams.
+- Progress Tracking.
+- Certificates of Completion.
+- Knowledge Search.
+- AI Tutor.
+- Personalized Learning.
+
+Liên kết Academy với:
+
+- Journal.
+- Coffee Journey.
+- World Atlas.
+- Coffee Lab.
+- Coffee Tools.
+- Product Catalog.
+- Community.
+
+Không mô tả chứng nhận nội bộ như chứng chỉ nghề nghiệp được tổ chức bên ngoài công nhận nếu chưa có căn cứ.
+
+---
+
+# 26. ROAR SOCIALFLOW AND CONTENT OPERATING SYSTEM
+
+Nâng cấp SocialFlow hiện hữu thành trung tâm quản trị nội dung đa kênh.
+
+Hỗ trợ các series:
+
+- RB – ROAR Brand.
+- RP – ROAR Product.
+- RL – ROAR Lifestyle.
+- CJ – ROAR Coffee Journey.
+- CWA – ROAR Coffee World Atlas.
+- J – ROAR Coffee Journal.
+- RWM – ROAR World Menu.
+- RCF – ROAR Coffee Fun.
+- NP – ROAR Nutrition.
+- G – ROAR Games.
+- V – ROAR Videos.
+- MN – ROAR Market News.
+
+Cho phép quản trị và mở rộng các series bằng master data.
+
+Các chức năng:
+
+- Content Master.
+- Content Calendar.
+- Campaign Management.
+- Content Brief.
+- AI Content Generation.
+- Bilingual Content.
+- CIP Validation.
+- Image Prompt Generation.
+- Video Prompt Generation.
+- Media Asset Library.
+- Approval Workflow.
+- Scheduling.
+- Publishing.
+- Social Analytics.
+- UTM Tracking.
+- Conversion Tracking.
+- Content Performance.
+- Content Reuse.
+- Duplicate Content Detection.
+
+Tích hợp các kênh phù hợp:
+
+- Facebook.
+- Instagram.
+- TikTok.
+- YouTube.
+- Website Journal.
+- Email.
+- Zalo nếu có API phù hợp.
+
+Chuẩn bị adapter cho:
+
+- n8n.
+- Postiz.
+- Google Sheets.
+- FFmpeg.
+- Image generation services.
+- Video generation services.
+- Voice generation services.
+
+Không tự động đăng nội dung ra ngoài khi chưa có credentials, quyền và approval policy phù hợp.
+
+Xây dựng cơ chế chống đăng trùng bài khi job bị retry.
+
+---
+
+# 27. ROAR COMMUNITY AND GAMING
+
+Bảo toàn các game và tính năng giải trí hiện hữu, bao gồm game 2D, 3D, quiz và multiplayer.
+
+Xây dựng Game Hub thống nhất.
+
+Hỗ trợ:
+
+- Daily Challenges.
+- Weekly Challenges.
+- Coffee Quizzes.
+- Knowledge Games.
+- Puzzle Games.
+- Casual Games.
+- Multiplayer.
+- Leaderboards.
+- Achievements.
+- Badges.
+- Seasonal Events.
+- Community Challenges.
+
+Tích hợp:
+
+- One ROAR ID.
+- Unified Profile.
+- Reward Ledger.
+- Learning Progress.
+- Community Profile.
+- Notification System.
+
+Nâng cấp:
+
+- Game performance.
+- Mobile controls.
+- Accessibility.
+- Anti-cheat.
+- Server-side score validation khi có phần thưởng.
+- Multiplayer synchronization.
+- Matchmaking.
+- Reconnect handling.
+- Moderation.
+- Reporting.
+
+Không để game làm ảnh hưởng hiệu năng website thương mại.
+
+Sử dụng lazy loading và code splitting cho các game nặng.
+
+---
+
+# 28. ROAR GIFT STUDIO
+
+Nâng cấp hệ thống quà tặng thành trải nghiệm cá nhân hóa cao cấp.
+
+Hỗ trợ:
+
+- Gift Collection.
+- Gift Builder.
+- Corporate Gift.
+- Personalized Gift.
+- Gift Card.
+- Digital Greeting.
+- Custom Message.
+- Product Selection.
+- Packaging Selection.
+- Gift Accessories.
+- Delivery Scheduling.
+- Multiple Recipients.
+- Bulk Corporate Orders.
+- Gift Quotation.
+- Gift Preview.
+
+Tích hợp 3D preview nếu công cụ hiện hữu hỗ trợ.
+
+Mọi thành phần gift set phải liên kết với SKU, BOM, tồn kho và giá bán thật.
+
+Cho phép khách hàng xem trước thiết kế nhưng phân biệt rõ bản mô phỏng với bản in sản xuất thực tế.
+
+---
+
+# 29. ROAR EXECUTIVE COCKPIT
+
+Xây dựng trung tâm điều hành cấp CEO.
+
+Bao gồm 12 dashboard:
+
+1. Executive Overview.
+2. Sales and Revenue.
+3. Finance and Cash Flow.
+4. Inventory and Working Capital.
+5. Procurement.
+6. Production and Roastery.
+7. Marketing Performance.
+8. Customer Intelligence.
+9. E-commerce.
+10. B2B and Distribution.
+11. Café and Retail Chain.
+12. Coffee Market Intelligence.
+
+Hỗ trợ:
+
+- Daily.
+- Weekly.
+- Monthly.
+- Quarterly.
+- Yearly.
+- Budget versus Actual.
+- Year-over-year.
+- Month-over-month.
+- Drill-down.
+- Drill-through.
+- Company comparison.
+- Branch comparison.
+- Channel comparison.
+- Product comparison.
+- Exception reporting.
+- KPI alerts.
+- AI executive summaries.
+- Export PDF/Excel nếu phù hợp.
+
+Mỗi KPI phải có:
+
+- KPI ID.
+- Definition.
+- Formula.
+- Data Source.
+- Data Owner.
+- Refresh Frequency.
+- Target.
+- Actual.
+- Variance.
+- Status.
+- Last Updated.
+
+Không sử dụng số liệu giả để làm đẹp dashboard.
+
+Nếu chưa có dữ liệu, hiển thị No Data hoặc Setup Required.
+
+---
+
+# 30. BUSINESS INTELLIGENCE AND EVENT ARCHITECTURE
+
+Xây dựng hệ thống analytics và business events thống nhất.
+
+Chuẩn hóa các event:
+
+- CustomerRegistered.
+- ProductViewed.
+- ProductAddedToCart.
+- OrderCreated.
+- OrderConfirmed.
+- PaymentConfirmed.
+- PaymentFailed.
+- StockReserved.
+- StockReleased.
+- InventoryAdjusted.
+- PurchaseOrderCreated.
+- GoodsReceived.
+- ProductionStarted.
+- RoastBatchCompleted.
+- QualityApproved.
+- ShipmentDispatched.
+- OrderDelivered.
+- InvoiceIssued.
+- LoyaltyEarned.
+- LoyaltyRedeemed.
+- ContentPublished.
+- CampaignConverted.
+
+Mỗi event cần:
+
+- Event ID.
+- Event Type.
+- Schema Version.
+- Timestamp.
+- Source.
+- Tenant ID.
+- Correlation ID.
+- Idempotency Key.
+- Payload.
+- Processing Status.
+
+Sử dụng transactional outbox hoặc cơ chế tương đương cho các event quan trọng.
+
+Bổ sung:
+
+- Retry policy.
+- Dead-letter queue.
+- Duplicate detection.
+- Event replay có kiểm soát.
+- Event monitoring.
+- Reconciliation.
+
+Không triển khai event bus chỉ để trình diễn nếu chưa có consumer nghiệp vụ thực tế.
+
+---
+
+# 31. NEXO ERP AND VINAOFFICE INTEGRATION
+
+Chuẩn bị ROAR DOS để tích hợp với hệ sinh thái:
+
+NEXO ERP: https://nexoerp.asia
+
+VinaOffice: https://vinaoffice.asia
+
+Định hướng:
+
+NEXO ERP:
+
+- Enterprise ERP Core.
+- Finance.
+- Accounting.
+- Procurement.
+- Sales.
+- Inventory.
+- Multi-company.
+- Governance.
+- Enterprise Reporting.
+
+VinaOffice:
+
+- Digital Workplace.
+- Collaboration.
+- Communication.
+- Documents.
+- Meetings.
+- Tasks.
+- Internal Productivity.
+
+ROAR DOS:
+
+- Coffee Industry Vertical.
+- Coffee Commerce.
+- Coffee Production.
+- Roastery.
+- Coffee Lab.
+- Coffee Academy.
+- Customer Experience.
+- Coffee Community.
+- Coffee AI.
+
+Rà soát các module NEXO đã tích hợp trong ROAR trước khi thiết kế kết nối mới.
+
+Xây dựng Integration Hub hỗ trợ:
+
+- REST API.
+- Webhooks.
+- OAuth/OIDC nếu được hỗ trợ.
+- SSO.
+- API keys phía server.
+- Service accounts.
+- Event-based synchronization.
+- Data mapping.
+- External ID mapping.
+- Sync logs.
+- Retry.
+- Reconciliation.
+- Integration health monitoring.
+
+Xác định ownership của từng nhóm dữ liệu để tránh hai ERP cùng ghi nhận một nghiệp vụ.
+
+Không giả định các hệ thống bên ngoài đã có API hoặc SSO tương thích.
+
+Nếu không có source code, API documentation hoặc credentials, chỉ xây dựng integration contract, adapter framework và contract tests.
+
+Ghi rõ trạng thái Pending External Integration.
+
+Không tạo trạng thái Connected giả.
+
+---
+
+# 32. SEARCH AND SMART NAVIGATION
+
+Xây dựng Global Search xuyên suốt ROAR DOS.
+
+Tìm kiếm theo quyền truy cập đối với:
+
+- Products.
+- Articles.
+- Tools.
+- Courses.
+- Recipes.
+- Orders.
+- Customers.
+- Suppliers.
+- ERP Records.
+- Documents.
+- Reports.
+- Games.
+- Help Center.
+
+Hỗ trợ:
+
+- Vietnamese diacritics.
+- Typo tolerance.
+- Autocomplete.
+- Search suggestions.
+- Search history.
+- Category filters.
+- Semantic search khi phù hợp.
+- Keyboard shortcuts.
+- Command palette.
+- Quick actions.
+
+Không để kết quả tìm kiếm làm lộ dữ liệu thuộc công ty hoặc người dùng khác.
+
+---
+
+# 33. MOBILE, PWA AND OFFLINE EXPERIENCE
+
+Tối ưu trải nghiệm:
+
+- Desktop.
+- Tablet.
+- Mobile.
+- PWA.
+
+Hoàn thiện:
+
+- Installable PWA.
+- Responsive layouts.
+- Touch-friendly controls.
+- Offline indicators.
+- Network status.
+- Cache management.
+- Background synchronization khi được hỗ trợ.
+- Push notifications khi người dùng đồng ý.
+- Camera integration.
+- QR scanning.
+- Barcode scanning.
+- Bluetooth integration khi thiết bị hỗ trợ.
+
+Chỉ cache dữ liệu được phép.
+
+Không lưu secrets hoặc dữ liệu nhạy cảm không cần thiết trên thiết bị.
+
+Thiết kế conflict resolution cho các nghiệp vụ offline.
+
+Không cho phép client tự xác nhận giao dịch tài chính hoặc số dư wallet.
+
+---
+
+# 34. PERFORMANCE OPTIMIZATION
+
+Tối ưu toàn bộ hệ thống.
+
+Frontend:
+
+- Route-based code splitting.
+- Lazy loading.
+- Tree shaking.
+- Bundle analysis.
+- Image optimization.
+- WebP/AVIF khi phù hợp.
+- Font optimization.
+- Virtualized tables.
+- Debounced search.
+- Request deduplication.
+- Efficient state management.
+- Reduced unnecessary rendering.
+
+Backend:
+
+- Database indexing.
+- Query optimization.
+- Pagination.
+- Connection pooling.
+- Caching.
+- Batch operations.
+- Background jobs.
+- API response optimization.
+- Concurrency control.
+
+Đặc biệt kiểm tra các thư viện và asset nặng:
+
+- Three.js.
+- Games.
+- Maps.
+- Charts.
+- 3D Packaging Studio.
+- AI media.
+- ERP dashboards.
+
+Không tải toàn bộ ERP, game engine hoặc 3D assets khi khách hàng chỉ truy cập homepage.
+
+Mục tiêu Core Web Vitals tại phân vị 75 trên các trang chính:
+
+- LCP ≤ 2.5 seconds.
+- INP ≤ 200 milliseconds.
+- CLS ≤ 0.1.
+
+Đo trước và sau nâng cấp.
+
+Phân biệt kết quả lab testing với dữ liệu người dùng thực tế.
+
+---
+
+# 35. SEO, AEO AND GEO
+
+Nâng cấp khả năng khám phá ROAR Coffee trên công cụ tìm kiếm và AI search.
+
+Triển khai:
+
+- Technical SEO.
+- Dynamic metadata.
+- Canonical URLs.
+- XML sitemap.
+- Robots configuration.
+- Open Graph.
+- Social previews.
+- Structured data.
+- Breadcrumb schema.
+- Product schema.
+- Article schema.
+- Organization schema.
+- Recipe schema khi phù hợp.
+- Multilingual hreflang.
+- Internal linking.
+- Redirect management.
+- Broken link detection.
+
+Đảm bảo:
+
+- Product availability và price markup phản ánh dữ liệu thật.
+- Không tạo review hoặc rating giả.
+- Không index các trang ERP nội bộ.
+- Không index dữ liệu tài khoản cá nhân.
+- Không index staging environments.
+
+Xây dựng nội dung có cấu trúc rõ ràng, hữu ích và có nguồn tham chiếu.
+
+Không sử dụng kỹ thuật spam SEO hoặc tạo nội dung hàng loạt chất lượng thấp.
+
+---
+
+# 36. INTERNATIONALIZATION AND LOCALIZATION
+
+Chuẩn hóa hệ thống đa ngôn ngữ.
+
+Giai đoạn đầu:
+
+- Vietnamese.
+- English.
+
+Chuẩn bị khả năng mở rộng:
+
+- Chinese.
+- Japanese.
+- Korean.
+- French.
+- German.
+- Spanish.
+- Thai.
+- Indonesian.
+
+Hỗ trợ:
+
+- Locale-aware formatting.
+- Currency.
+- Timezone.
+- Date format.
+- Number format.
+- Units of measure.
+- Localized content.
+- Localized product descriptions.
+- Country-specific tax configuration.
+- Country-specific shipping configuration.
+
+Không tự động thay đổi đơn vị tiền tệ hoặc quy đổi giá mà không có tỷ giá và chính sách giá phù hợp.
+
+---
+
+# 37. WORKFLOW AND APPROVAL ENGINE
+
+Xây dựng workflow engine dùng chung.
+
+Hỗ trợ:
+
+- Purchase Approval.
+- Sales Discount Approval.
+- Expense Approval.
+- Payment Approval.
+- Inventory Adjustment Approval.
+- Production Approval.
+- Quality Release.
+- Price Change Approval.
+- Promotion Approval.
+- Content Approval.
+- AI Action Approval.
+- User Access Approval.
+
+Các khả năng:
+
+- Configurable approval levels.
+- Conditional routing.
+- Approval thresholds.
+- Delegation.
+- Escalation.
+- SLA.
+- Reminders.
+- Rejection.
+- Revision.
+- Approval history.
+- Segregation of duties.
+
+Không cho phép người dùng tự phê duyệt các giao dịch bị cấm bởi chính sách phân quyền.
+
+---
+
+# 38. NOTIFICATION CENTER
+
+Xây dựng trung tâm thông báo thống nhất.
+
+Hỗ trợ:
+
+- In-app notifications.
+- Email.
+- Web push.
+- Mobile push nếu có.
+- Webhooks.
+- External messaging adapters.
+
+Các nhóm thông báo:
+
+- Orders.
+- Payments.
+- Delivery.
+- Loyalty.
+- Inventory.
+- Procurement.
+- Production.
+- Quality.
+- Finance.
+- Approvals.
+- Security.
+- Marketing.
+- Market Prices.
+- AI Recommendations.
+
+Hỗ trợ preference management, notification digest và unsubscribe phù hợp.
+
+Không gửi thông báo marketing nếu người dùng chưa đồng ý.
+
+---
+
+# 39. ADMIN AND SYSTEM CONTROL CENTER
+
+Nâng cấp Admin Portal.
+
+Bao gồm:
+
+- User Management.
+- Role Management.
+- Permission Management.
+- Company Management.
+- Feature Management.
+- Module Management.
+- Master Data.
+- Content Management.
+- Product Management.
+- Integration Management.
+- AI Configuration.
+- System Configuration.
+- Audit Logs.
+- Security Logs.
+- Background Jobs.
+- API Monitoring.
+- Data Quality.
+- Backup Management.
+- Error Monitoring.
+- Release Management.
+
+Xây dựng Feature Flags để triển khai từng chức năng an toàn.
+
+Có thể bật/tắt theo:
+
+- Environment.
+- Company.
+- Branch.
+- User Role.
+- User Group.
+- Release Version.
+
+Các tính năng chưa hoàn thiện phải được ẩn khỏi production hoặc ghi nhãn beta phù hợp.
+
+---
+
+# 40. DATA QUALITY AND GOVERNANCE
+
+Xây dựng Data Quality Center.
+
+Kiểm tra:
+
+- Missing Values.
+- Duplicate Records.
+- Invalid SKU.
+- Invalid Barcode.
+- Orphan Records.
+- Broken Relationships.
+- Invalid Price.
+- Negative Inventory.
+- Duplicate Orders.
+- Unbalanced Journals.
+- Inconsistent Customer Records.
+- Incorrect Tax Configuration.
+- Invalid Batch.
+- Expired Products.
+- Missing Traceability.
+- Synchronization Errors.
+
+Phân loại:
+
+- Critical.
+- High.
+- Medium.
+- Low.
+
+Cung cấp remediation workflow.
+
+Không tự động sửa dữ liệu nghiệp vụ quan trọng nếu không có quy tắc rõ ràng và quyền phù hợp.
+
+---
+
+# 41. OBSERVABILITY AND SYSTEM RELIABILITY
+
+Triển khai:
+
+- Structured logging.
+- Error tracking.
+- Application metrics.
+- API metrics.
+- Database metrics.
+- Background job metrics.
+- Distributed tracing khi phù hợp.
+- Correlation IDs.
+- Health checks.
+- Readiness checks.
+- Uptime monitoring.
+- Alerting.
+- Incident management.
+
+Theo dõi:
+
+- API latency.
+- Error rate.
+- Failed payments.
+- Failed orders.
+- Failed synchronization.
+- Database errors.
+- Queue backlog.
+- AI usage.
+- AI cost.
+- Storage usage.
+- Security events.
+
+Không ghi mật khẩu, token, API key hoặc dữ liệu cá nhân không cần thiết vào log.
+
+Mục tiêu availability cho production là 99.9%, cần xác minh bằng monitoring thực tế.
+
+---
+
+# 42. DEVSECOPS AND CI/CD
+
+Rà soát toàn bộ deployment architecture hiện tại.
+
+Xây dựng môi trường:
+
+- Development.
+- Testing.
+- Staging.
+- Production.
+
+Thiết lập:
+
+- Environment configuration.
+- CI pipeline.
+- Automated lint.
+- Type checking.
+- Unit tests.
+- Integration tests.
+- E2E tests.
+- Dependency scanning.
+- Secret scanning.
+- Build validation.
+- Database migration validation.
+- Deployment verification.
+- Smoke tests.
+- Rollback procedure.
+
+Không commit file .env thật.
+
+Tạo .env.example với tên biến và mô tả, không chứa secret.
+
+Ưu tiên branch nâng cấp:
+
+feature/roar-dos-v4
+
+Tạo commit nhỏ, có ý nghĩa, dễ review.
+
+Không force push.
+
+Không tự động merge vào production branch nếu chưa được chủ dự án phê duyệt.
+
+---
+
+# 43. AUTOMATED TESTING
+
+Bổ sung test framework phù hợp với codebase.
+
+Ưu tiên Vitest hoặc framework tương thích cho unit/integration tests và Playwright cho E2E nếu phù hợp.
+
+Kiểm thử tối thiểu:
+
+T01 – User Registration.
+
+T02 – Authentication.
+
+T03 – Role Authorization.
+
+T04 – Tenant Isolation.
+
+T05 – Product Catalog.
+
+T06 – Price Calculation.
+
+T07 – Promotion Calculation.
+
+T08 – Shopping Cart.
+
+T09 – Checkout.
+
+T10 – Payment Webhook.
+
+T11 – Duplicate Payment Prevention.
+
+T12 – Stock Reservation.
+
+T13 – Order Fulfillment.
+
+T14 – Order Cancellation.
+
+T15 – Refund.
+
+T16 – Loyalty Earn.
+
+T17 – Loyalty Redeem.
+
+T18 – Purchase Order.
+
+T19 – Goods Receipt.
+
+T20 – Warehouse Transfer.
+
+T21 – Production Order.
+
+T22 – Roast Batch.
+
+T23 – Batch Traceability.
+
+T24 – POS Transaction.
+
+T25 – Accounting Posting.
+
+T26 – Financial Reconciliation.
+
+T27 – Multi-company Access.
+
+T28 – Intercompany Transactions.
+
+T29 – AI Permission Enforcement.
+
+T30 – External Integration Failure.
+
+T31 – Backup and Restore.
+
+T32 – Mobile Navigation.
+
+T33 – PWA Offline Behavior.
+
+T34 – Content Approval.
+
+T35 – Game Reward Validation.
+
+T36 – Search Permission Enforcement.
+
+T37 – Gift Studio Pricing.
+
+T38 – Subscription Lifecycle.
+
+T39 – Data Migration.
+
+T40 – Critical Feature Regression.
+
+Bổ sung test cases dựa trên toàn bộ Feature Inventory.
+
+Mỗi lỗi phải có reproduction steps và regression test khi phù hợp.
+
+Không đánh dấu test passed nếu chưa thực sự chạy.
+
+---
+
+# 44. EXECUTION ROADMAP
+
+Thực hiện theo thứ tự sau.
+
+SPRINT 00 – Discovery and Baseline
+
+- Full audit.
+- Feature inventory.
+- Risk register.
+- Architecture map.
+- Baseline tests.
+
+SPRINT 01 – Security and Stability
+
+- Authentication.
+- Authorization.
+- Secret management.
+- Data exposure prevention.
+- Production deployment risks.
+- Critical bug fixes.
+
+SPRINT 02 – Data Foundation
+
+- Database strategy.
+- Master Data.
+- Data ownership.
+- Migration.
+- Data Quality.
+
+SPRINT 03 – Identity and Design System
+
+- One ROAR ID.
+- Unified permissions.
+- Navigation.
+- Design System.
+- Localization.
+
+SPRINT 04 – Commerce and ERP Synchronization
+
+- Product.
+- Pricing.
+- Orders.
+- Payment.
+- Inventory.
+- Accounting.
+- Loyalty.
+
+SPRINT 05 – Enterprise ERP
+
+- Multi-company.
+- Finance.
+- Sales.
+- Procurement.
+- Warehouse.
+- Distribution.
+- Governance.
+
+SPRINT 06 – Coffee Industry ERP
+
+- Origin.
+- Green Coffee.
+- Quality.
+- Roastery.
+- Blending.
+- Production.
+- Traceability.
+- Export.
+
+SPRINT 07 – POS and Customer Experience
+
+- Café chain.
+- Retail.
+- Customer 360.
+- Membership.
+- Gift Studio.
+- Subscription.
+
+SPRINT 08 – Coffee Super App
+
+- Coffee Tools.
+- Lab.
+- Academy.
+- Nutrition.
+- Community.
+- Games.
+
+SPRINT 09 – AI and Automation
+
+- AI Gateway.
+- AI Copilot.
+- AI Agents.
+- SocialFlow.
+- Workflow Engine.
+
+SPRINT 10 – Executive and Integration
+
+- Executive Cockpit.
+- Analytics.
+- NEXO Integration.
+- VinaOffice Integration.
+- External API contracts.
+
+SPRINT 11 – Production Readiness
+
+- Performance.
+- SEO.
+- Accessibility.
+- Automated tests.
+- Security review.
+- Backup restore.
+- Release preparation.
+
+Thực hiện tuần tự theo dependency.
+
+Không bắt đầu tính năng nâng cao khi nền tảng dữ liệu và bảo mật còn lỗi nghiêm trọng.
+
+Nếu giới hạn context hoặc môi trường không cho phép hoàn thành tất cả trong một lần, lưu trạng thái vào:
+
+docs/ROAR_V4_EXECUTION_STATE.md
+
+Ghi rõ sprint hiện tại, công việc đã hoàn thành, công việc tiếp theo, test results và blockers.
+
+Khi tiếp tục, đọc tài liệu trạng thái và triển khai tiếp, không bắt đầu lại từ đầu.
+
+---
+
+# 45. ACCEPTANCE CRITERIA
+
+ROAR DOS 4.0 chỉ được đánh giá sẵn sàng production khi đáp ứng các điều kiện phù hợp sau:
+
+A. Functionality
+
+- Các chức năng hợp lệ hiện hữu được bảo toàn.
+- Các luồng nghiệp vụ quan trọng hoạt động end-to-end.
+- Không có nút chức năng giả.
+- Không có broken critical routes.
+- Không có mock transactions trong production.
+
+B. Data
+
+- Không mất dữ liệu hiện hữu.
+- Có nguồn dữ liệu chính thức cho từng domain.
+- Không ghi nhận trùng giao dịch.
+- Không cộng trùng điểm thưởng.
+- Không trừ tồn kho trùng.
+- Có reconciliation.
+- Có migration và rollback.
+
+C. Security
+
+- Server-side authorization.
+- Tenant isolation.
+- Không có secret trong frontend.
+- Không có tài khoản mặc định không an toàn.
+- Không còn lỗi Critical hoặc High chưa xử lý thuộc phạm vi kiểm tra.
+- Có audit trail.
+- Có backup restore test.
+
+D. Performance
+
+- Core Web Vitals đạt mục tiêu hoặc có báo cáo gap.
+- Các API quan trọng có latency được đo.
+- Mục tiêu xử lý đồng bộ event nội bộ P95 dưới 5 giây khi điều kiện hạ tầng phù hợp.
+- Không tải các module nặng không cần thiết.
+
+E. Business Operations
+
+- Website, ERP, POS và B2B sử dụng master data nhất quán.
+- Đơn hàng được truy vết end-to-end.
+- Tồn kho có thể đối chiếu.
+- Báo cáo tài chính có nguồn dữ liệu rõ ràng.
+- Coffee batch có khả năng truy xuất.
+- AI có permission và approval controls.
+
+F. User Experience
+
+- Desktop responsive.
+- Mobile responsive.
+- Tablet responsive.
+- Vietnamese and English.
+- Consistent CIP.
+- Accessibility hướng tới WCAG 2.2 AA.
+- Clear error states.
+- Clear onboarding.
+
+G. Engineering
+
+- Build passed.
+- Type check passed.
+- Lint passed hoặc có danh sách ngoại lệ được giải thích.
+- Critical automated tests passed.
+- Deployment smoke tests passed.
+- Documentation updated.
+- Rollback plan available.
+
+Không tự tuyên bố đạt các tiêu chí chưa được đo hoặc kiểm tra.
+
+---
+
+# 46. REQUIRED DOCUMENTATION
+
+Tạo hoặc cập nhật:
+
+README.md
+
+CHANGELOG.md
+
+.env.example
+
+docs/ROAR_V4_EXECUTION_STATE.md
+
+docs/ROAR_V4_ARCHITECTURE.md
+
+docs/ROAR_V4_FEATURE_MATRIX.md
+
+docs/ROAR_V4_MASTER_DATA.md
+
+docs/ROAR_V4_DATABASE_SCHEMA.md
+
+docs/ROAR_V4_API_CONTRACT.md
+
+docs/ROAR_V4_EVENT_CATALOG.md
+
+docs/ROAR_V4_SECURITY.md
+
+docs/ROAR_V4_PERMISSION_MATRIX.md
+
+docs/ROAR_V4_AI_AGENT_REGISTRY.md
+
+docs/ROAR_V4_INTEGRATION_GUIDE.md
+
+docs/ROAR_V4_TEST_REPORT.md
+
+docs/ROAR_V4_MIGRATION_GUIDE.md
+
+docs/ROAR_V4_DEPLOYMENT_GUIDE.md
+
+docs/ROAR_V4_ROLLBACK_GUIDE.md
+
+docs/ROAR_V4_PRODUCTION_READINESS.md
+
+docs/ROAR_V4_KNOWN_ISSUES.md
+
+docs/ROAR_V4_NEXT_ROADMAP.md
+
+Tạo machine-readable status file:
+
+docs/roar-v4-status.json
+
+Bao gồm:
+
+- Version.
+- Baseline Commit.
+- Current Commit.
+- Audit Date.
+- Modules.
+- Features.
+- Implemented Features.
+- Verified Features.
+- Partial Features.
+- Failed Tests.
+- Security Findings.
+- Data Migration Status.
+- Integration Status.
+- Performance Metrics.
+- Production Readiness.
+- Blockers.
+- Next Actions.
+
+Các trạng thái phải phản ánh bằng chứng thực tế.
+
+---
+
+# 47. FINAL UPGRADE REPORT
+
+Sau mỗi sprint và khi kết thúc quá trình nâng cấp, tạo báo cáo gồm:
+
+1. Executive Summary.
+2. Original Architecture.
+3. Updated Architecture.
+4. Features Before Upgrade.
+5. Features After Upgrade.
+6. Features Preserved.
+7. Features Improved.
+8. New Features.
+9. Bugs Fixed.
+10. Security Issues Fixed.
+11. Remaining Security Issues.
+12. Database Changes.
+13. ERP Integration Changes.
+14. AI Improvements.
+15. UI/UX Improvements.
+16. Performance Before and After.
+17. Test Results.
+18. Files Created.
+19. Files Modified.
+20. Files Removed and Justification.
+21. Dependencies Added.
+22. Dependencies Removed.
+23. Migration Requirements.
+24. Deployment Requirements.
+25. External Dependencies.
+26. Known Limitations.
+27. Production Readiness.
+28. Rollback Instructions.
+29. Remaining Backlog.
+30. Recommended Next Release.
+
+Phân biệt rõ:
+
+- Implemented and Verified.
+- Implemented but Not Verified.
+- Partially Implemented.
+- Planned.
+- Blocked.
+- Requires External Configuration.
+
+Không sử dụng phần trăm hoàn thành tùy ý.
+
+Tính tỷ lệ hoàn thành dựa trên acceptance criteria đã xác định.
+
+---
+
+# 48. FUTURE VERSION STRATEGY
+
+Chuẩn bị kiến trúc để phát triển:
+
+ROAR DOS 4.0
+
+Unified Digital Operating System.
+
+ROAR DOS 4.1
+
+Advanced AI and Intelligent Automation.
+
+ROAR DOS 4.2
+
+Omnichannel, Multi-company and Enterprise Integration.
+
+ROAR DOS 5.0
+
+Global Coffee Industry Platform.
+
+Không triển khai các chức năng tương lai bằng cách làm suy giảm tính ổn định của phiên bản hiện tại.
+
+---
+
+# 49. FINAL EXECUTION COMMAND
+
+Bắt đầu thực hiện ngay trên codebase ROAR Coffee hiện tại.
+
+Thứ tự hành động:
+
+1. Inspect the complete repository.
+2. Establish the baseline.
+3. Create the Feature Inventory.
+4. Identify critical security and data risks.
+5. Create a safe upgrade branch.
+6. Fix P0 issues.
+7. Unify architecture and data ownership.
+8. Implement the approved improvement roadmap.
+9. Preserve existing valid features.
+10. Run automated tests.
+11. Fix regression issues.
+12. Validate business workflows.
+13. Update all required documentation.
+14. Prepare staging deployment.
+15. Produce the final upgrade report.
+16. Prepare the repository for independent technical review.
+
+Không dừng lại ở việc giải thích sẽ làm gì.
+
+Hãy thực hiện các thay đổi mã nguồn thực tế trong phạm vi khả năng và quyền truy cập.
+
+Nếu không thể hoàn thành một nhiệm vụ, ghi rõ nguyên nhân, trạng thái và bước cần thiết để tiếp tục.
+
+Không giả lập kết quả.
+
+Không tự ý triển khai production.
+
+Mục tiêu cuối cùng:
+
+Build ROAR Coffee into a secure, scalable, intelligent, commercially viable and fully connected digital operating system for the coffee industry.
+
+ROAR DOS 4.0
+
+One Brand.
+One Platform.
+One Connected Ecosystem.
+
+Khơi bản lĩnh. Đậm chất riêng.
+
+Igniting Courage. Defining Character.
+
+BEGIN IMPLEMENTATION NOW.

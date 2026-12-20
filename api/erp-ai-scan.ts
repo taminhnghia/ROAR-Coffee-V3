@@ -33,9 +33,55 @@ const ALLOWED_MIME_TYPES = new Set([
   'application/pdf',
 ]);
 
+const scanRateBucket = new Map<string, number[]>();
+const SCAN_RATE_WINDOW_MS = 10 * 60 * 1000;
+const SCAN_RATE_MAX_REQ = 15;
+
+function isScanRateLimited(ip: string): boolean {
+  const now = Date.now();
+  const prev = (scanRateBucket.get(ip) || []).filter((ts) => now - ts < SCAN_RATE_WINDOW_MS);
+  if (prev.length >= SCAN_RATE_MAX_REQ) {
+    scanRateBucket.set(ip, prev);
+    return true;
+  }
+  prev.push(now);
+  scanRateBucket.set(ip, prev);
+  if (scanRateBucket.size > 500) {
+    const oldestKey = scanRateBucket.keys().next().value;
+    if (oldestKey) scanRateBucket.delete(oldestKey);
+  }
+  return false;
+}
+
+function isAllowedOrigin(req: Req): boolean {
+  const origin = String(req.headers.origin || '').trim();
+  if (!origin) return true;
+  const host = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim();
+  if (!host) return false;
+  try {
+    return new URL(origin).host === host;
+  } catch {
+    return false;
+  }
+}
+
 export default async function handler(req: Req, res: Res): Promise<void> {
+  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
   if (req.method !== 'POST') {
     sendJson(res, 405, { error: 'Method not allowed' });
+    return;
+  }
+
+  if (!isAllowedOrigin(req)) {
+    sendJson(res, 403, { error: 'Forbidden origin' });
+    return;
+  }
+
+  const forwarded = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+  const ip = forwarded || req.socket?.remoteAddress || 'unknown';
+  if (isScanRateLimited(ip)) {
+    sendJson(res, 429, { error: 'Quá nhiều yêu cầu quét chứng từ. Vui lòng thử lại sau ít phút.' });
     return;
   }
 
@@ -149,8 +195,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
     const rawText = (interaction.output_text || '').trim();
     const extracted = JSON.parse(rawText || '{}');
     sendJson(res, 200, { ok: true, extracted });
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : 'Lỗi phân tích chứng từ bằng AI.';
-    sendJson(res, 500, { error: msg });
+  } catch {
+    sendJson(res, 500, { error: 'Lỗi phân tích chứng từ bằng AI. Vui lòng thử lại sau ít phút.' });
   }
 }
