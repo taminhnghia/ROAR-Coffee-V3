@@ -548,6 +548,27 @@ async function handleLocalErpApiFallback(input: string, init: RequestInit = {}):
     );
   }
 
+  if (pathname.startsWith('/api/erp/ops3/')) {
+    if (method === 'GET') {
+      return jsonResponse({
+        ok: true,
+        quotes: [],
+        tickets: [],
+        subscriptions: [],
+        profiles: [],
+        dispatches: [],
+        queue: [],
+        pendingCount: 0,
+        lastInventorySyncAt: null,
+        config: { ghnConfigured: false, ghtkConfigured: false, vtpConfigured: false },
+      });
+    }
+    return jsonResponse(
+      { ok: false, error: 'Cần kết nối máy chủ trực tuyến để thực hiện thao tác này.' },
+      503
+    );
+  }
+
   if (pathname === '/api/erp/state/hydrate' && method === 'POST') {
     if (body.snapshot && typeof body.snapshot === 'object') {
       const merged = { ...state, ...(body.snapshot as Partial<ErpSuiteState>) };

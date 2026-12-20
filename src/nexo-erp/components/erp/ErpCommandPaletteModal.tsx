@@ -136,8 +136,8 @@ export const ErpCommandPaletteModal: React.FC<ErpCommandPaletteModalProps> = ({
         ? [
             {
               id: 'act_customer_flows',
-              title: 'Trung tâm Khách hàng, Zalo/Email & Đối soát VietQR',
-              subtitle: 'Xem lead giỏ bỏ quên, gửi trạng thái đơn & đối soát chuyển khoản tự động',
+              title: 'Trung tâm Web ↔ ERP & CSKH 360° (Tồn kho · Báo giá · RMA · VietQR)',
+              subtitle: 'Đồng bộ tồn kho 2 chiều, báo giá VietQR, đổi trả RMA, định kỳ, GHN/GHTK & đối soát QR',
               run: () => onOpenCustomerFlowHub(),
             },
           ]

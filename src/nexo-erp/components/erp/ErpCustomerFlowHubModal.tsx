@@ -1,20 +1,27 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
+  CalendarClock,
   CheckCircle2,
   Copy,
   ExternalLink,
+  FilePlus2,
+  LifeBuoy,
   Link2,
   MessageSquare,
+  Package,
   PhoneCall,
   QrCode,
   RefreshCw,
   Send,
   ShieldCheck,
   Sparkles,
+  Truck,
+  Users,
   X,
 } from 'lucide-react';
 import { memberAuthFetch } from '../../utils/memberAuth';
 import { safeReadApiJson } from '../../utils/safeApiJson';
+import { ErpOpsWave3Tabs, type Wave3TabId } from './ErpOpsWave3Tabs';
 
 interface OverviewResponse {
   ok: boolean;
@@ -97,7 +104,7 @@ export const ErpCustomerFlowHubModal: React.FC<ErpCustomerFlowHubModalProps> = (
   isManager,
   onRefreshErpState,
 }) => {
-  const [tab, setTab] = useState<'leads' | 'notify' | 'vietqr' | 'portal'>('leads');
+  const [tab, setTab] = useState<'leads' | 'notify' | 'vietqr' | 'portal' | Wave3TabId>('leads');
   const [data, setData] = useState<OverviewResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [toast, setToast] = useState<string>('');
@@ -322,12 +329,18 @@ export const ErpCustomerFlowHubModal: React.FC<ErpCustomerFlowHubModalProps> = (
         </div>
 
         {/* Tab Bar */}
-        <div className="flex flex-wrap gap-1 border-b border-slate-200 px-5 pt-2.5 dark:border-slate-800">
+        <div className="flex gap-1 overflow-x-auto border-b border-slate-200 px-5 pt-2.5 dark:border-slate-800">
           {[
-            { id: 'leads' as const, label: 'Lead Web & B2B', icon: PhoneCall },
-            { id: 'notify' as const, label: 'Thông báo Zalo / Email', icon: MessageSquare },
-            { id: 'vietqr' as const, label: 'Đối soát VietQR', icon: QrCode },
-            { id: 'portal' as const, label: 'Cổng Khách hàng', icon: Link2 },
+            { id: 'leads' as const, label: 'Lead Web', icon: PhoneCall },
+            { id: 'inventory' as const, label: 'Tồn kho 2 chiều', icon: Package },
+            { id: 'quotes' as const, label: 'Báo giá VietQR', icon: FilePlus2 },
+            { id: 'rma' as const, label: 'Đổi trả RMA', icon: LifeBuoy },
+            { id: 'subs' as const, label: 'Định kỳ', icon: CalendarClock },
+            { id: 'c360' as const, label: 'KH 360°', icon: Users },
+            { id: 'carriers' as const, label: 'Vận đơn & Hàng đợi', icon: Truck },
+            { id: 'notify' as const, label: 'Zalo / Email', icon: MessageSquare },
+            { id: 'vietqr' as const, label: 'Đối soát QR', icon: QrCode },
+            { id: 'portal' as const, label: 'Cổng KH', icon: Link2 },
           ].map((item) => {
             const Icon = item.icon;
             const active = tab === item.id;
@@ -336,7 +349,7 @@ export const ErpCustomerFlowHubModal: React.FC<ErpCustomerFlowHubModalProps> = (
                 key={item.id}
                 type="button"
                 onClick={() => setTab(item.id)}
-                className={`inline-flex items-center gap-1.5 border-b-2 px-3 py-2 text-xs font-semibold transition-colors cursor-pointer ${
+                className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-2.5 py-2 text-xs font-semibold transition-colors cursor-pointer ${
                   active
                     ? 'border-emerald-600 text-emerald-700 dark:border-emerald-400 dark:text-emerald-300'
                     : 'border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
@@ -661,6 +674,25 @@ export const ErpCustomerFlowHubModal: React.FC<ErpCustomerFlowHubModalProps> = (
                 </div>
               </div>
             </div>
+          )}
+
+          {(tab === 'inventory' ||
+            tab === 'quotes' ||
+            tab === 'rma' ||
+            tab === 'subs' ||
+            tab === 'c360' ||
+            tab === 'carriers') && (
+            <ErpOpsWave3Tabs
+              tab={tab}
+              isManager={isManager}
+              recentOrders={(data?.recentSalesOrders || []).map((o) => ({
+                code: o.code,
+                customerName: o.customerName,
+              }))}
+              onNotice={showNotice}
+              onError={setErrMsg}
+              onRefreshErpState={onRefreshErpState}
+            />
           )}
         </div>
       </div>

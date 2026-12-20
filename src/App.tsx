@@ -80,6 +80,7 @@ const DistributorPortalPage = lazyNamedWithRetry(() => import('./pages/Distribut
 const ShortUrlPage = lazyNamedWithRetry(() => import('./pages/ShortLinkRedirectPage'), 'ShortUrlPage');
 const ShortLinkRedirectPage = lazyNamedWithRetry(() => import('./pages/ShortLinkRedirectPage'), 'ShortLinkRedirectPage');
 const ProposalSignPage = lazyNamedWithRetry(() => import('./pages/ProposalSignPage'), 'ProposalSignPage');
+const B2bQuoteAcceptPage = lazyNamedWithRetry(() => import('./pages/B2bQuoteAcceptPage'), 'B2bQuoteAcceptPage');
 const OemStudioPage = lazyNamedWithRetry(() => import('./pages/ProSuitePages'), 'OemStudioPage');
 const DigitalCoaPage = lazyNamedWithRetry(() => import('./pages/ProSuitePages'), 'DigitalCoaPage');
 const B2BCreditPortalPage = lazyNamedWithRetry(() => import('./pages/ProSuitePages'), 'B2BCreditPortalPage');
@@ -784,6 +785,8 @@ function renderPublicRoutes() {
     <Route path="bao-gia-dien-tu" element={<ProposalSignPage />} />
     <Route path="de-xuat/:code" element={<ProposalSignPage />} />
     <Route path="proposal/:code" element={<ProposalSignPage />} />
+    <Route path="bao-gia/:token" element={<B2bQuoteAcceptPage />} />
+    <Route path="quote/:token" element={<B2bQuoteAcceptPage />} />
     <Route path="oem-studio" element={<OemStudioPage />} />
     <Route path="thiet-ke-bao-bi" element={<OemStudioPage />} />
     <Route path="chung-thu-coa" element={<DigitalCoaPage />} />

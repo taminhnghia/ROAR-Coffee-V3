@@ -37,6 +37,7 @@ import {
 } from './serverErpRoutes.ts';
 import { registerErpExtendedRoutes } from './serverErpExtendedRoutes.ts';
 import { registerCustomerFlowRoutes } from './serverCustomerFlowRoutes.ts';
+import { registerCustomerOpsWave3Routes } from './serverCustomerOpsWave3Routes.ts';
 import {
   requireErpSetupPermission,
   syncProductsToPosFnbMenu,
@@ -2881,6 +2882,35 @@ export function registerRoarErpSuite(
   });
 
   registerCustomerFlowRoutes(app, {
+    dataDir: ERP_DATA_DIR,
+    erpSuiteStateFile: ERP_SUITE_STATE_FILE,
+    roarDb,
+    readJsonFile,
+    writeJsonFile,
+    loadHydratedErpState,
+    requireMemberSession: (req, res) => {
+      const s = requireMemberSession(req, res);
+      if (!s) return null;
+      return {
+        sub: s.payload.sub,
+        role: s.payload.role,
+        fullName: s.payload.fullName,
+        email: s.payload.email,
+      };
+    },
+    requireManagerSession: (req, res) => {
+      const s = requireManagerSession(req, res);
+      if (!s) return null;
+      return {
+        sub: s.payload.sub,
+        role: s.payload.role,
+        fullName: s.payload.fullName,
+        email: s.payload.email,
+      };
+    },
+  });
+
+  registerCustomerOpsWave3Routes(app, {
     dataDir: ERP_DATA_DIR,
     erpSuiteStateFile: ERP_SUITE_STATE_FILE,
     roarDb,

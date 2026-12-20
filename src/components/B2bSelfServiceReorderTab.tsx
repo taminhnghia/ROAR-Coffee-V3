@@ -1,8 +1,10 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   CheckCircle2,
   ClipboardList,
   Coffee,
+  ImagePlus,
+  LifeBuoy,
   Package,
   PhoneCall,
   Printer,
@@ -126,7 +128,8 @@ function printSafeReceipt(order: UnifiedTrackedOrder) {
 }
 
 export const B2bSelfServiceReorderTab: React.FC = () => {
-  const [subMode, setSubMode] = useState<'track' | 'reorder' | 'quote'>('track');
+  const [subMode, setSubMode] = useState<'track' | 'reorder' | 'quote' | 'rma'>('track');
+  const [liveStockMap, setLiveStockMap] = useState<Record<string, { qtyAvailable: number; stockState: 'in_stock' | 'low_stock' | 'preorder' }>>({});
 
   // Order Track state
   const [trackCode, setTrackCode] = useState('');
@@ -153,6 +156,31 @@ export const B2bSelfServiceReorderTab: React.FC = () => {
   const [leadNote, setLeadNote] = useState('');
   const [leadBusy, setLeadBusy] = useState(false);
   const [leadResult, setLeadResult] = useState<{ ok: boolean; msg: string } | null>(null);
+
+  // RMA Support Ticket state
+  const [rmaOrderCode, setRmaOrderCode] = useState('');
+  const [rmaPhone, setRmaPhone] = useState('');
+  const [rmaReason, setRmaReason] = useState<'damaged' | 'wrong_item' | 'grind_change' | 'quality' | 'other'>('damaged');
+  const [rmaDesc, setRmaDesc] = useState('');
+  const [rmaImage, setRmaImage] = useState<string>('');
+  const [rmaBusy, setRmaBusy] = useState(false);
+  const [rmaMsg, setRmaMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [rmaTickets, setRmaTickets] = useState<Array<{ code: string; orderCode: string; reason: string; status: string; resolutionNote: string; updatedAt: string }>>([]);
+
+  useEffect(() => {
+    if (subMode !== 'reorder') return;
+    fetch('/api/public/inventory/live')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (!Array.isArray(d?.items)) return;
+        const next: Record<string, { qtyAvailable: number; stockState: 'in_stock' | 'low_stock' | 'preorder' }> = {};
+        for (const it of d.items) {
+          if (it?.sku) next[String(it.sku).toUpperCase()] = { qtyAvailable: Number(it.qtyAvailable || 0), stockState: it.stockState };
+        }
+        setLiveStockMap(next);
+      })
+      .catch(() => {});
+  }, [subMode]);
 
   const handleTrackSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -270,6 +298,7 @@ export const B2bSelfServiceReorderTab: React.FC = () => {
         {[
           { id: 'track' as const, label: 'Tra cứu bảo mật (Web & ERP)', icon: Search },
           { id: 'reorder' as const, label: 'Đặt lại đơn sỉ B2B', icon: RefreshCw },
+          { id: 'rma' as const, label: 'Đổi trả / Hỗ trợ', icon: LifeBuoy },
           { id: 'quote' as const, label: 'Nhận báo giá sỉ', icon: PhoneCall },
         ].map((tab) => {
           const Icon = tab.icon;
@@ -474,6 +503,26 @@ export const B2bSelfServiceReorderTab: React.FC = () => {
                     <div className="text-[11px] text-[#202020]/55 dark:text-[#F1EFEA]/55">
                       {ord.createdAt ? new Date(ord.createdAt).toLocaleDateString('vi-VN') : ''} · TT: {ord.paymentStatus}
                     </div>
+                    <div className="flex flex-wrap gap-1 pt-0.5">
+                      {ord.lines.slice(0, 3).map((l) => {
+                        const st = liveStockMap[l.sku.toUpperCase()];
+                        if (!st) return null;
+                        return (
+                          <span
+                            key={l.id}
+                            className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+                              st.stockState === 'in_stock'
+                                ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300'
+                                : st.stockState === 'low_stock'
+                                  ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300'
+                                  : 'bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
+                            }`}
+                          >
+                            {l.sku}: {st.stockState === 'in_stock' ? `Còn ${st.qtyAvailable}` : st.stockState === 'low_stock' ? `Sắp hết (${st.qtyAvailable})` : 'Đặt trước mẻ rang'}
+                          </span>
+                        );
+                      })}
+                    </div>
                   </div>
                   <button
                     type="button"
@@ -484,6 +533,156 @@ export const B2bSelfServiceReorderTab: React.FC = () => {
                     <RefreshCw className={`h-3.5 w-3.5 ${reorderingId === ord.id ? 'animate-spin' : ''}`} />
                     <span>{reorderingId === ord.id ? 'Đang tạo...' : 'Đặt lại đơn này'}</span>
                   </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {subMode === 'rma' && (
+        <div className="space-y-4 rounded-xl border border-[#202020]/10 bg-white p-4 dark:border-white/10 dark:bg-[#13201A]">
+          <p className="text-xs text-[#202020]/70 dark:text-[#F1EFEA]/70">
+            Cần đổi trả, báo lỗi vận chuyển/đóng gói hoặc đổi cỡ xay? Yêu cầu nối thẳng vào CSKH ERP (cam kết phản hồi trong 24h).
+          </p>
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              setRmaMsg(null);
+              setRmaBusy(true);
+              try {
+                const res = await fetch('/api/public/rma/tickets', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({
+                    orderCode: rmaOrderCode.trim(),
+                    phone: rmaPhone.trim(),
+                    reason: rmaReason,
+                    description: rmaDesc.trim(),
+                    imageDataUrl: rmaImage || undefined,
+                  }),
+                });
+                const d = await res.json().catch(() => ({}));
+                if (!res.ok || !d?.ok) {
+                  setRmaMsg({ ok: false, text: d.error || 'Không gửi được yêu cầu hỗ trợ.' });
+                  return;
+                }
+                setRmaMsg({ ok: true, text: d.message || 'Đã tạo phiếu hỗ trợ thành công!' });
+                setRmaDesc('');
+                setRmaImage('');
+              } catch {
+                setRmaMsg({ ok: false, text: 'Lỗi kết nối máy chủ.' });
+              } finally {
+                setRmaBusy(false);
+              }
+            }}
+            className="space-y-2.5"
+          >
+            <div className="grid gap-2.5 sm:grid-cols-3">
+              <input
+                value={rmaOrderCode}
+                onChange={(e) => setRmaOrderCode(e.target.value)}
+                placeholder="Mã đơn (ROAR-... / SO-...)"
+                className="rounded-lg border border-[#202020]/15 bg-[#FAF9F5] px-3 py-2 text-xs dark:border-white/15 dark:bg-[#0D1712] dark:text-white"
+                required
+              />
+              <input
+                value={rmaPhone}
+                onChange={(e) => setRmaPhone(e.target.value)}
+                placeholder="SĐT đặt hàng"
+                className="rounded-lg border border-[#202020]/15 bg-[#FAF9F5] px-3 py-2 text-xs dark:border-white/15 dark:bg-[#0D1712] dark:text-white"
+                required
+              />
+              <select
+                value={rmaReason}
+                onChange={(e) => setRmaReason(e.target.value as typeof rmaReason)}
+                className="rounded-lg border border-[#202020]/15 bg-[#FAF9F5] px-3 py-2 text-xs dark:border-white/15 dark:bg-[#0D1712] dark:text-white"
+              >
+                <option value="damaged">Hư hỏng / rách bao bì</option>
+                <option value="wrong_item">Giao nhầm sản phẩm</option>
+                <option value="grind_change">Đổi cỡ xay / quy cách</option>
+                <option value="quality">Chất lượng / hương vị</option>
+                <option value="other">Hỗ trợ khác</option>
+              </select>
+            </div>
+            <textarea
+              value={rmaDesc}
+              onChange={(e) => setRmaDesc(e.target.value)}
+              rows={2}
+              placeholder="Mô tả chi tiết tình trạng đơn hàng..."
+              className="w-full rounded-lg border border-[#202020]/15 bg-[#FAF9F5] px-3 py-2 text-xs dark:border-white/15 dark:bg-[#0D1712] dark:text-white"
+              required
+            />
+            <div className="flex flex-wrap items-center gap-2">
+              <label className="inline-flex items-center gap-1.5 rounded-lg border border-[#202020]/15 bg-[#FAF9F5] px-3 py-1.5 text-xs font-medium cursor-pointer hover:border-[#00552B] dark:border-white/15 dark:bg-[#0D1712]">
+                <ImagePlus className="h-3.5 w-3.5" />
+                <span>{rmaImage ? 'Đã đính kèm ảnh' : 'Đính kèm ảnh (JPG/PNG/WebP ≤1.5MB)'}</span>
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  className="hidden"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    if (file.size > 1_500_000) {
+                      setRmaMsg({ ok: false, text: 'Ảnh tối đa 1.5 MB.' });
+                      return;
+                    }
+                    const reader = new FileReader();
+                    reader.onload = () => setRmaImage(String(reader.result || ''));
+                    reader.readAsDataURL(file);
+                  }}
+                />
+              </label>
+              <button
+                type="submit"
+                disabled={rmaBusy}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#00552B] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[#003D25] disabled:opacity-60 cursor-pointer"
+              >
+                <Send className="h-3.5 w-3.5" />
+                <span>{rmaBusy ? 'Đang gửi...' : 'Gửi phiếu hỗ trợ'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  const res = await fetch(
+                    `/api/public/rma/tickets/lookup?orderCode=${encodeURIComponent(rmaOrderCode.trim())}&phone=${encodeURIComponent(rmaPhone.trim())}`
+                  );
+                  const d = await res.json().catch(() => ({}));
+                  if (res.ok && Array.isArray(d?.tickets)) {
+                    setRmaTickets(d.tickets);
+                    if (d.tickets.length === 0) setRmaMsg({ ok: false, text: 'Chưa có phiếu hỗ trợ nào cho đơn này.' });
+                  } else {
+                    setRmaMsg({ ok: false, text: d.error || 'Nhập mã đơn & SĐT để kiểm tra.' });
+                  }
+                }}
+                className="inline-flex items-center gap-1 rounded-lg border border-[#202020]/15 px-3 py-1.5 text-xs font-medium hover:border-[#00552B] cursor-pointer dark:border-white/15"
+              >
+                <Search className="h-3.5 w-3.5" />
+                <span>Tra tiến độ phiếu</span>
+              </button>
+            </div>
+          </form>
+          {rmaMsg && (
+            <div
+              className={`rounded-lg border px-3 py-2 text-xs ${
+                rmaMsg.ok
+                  ? 'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-300'
+                  : 'border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-300'
+              }`}
+            >
+              {rmaMsg.text}
+            </div>
+          )}
+          {rmaTickets.length > 0 && (
+            <div className="space-y-2">
+              {rmaTickets.map((tk) => (
+                <div key={tk.code} className="rounded-lg border border-[#202020]/10 bg-[#FAF9F5] p-3 text-xs dark:border-white/10 dark:bg-[#0D1712]">
+                  <div className="flex items-center justify-between gap-2 font-bold">
+                    <span>{tk.code} · Đơn {tk.orderCode}</span>
+                    <span className="text-[#00552B] dark:text-[#C6A667]">{tk.status}</span>
+                  </div>
+                  {tk.resolutionNote && <div className="mt-1 text-[#202020]/70 dark:text-white/70">Phản hồi: {tk.resolutionNote}</div>}
                 </div>
               ))}
             </div>
