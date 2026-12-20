@@ -1452,7 +1452,7 @@ export function printCompanyRbacDemoSpec(
     <div class="doc-header">
       <div>
         <div class="brand">QUY CHẾ PHÂN QUYỀN & CẤU HÌNH 34 TÀI KHOẢN CÔNG TY</div>
-        <div class="brand-sub">Hệ thống ROAR COFFEE® ERP · Mật khẩu Demo mặc định: Nexo@2026</div>
+        <div class="brand-sub">Hệ thống ROAR COFFEE® ERP · Xác thực bảo mật qua mật khẩu quản trị / env máy chủ</div>
       </div>
       <div class="meta-right">
         <div class="code-badge">RBAC-ORG-34</div>

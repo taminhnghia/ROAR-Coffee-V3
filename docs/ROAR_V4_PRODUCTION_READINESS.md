@@ -1,16 +1,16 @@
-# ROAR DOS 4.0 — Production Readiness Assessment
+# ROAR DOS 4.0 — Production Readiness Checklist (`4.0.0-alpha.2`)
 
-- **Overall Status**: **STAGING / HARDENED PREVIEW** — *Not yet cleared for unattended enterprise production cutover without persistent DB/session infrastructure and Sprint 01B completion.*
+**Verdict: NOT YET PRODUCTION-READY** (Alpha 2 security & data foundation complete; launch gates below remain open).
 
-## Gate Checklist (Evidence-Based)
-
-| Gate | Requirement | Current State | Notes |
-| :--- | :--- | :--- | :--- |
-| A. Functionality | Existing routes & features preserved | **PASS** | 463 routes, 85 pages, 207 SQLite tables, Wave 1–3 customer flows preserved. |
-| B. Data Integrity | Single source of truth & persistent storage | **PARTIAL** | SQLite authoritative for storefront/orders/loyalty; ERP still writes local JSON files (`data/erp/*.json`). Requires persistent volume (`ROAR_DATA_DIR`) or PostgreSQL migration. |
-| C. Security (Server) | Server-side auth, RBAC, rate limits, headers, safe DOM | **PASS (Hardened)** | `scryptSync` + hardened `verifyPassword`, `?token=` restricted to SSE, serverless AI endpoints rate-limited + origin/MIME guarded, `vercel.json` headers added, print DOM sanitized, Firestore rules ESLint clean. |
-| C. Security (Client & Deps) | Zero hardcoded fallback creds & clean `bun audit` | **GAP (Sprint 01B)** | `staticRuntime.ts` / `erpResilientFetch.ts` still hold offline demo passwords; `bun audit` shows 14 advisories (notably `xlsx@0.18.5`). |
-| D. Performance | Lazy loading & asset optimization | **PARTIAL** | Heavy ERP modals & hero WebP assets optimized in Wave 1. Full CWV field metrics (LCP/INP/CLS) not yet measured. |
-| E. External Integrations | Live payment, shipping, ZNS, email | **REQUIRES CONFIG** | Secret env slots ready in `.env.example`; honest fallback/manual modes active until host secrets are provided. |
-| F. Engineering | Type check, tests, build, smoke checks | **PASS** | Verified via `npm run lint`, `npm test`, `npm run build`, and live `curl` checks. |
-| G. Source Control | Upgrade branch `feature/roar-dos-v4` | **BLOCKED** | Workspace has no `.git` metadata. Create branch after syncing to GitHub. |
+| Gate | Status | Evidence / Action Required |
+| --- | --- | --- |
+| Zero hardcoded demo passwords | **READY** | 0 matches in `src/` & `server/` |
+| Deny-by-default RBAC & tenant helper | **READY** | 10/10 RBAC + scope tests pass |
+| Persistent sessions & single-use SSE tickets | **READY** | `erp_sessions`, `erp_sse_tickets`, `revoked_session_jtis` live; `?token=` returns `401` |
+| Typecheck, tests, rules lint, Vite build | **READY** | `tsc`: 0 errors · `npm test`: 18/18 · `eslint`: 0 errors · `vite build`: ok |
+| Backup & restore integrity check | **READY** | `PRAGMA integrity_check = ok` on backup copy |
+| Production `AUTH_SECRET` (`>= 32` chars) | **ACTION REQUIRED** | Configure in Secrets panel before production deploy |
+| `ROAR_ERP_DISABLE_DEMO_SWITCH=true` | **ACTION REQUIRED** | Verify in production env |
+| Dependency vulnerabilities (`bun audit`) | **TRACKED (14)** | 1 critical (`cross-spawn`), 8 high (`xlsx@0.18.5`, `websocket-driver`, `@grpc/grpc-js`), 4 moderate, 1 low |
+| PostgreSQL migration & runtime | **NOT STARTED** | Schema & dry-run CLI ready; staging DB not provisioned |
+| GitHub CI execution | **BLOCKED** | Sync workspace to GitHub (`feature/roar-dos-v4`) |

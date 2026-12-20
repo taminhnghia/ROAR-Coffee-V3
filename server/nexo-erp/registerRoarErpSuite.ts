@@ -7,6 +7,7 @@ import { GoogleGenAI } from '@google/genai';
 import {
   type AuthedRequest,
   parseCookies,
+  registerSessionRevocationChecker,
   SESSION_COOKIE_NAME,
   signSessionToken,
   verifyPassword,
@@ -125,6 +126,61 @@ const NEXO_HORIZON_FILE = path.join(ERP_DATA_DIR, 'nexo-horizon-state.json');
 
 const erpTokenStore = new Map<string, StoredErpTokenRecord>();
 const ERP_TOKEN_TTL_MS = 1000 * 60 * 60 * 24 * 7;
+const ERP_SSE_TICKET_TTL_MS = 1000 * 60; // 60s single-use ticket
+
+function hashErpSecret(raw: string): string {
+  return crypto.createHash('sha256').update(raw).digest('hex');
+}
+
+function ensureErpAuthTables(): void {
+  roarDb.exec(`
+    CREATE TABLE IF NOT EXISTS erp_sessions (
+      token_hash TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      email TEXT,
+      role TEXT NOT NULL,
+      tenant_id TEXT DEFAULT 'roar_coffee',
+      payload_json TEXT NOT NULL,
+      device_meta TEXT DEFAULT '',
+      created_at INTEGER NOT NULL,
+      expires_at INTEGER NOT NULL,
+      revoked_at INTEGER
+    );
+    CREATE INDEX IF NOT EXISTS idx_erp_sessions_user ON erp_sessions(user_id);
+    CREATE INDEX IF NOT EXISTS idx_erp_sessions_expires ON erp_sessions(expires_at);
+
+    CREATE TABLE IF NOT EXISTS erp_sse_tickets (
+      ticket_hash TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      tenant_id TEXT DEFAULT 'roar_coffee',
+      payload_json TEXT NOT NULL,
+      created_at INTEGER NOT NULL,
+      expires_at INTEGER NOT NULL,
+      used_at INTEGER
+    );
+    CREATE INDEX IF NOT EXISTS idx_erp_sse_tickets_expires ON erp_sse_tickets(expires_at);
+
+    CREATE TABLE IF NOT EXISTS revoked_session_jtis (
+      jti TEXT PRIMARY KEY,
+      revoked_at INTEGER NOT NULL,
+      reason TEXT DEFAULT ''
+    );
+  `);
+}
+
+ensureErpAuthTables();
+
+registerSessionRevocationChecker((jti, _userId) => {
+  if (!jti) return false;
+  try {
+    const row = roarDb
+      .prepare('SELECT jti FROM revoked_session_jtis WHERE jti = ?')
+      .get(jti) as { jti: string } | undefined;
+    return Boolean(row);
+  } catch {
+    return false;
+  }
+});
 
 const jsonReadCache = new Map<string, { mtimeMs: number; size: number; raw: string }>();
 
@@ -195,14 +251,37 @@ function toUnifiedRole(rawRole: string): 'manager' | 'staff' {
   return rawRole === 'manager' ? 'manager' : 'staff';
 }
 
-function issueErpToken(payload: UnifiedErpSessionPayload): string {
+function issueErpToken(payload: UnifiedErpSessionPayload, deviceMeta = ''): string {
   const token = `roar_erp_${crypto.randomBytes(24).toString('hex')}`;
-  erpTokenStore.set(token, {
-    payload,
-    expiresAt: Date.now() + ERP_TOKEN_TTL_MS,
-  });
+  const now = Date.now();
+  const expiresAt = now + ERP_TOKEN_TTL_MS;
+  const tokenHash = hashErpSecret(token);
+
+  erpTokenStore.set(tokenHash, { payload, expiresAt });
+  try {
+    roarDb
+      .prepare(
+        `INSERT OR REPLACE INTO erp_sessions
+         (token_hash, user_id, email, role, tenant_id, payload_json, device_meta, created_at, expires_at, revoked_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`
+      )
+      .run(
+        tokenHash,
+        payload.userId,
+        payload.email || '',
+        payload.role,
+        'roar_coffee',
+        JSON.stringify(payload),
+        deviceMeta.slice(0, 240),
+        now,
+        expiresAt
+      );
+    roarDb.prepare('DELETE FROM erp_sessions WHERE expires_at <= ?').run(now);
+  } catch {
+    // Keep memory store available if SQLite is momentarily busy
+  }
+
   if (erpTokenStore.size > 500) {
-    const now = Date.now();
     for (const [k, rec] of erpTokenStore.entries()) {
       if (rec.expiresAt <= now) erpTokenStore.delete(k);
     }
@@ -210,15 +289,88 @@ function issueErpToken(payload: UnifiedErpSessionPayload): string {
   return token;
 }
 
+function revokeErpToken(token: string): void {
+  if (!token) return;
+  const tokenHash = hashErpSecret(token);
+  erpTokenStore.delete(tokenHash);
+  try {
+    roarDb
+      .prepare('UPDATE erp_sessions SET revoked_at = ? WHERE token_hash = ?')
+      .run(Date.now(), tokenHash);
+  } catch {
+    // Ignore cleanup error
+  }
+}
+
 function verifyAuthToken(token: string): UnifiedErpSessionPayload | null {
   if (!token) return null;
-  const rec = erpTokenStore.get(token);
+  const now = Date.now();
+  const tokenHash = hashErpSecret(token);
+
+  // Check persistent SQLite store first so revocations & restarts are authoritative
+  try {
+    const row = roarDb
+      .prepare('SELECT payload_json, expires_at, revoked_at FROM erp_sessions WHERE token_hash = ?')
+      .get(tokenHash) as { payload_json: string; expires_at: number; revoked_at: number | null } | undefined;
+    if (row) {
+      if (row.revoked_at || row.expires_at <= now) {
+        erpTokenStore.delete(tokenHash);
+        return null;
+      }
+      const parsed = JSON.parse(row.payload_json) as UnifiedErpSessionPayload;
+      erpTokenStore.set(tokenHash, { payload: parsed, expiresAt: row.expires_at });
+      return parsed;
+    }
+  } catch {
+    // Fall back to in-memory cache on transient read error
+  }
+
+  const rec = erpTokenStore.get(tokenHash);
   if (!rec) return null;
-  if (rec.expiresAt <= Date.now()) {
-    erpTokenStore.delete(token);
+  if (rec.expiresAt <= now) {
+    erpTokenStore.delete(tokenHash);
     return null;
   }
   return rec.payload;
+}
+
+function issueSseTicket(payload: UnifiedErpSessionPayload): { ticket: string; expiresAt: number } {
+  const ticket = `sse_${crypto.randomBytes(24).toString('base64url')}`;
+  const now = Date.now();
+  const expiresAt = now + ERP_SSE_TICKET_TTL_MS;
+  const ticketHash = hashErpSecret(ticket);
+  roarDb
+    .prepare(
+      `INSERT INTO erp_sse_tickets (ticket_hash, user_id, tenant_id, payload_json, created_at, expires_at, used_at)
+       VALUES (?, ?, ?, ?, ?, ?, NULL)`
+    )
+    .run(ticketHash, payload.userId, 'roar_coffee', JSON.stringify(payload), now, expiresAt);
+  roarDb.prepare('DELETE FROM erp_sse_tickets WHERE expires_at <= ?').run(now);
+  return { ticket, expiresAt };
+}
+
+function consumeSseTicket(ticket: string): UnifiedErpSessionPayload | null {
+  if (!ticket || ticket.length < 16) return null;
+  const now = Date.now();
+  const ticketHash = hashErpSecret(ticket);
+  const txn = roarDb.transaction(() => {
+    const row = roarDb
+      .prepare('SELECT payload_json, expires_at, used_at FROM erp_sse_tickets WHERE ticket_hash = ?')
+      .get(ticketHash) as { payload_json: string; expires_at: number; used_at: number | null } | undefined;
+    if (!row || row.used_at !== null || row.expires_at <= now) {
+      return null;
+    }
+    const upd = roarDb
+      .prepare('UPDATE erp_sse_tickets SET used_at = ? WHERE ticket_hash = ? AND used_at IS NULL')
+      .run(now, ticketHash);
+    if (upd.changes !== 1) return null;
+    return JSON.parse(row.payload_json) as UnifiedErpSessionPayload;
+  });
+  try {
+    return txn();
+  } catch {
+    return null;
+  }
 }
 
 function extractBearerToken(req: express.Request): string | null {
@@ -231,12 +383,10 @@ function extractBearerToken(req: express.Request): string | null {
 }
 
 function resolveErpSession(req: express.Request): UnifiedErpSession | null {
+  // Never accept long-lived bearer tokens via URL query string
   const bearer = extractBearerToken(req);
-  const isSseStream = req.path === '/api/erp/realtime/stream' || req.originalUrl?.startsWith('/api/erp/realtime/stream');
-  const queryToken = isSseStream && typeof req.query?.token === 'string' ? req.query.token.trim() : '';
-  const candidateToken = bearer || queryToken;
-  if (candidateToken) {
-    const payload = verifyAuthToken(candidateToken);
+  if (bearer) {
+    const payload = verifyAuthToken(bearer);
     if (payload) {
       return { payload };
     }
@@ -251,7 +401,7 @@ function resolveErpSession(req: express.Request): UnifiedErpSession | null {
       | undefined;
 
     if (dbUser && dbUser.role === 'admin') {
-      const isSuper = !dbUser.admin_role || dbUser.admin_role === 'super_admin';
+      const isSuper = dbUser.admin_role === 'super_admin';
       const activeRoleHeader = String(req.headers['x-erp-active-role'] || '').trim();
       return {
         payload: {
@@ -1720,7 +1870,7 @@ export function registerRoarErpSuite(
       | undefined;
 
     if (roarUser && roarUser.role === 'admin' && verifyPassword(password, roarUser.password_hash)) {
-      const isSuper = !roarUser.admin_role || roarUser.admin_role === 'super_admin';
+      const isSuper = roarUser.admin_role === 'super_admin';
       const payload: UnifiedErpSessionPayload = {
         sub: `roar_user_${roarUser.id}`,
         userId: `roar_user_${roarUser.id}`,
@@ -1779,14 +1929,16 @@ export function registerRoarErpSuite(
       return;
     }
 
-    // C) Try built-in ROAR Company Role spec (or ROAR Admin email) with configured or default demo password
+    // C) Optional company-role demo login — strictly requires explicit ROAR_ERP_DEMO_PASSWORD env var (zero hardcoded secrets)
     const companySpec = findCompanyAccountByIdentifier(identifier);
     const configuredDemoPass = String(process.env.ROAR_ERP_DEMO_PASSWORD || '').trim();
     const demoSwitchDisabled = process.env.ROAR_ERP_DISABLE_DEMO_SWITCH === 'true';
-    const matchesDemoPass = configuredDemoPass
-      ? password === configuredDemoPass
-      : !demoSwitchDisabled &&
-        (password === 'Roar@2026' || password === 'RoarAdmin!2026' || password === 'Nexo@2026');
+    const matchesDemoPass = Boolean(
+      configuredDemoPass &&
+      !demoSwitchDisabled &&
+      password.length === configuredDemoPass.length &&
+      crypto.timingSafeEqual(Buffer.from(password), Buffer.from(configuredDemoPass))
+    );
     if (
       matchesDemoPass &&
       (identifier === 'admin@roarcoffee.vn' || identifier === 'admin' || identifier === 'roarcoffee.vn@gmail.com')
@@ -1825,7 +1977,10 @@ export function registerRoarErpSuite(
   });
 
   app.post('/api/erp/auth/company-session', (req, res) => {
-    if (process.env.ROAR_ERP_DISABLE_DEMO_SWITCH === 'true') {
+    const isProd = process.env.NODE_ENV === 'production';
+    const demoExplicitlyEnabled = process.env.ROAR_ERP_ENABLE_DEMO_SWITCH === 'true';
+    const demoDisabled = process.env.ROAR_ERP_DISABLE_DEMO_SWITCH === 'true';
+    if (demoDisabled || (isProd && !demoExplicitlyEnabled)) {
       if (!requireManagerSession(req, res)) return;
     }
     const requestedRoleId = String(req.body?.roleId || 'ceo').trim();
@@ -1843,13 +1998,27 @@ export function registerRoarErpSuite(
       isSuperAdmin: Boolean(spec.isSuperAdmin),
       activeRoleId: spec.roleId,
     };
-    const token = issueErpToken(payload);
+    const token = issueErpToken(payload, String(req.headers['user-agent'] || ''));
     res.json({ ok: true, token, user: payload, roleSpec: spec });
   });
 
   app.post('/api/erp/auth/logout', (req, res) => {
     const bearer = extractBearerToken(req);
-    if (bearer) erpTokenStore.delete(bearer);
+    if (bearer) revokeErpToken(bearer);
+    const cookies = parseCookies(req.headers.cookie);
+    const rawCookie = cookies[SESSION_COOKIE_NAME];
+    if (rawCookie) {
+      const parsed = verifySessionToken(rawCookie);
+      if (parsed?.jti) {
+        try {
+          roarDb
+            .prepare('INSERT OR REPLACE INTO revoked_session_jtis (jti, revoked_at, reason) VALUES (?, ?, ?)')
+            .run(parsed.jti, Date.now(), 'logout');
+        } catch {
+          // ignore
+        }
+      }
+    }
     res.json({ ok: true });
   });
 
@@ -2482,11 +2651,34 @@ export function registerRoarErpSuite(
     }
   });
 
-  // 2.5 Realtime Website <-> ERP SSE Stream & Direct Order Sync Endpoints
+  // 2.5 Realtime Website <-> ERP SSE Stream (short-lived single-use ticket auth) & Direct Order Sync Endpoints
+  app.post('/api/erp/realtime/ticket', (req, res) => {
+    const session = requireMemberSession(req, res);
+    if (!session) return;
+    const issued = issueSseTicket(session.payload);
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.json({ ok: true, ticket: issued.ticket, expiresAt: issued.expiresAt, ttlMs: ERP_SSE_TICKET_TTL_MS });
+  });
+
   app.get('/api/erp/realtime/stream', (req, res) => {
-    const session = resolveErpSession(req);
+    // Reject long-lived ?token= query parameters explicitly
+    if (typeof req.query?.token === 'string' && req.query.token.trim().length > 0) {
+      res.status(401).json({
+        error: 'Không chấp nhận bearer token trên URL. Vui lòng tạo single-use ticket qua POST /api/erp/realtime/ticket.',
+      });
+      return;
+    }
+
+    let session = resolveErpSession(req);
+    if (!session && typeof req.query?.ticket === 'string') {
+      const ticketPayload = consumeSseTicket(req.query.ticket.trim());
+      if (ticketPayload) {
+        session = { payload: ticketPayload };
+      }
+    }
     if (!session) {
-      res.status(401).json({ error: 'Yêu cầu đăng nhập ROAR Admin hoặc ERP để kết nối đồng bộ realtime.' });
+      res.status(401).json({ error: 'Yêu cầu đăng nhập ROAR Admin hoặc ticket SSE hợp lệ để kết nối đồng bộ realtime.' });
       return;
     }
     attachErpRealtimeClient(req, res);

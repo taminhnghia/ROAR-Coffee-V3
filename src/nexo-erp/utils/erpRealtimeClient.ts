@@ -87,16 +87,32 @@ export function subscribeErpRealtime(options: SubscribeErpRealtimeOptions): () =
     }
   }
 
-  const connectSse = () => {
+  const connectSse = async () => {
     if (closed || isErpServerOfflineMode() || typeof EventSource === 'undefined') {
       options.onConnectionChange?.(false);
       return;
     }
     try {
       const token = getMemberToken();
-      const url = token
-        ? `/api/erp/realtime/stream?token=${encodeURIComponent(token)}`
-        : '/api/erp/realtime/stream';
+      let url = '/api/erp/realtime/stream';
+      if (token) {
+        const ticketRes = await fetch('/api/erp/realtime/ticket', {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${token}` },
+          credentials: 'include',
+        });
+        if (!ticketRes.ok) {
+          options.onConnectionChange?.(false);
+          return;
+        }
+        const data = (await ticketRes.json()) as { ticket?: string };
+        if (!data.ticket) {
+          options.onConnectionChange?.(false);
+          return;
+        }
+        url = `/api/erp/realtime/stream?ticket=${encodeURIComponent(data.ticket)}`;
+      }
+      if (closed) return;
       es = new EventSource(url, { withCredentials: true });
 
       es.addEventListener('erp_sync', (ev) => {
@@ -127,7 +143,7 @@ export function subscribeErpRealtime(options: SubscribeErpRealtimeOptions): () =
         if (closed || isErpServerOfflineMode()) return;
         retryTimer = window.setTimeout(() => {
           retryDelayMs = Math.min(30_000, Math.round(retryDelayMs * 1.8));
-          connectSse();
+          void connectSse();
         }, retryDelayMs);
       };
     } catch {

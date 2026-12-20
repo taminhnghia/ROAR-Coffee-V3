@@ -574,7 +574,7 @@ function getDefaultUsers(): StaticUserRecord[] {
     {
       id: 1,
       email: 'admin@roarcoffee.vn',
-      password: 'RoarAdmin2026!',
+      password: '',
       fullName: 'ROAR Super Admin',
       phone: '0904313192',
       role: 'admin',
@@ -588,7 +588,7 @@ function getDefaultUsers(): StaticUserRecord[] {
     {
       id: 2,
       email: 'customer@roarcoffee.vn',
-      password: 'RoarMember2026!',
+      password: '',
       fullName: 'Nguyễn Minh Quân',
       phone: '0912345678',
       role: 'customer',
@@ -1951,53 +1951,10 @@ export async function handleStaticApiFallback(
         401
       );
     }
-    let found = state.users.find((u) => u.email.toLowerCase() === email && u.password && u.password === password);
-    // Also accept backend default credentials on static hosts (even if localStorage had older defaults)
-    if (!found && email === 'admin@roarcoffee.vn' && (password === 'Admin@Roar2026!' || password === 'RoarAdmin2026!' || password === 'RoarAdmin!2026')) {
-      found = state.users.find((u) => u.email.toLowerCase() === 'admin@roarcoffee.vn');
-    }
-    if (!found && email === 'member@roarcoffee.vn' && (password === 'Member@Roar2026!' || password === 'RoarMember2026!' || password === 'RoarMember!2026')) {
-      found = state.users.find((u) => u.email.toLowerCase() === 'member@roarcoffee.vn');
-      if (!found) {
-        found = {
-          id: 4,
-          email: 'member@roarcoffee.vn',
-          password: 'RoarMember!2026',
-          fullName: 'Nguyễn Minh Khôi',
-          phone: '0912345678',
-          role: 'customer',
-          memberCode: 'RC-MEM-1001',
-          tier: 'ROAR Silver',
-          emailVerified: true,
-          walletBalance: 500000,
-          points: 120,
-          createdAt: '2026-02-01 09:00:00',
-        };
-        state.users.push(found);
-        writeState(state);
-      }
-    }
-    if (!found && email === 'editor@roarcoffee.vn' && (password === 'Editor@Roar2026!' || password === 'RoarEditor!2026')) {
-      found = state.users.find((u) => u.email.toLowerCase() === 'editor@roarcoffee.vn');
-      if (!found) {
-        found = {
-          id: 5,
-          email: 'editor@roarcoffee.vn',
-          password: 'RoarEditor!2026',
-          fullName: 'Trần Thảo Vy (Biên tập CMS)',
-          phone: '0909888777',
-          role: 'admin',
-          adminRole: 'content_editor',
-          adminPermissions: ['overview', 'pages', 'posts', 'media', 'brand'],
-          memberCode: 'RC-ADM-0002',
-          tier: 'ROAR Gold',
-          emailVerified: true,
-          createdAt: '2026-01-15 09:00:00',
-        };
-        state.users.push(found);
-        writeState(state);
-      }
-    }
+    const foundInitial = state.users.find((u) => u.email.toLowerCase() === email && u.password && u.password === password);
+    let found = foundInitial;
+    // Security hardening (ROAR DOS 4.0 Alpha 2): zero hardcoded plaintext demo passwords in client bundle.
+    // All credential verification must go through the live backend or Cloud Member Vault recovery.
     // Cross-device Cloud Member Vault recovery on new phones / browsers (Vercel Production)
     if (!found && email && password) {
       const normalizedId = email.includes('@') ? email : email.replace(/\D/g, '') || email;

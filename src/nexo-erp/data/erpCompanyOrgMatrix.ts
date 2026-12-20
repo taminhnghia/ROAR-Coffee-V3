@@ -46,7 +46,7 @@ export interface CompanyAccountRoleSpec {
   demoScenario: string;
 }
 
-export const DEMO_DEFAULT_PASSWORD_DISPLAY = 'Nexo@2026';
+export const DEMO_DEFAULT_PASSWORD_DISPLAY = 'Configured via server env (ROAR_ERP_DEMO_PASSWORD)';
 
 export const COMPANY_DEPARTMENTS: CompanyDepartmentMeta[] = [
   { id: 'bod', name: 'Ban Lãnh đạo (BOD & C-Level)', shortName: 'BOD / CEO', description: 'Hội đồng Quản trị, Tổng Giám đốc & Giám đốc Tài chính' },

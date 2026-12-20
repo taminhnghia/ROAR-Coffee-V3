@@ -1195,30 +1195,9 @@ export const AdminCmsPage: React.FC = () => {
                 <Link to="/" className="hover:text-white">
                   ← {t('Về trang chủ', 'Back to Storefront')}
                 </Link>
-                <div className="flex items-center gap-3">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setEmail('editor@roarcoffee.vn');
-                      setPassword('RoarEditor!2026');
-                      setLoginError('');
-                    }}
-                    className="text-slate-300 hover:text-white underline cursor-pointer"
-                  >
-                    {t('Biên tập viên', 'Demo Editor')}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setEmail('admin@roarcoffee.vn');
-                      setPassword('RoarAdmin!2026');
-                      setLoginError('');
-                    }}
-                    className="text-[#C6A667] hover:underline cursor-pointer"
-                  >
-                    {t('Super Admin mẫu', 'Demo Super Admin')}
-                  </button>
-                </div>
+                <span className="text-[11px] text-slate-400">
+                  {t('Chỉ tài khoản quản trị đã được cấp quyền mới truy cập được.', 'Authorized administrator accounts only.')}
+                </span>
               </div>
             </form>
           )}

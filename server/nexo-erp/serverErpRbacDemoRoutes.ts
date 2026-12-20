@@ -1,9 +1,9 @@
+import crypto from 'node:crypto';
 import type express from 'express';
 import type { ErpRolePermissionMatrix, ErpSuiteState } from '../../src/nexo-erp/types/erpTypes.ts';
 import {
   buildDefaultEnterpriseRoleMatrix,
   COMPANY_DEMO_ACCOUNTS,
-  DEMO_DEFAULT_PASSWORD_DISPLAY,
   findCompanyAccountByIdentifier,
   findCompanyAccountByRoleId,
   type CompanyAccountRoleSpec,
@@ -260,7 +260,10 @@ export function registerErpRbacDemoRoutes(app: express.Express, deps: ErpRbacDem
         existing.updatedAt = now;
         updatedCount++;
       } else {
-        const { salt, hash } = deps.hashMemberPassword(DEMO_DEFAULT_PASSWORD_DISPLAY);
+        const seedPassword =
+          String(process.env.ROAR_ERP_DEMO_PASSWORD || '').trim() ||
+          crypto.randomBytes(18).toString('base64url');
+        const { salt, hash } = deps.hashMemberPassword(seedPassword);
         const rec: StoredMemberLike = {
           id: `mem_${acc.employeeCode.toLowerCase().replace(/[^a-z0-9]/g, '')}`,
           username: acc.username,

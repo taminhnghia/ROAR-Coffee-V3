@@ -1451,14 +1451,10 @@ export const AccountPage: React.FC = () => {
                 </button>
                 <button
                   type="button"
-                  onClick={() => {
-                    setEmail('member@roarcoffee.vn');
-                    setPassword('RoarMember!2026');
-                    setRequires2FA(false);
-                  }}
+                  onClick={() => setAuthMode('register')}
                   className="text-[#202020]/65 dark:text-[#F1EFEA]/70 hover:text-[#00552B] dark:hover:text-[#C6A667] cursor-pointer"
                 >
-                  {t('Điền tài khoản mẫu', 'Fill demo member')}
+                  {t('Tạo tài khoản mới', 'Create account')}
                 </button>
               </div>
             </form>

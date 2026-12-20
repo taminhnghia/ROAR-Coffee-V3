@@ -1314,9 +1314,15 @@ function seedInitialData(): void {
       INSERT INTO users (email, password_hash, full_name, phone, role, member_code, tier, email_verified, addresses_json)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
+    const bootstrapAdminPw =
+      String(process.env.ROAR_BOOTSTRAP_ADMIN_PASSWORD || '').trim() ||
+      crypto.randomBytes(24).toString('base64url');
+    const bootstrapMemberPw =
+      String(process.env.ROAR_BOOTSTRAP_MEMBER_PASSWORD || '').trim() ||
+      crypto.randomBytes(24).toString('base64url');
     insertUser.run(
       'admin@roarcoffee.vn',
-      hashPassword('RoarAdmin!2026'),
+      hashPassword(bootstrapAdminPw),
       'ROAR COFFEE Administrator',
       '+84 28 0000 0000',
       'admin',
@@ -1327,7 +1333,7 @@ function seedInitialData(): void {
     );
     insertUser.run(
       'member@roarcoffee.vn',
-      hashPassword('RoarMember!2026'),
+      hashPassword(bootstrapMemberPw),
       'Nguyễn Minh Khôi',
       '0909 123 456',
       'customer',
@@ -4603,20 +4609,18 @@ function runIncrementalMigrations(): void {
     db.exec("ALTER TABLE orders ADD COLUMN invoice_email TEXT DEFAULT ''");
   }
 
+  // Note: Only explicit primary owner email keeps super_admin on boot; never escalate empty/none admin_role rows.
   db.prepare(`
     UPDATE users
     SET admin_role = 'super_admin', admin_permissions_json = ?
-    WHERE email = 'admin@roarcoffee.vn' AND role = 'admin'
-  `).run(JSON.stringify([...ALL_ADMIN_PERMISSIONS]));
-
-  db.prepare(`
-    UPDATE users
-    SET admin_role = 'super_admin', admin_permissions_json = ?
-    WHERE role = 'admin' AND (admin_role = 'none' OR admin_role = '')
+    WHERE email = 'admin@roarcoffee.vn' AND role = 'admin' AND (admin_role IS NULL OR admin_role = '' OR admin_role = 'super_admin')
   `).run(JSON.stringify([...ALL_ADMIN_PERMISSIONS]));
 
   const staffExists = db.prepare("SELECT id FROM users WHERE email = 'editor@roarcoffee.vn'").get();
   if (!staffExists) {
+    const bootstrapEditorPw =
+      String(process.env.ROAR_BOOTSTRAP_EDITOR_PASSWORD || '').trim() ||
+      crypto.randomBytes(24).toString('base64url');
     db.prepare(`
       INSERT INTO users (
         email, password_hash, full_name, phone, role, admin_role, admin_permissions_json,
@@ -4624,7 +4628,7 @@ function runIncrementalMigrations(): void {
       ) VALUES (?, ?, ?, ?, 'admin', 'content_editor', ?, ?, 'ROAR Gold', 1)
     `).run(
       'editor@roarcoffee.vn',
-      hashPassword('RoarEditor!2026'),
+      hashPassword(bootstrapEditorPw),
       'Trần Thảo Vy (Biên tập CMS)',
       '0908 456 789',
       JSON.stringify(ADMIN_ROLE_PRESETS.content_editor),

@@ -1,0 +1,11 @@
+/**
+ * Single source of truth for ROAR Coffee / ROAR DOS version metadata.
+ * Keep synchronized with package.json, CHANGELOG.md, and docs/roar-v4-status.json.
+ */
+
+export const APP_NAME = 'ROAR COFFEE — ROAR DOS';
+export const APP_VERSION = '4.0.0-alpha.2';
+export const APP_RELEASE_STAGE = 'alpha';
+export const APP_RELEASE_CODENAME = 'Secure Enterprise Data Foundation';
+export const APP_RELEASE_DATE = '2026-12-20';
+export const APP_PREVIOUS_VERSION = '4.0.0-alpha.1';

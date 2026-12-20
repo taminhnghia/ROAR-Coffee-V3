@@ -1,0 +1,45 @@
+name: ROAR DOS CI
+
+on:
+  pull_request:
+    branches: [main, feature/roar-dos-v4]
+  push:
+    branches: [main, feature/roar-dos-v4]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Typecheck, Tests, Rules Lint & Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: TypeScript typecheck
+        run: npm run lint
+
+      - name: Run automated test suite
+        run: npm test
+
+      - name: Lint Firestore security rules
+        run: npx eslint firestore.rules
+
+      - name: Dependency audit (non-blocking report)
+        continue-on-error: true
+        run: npm audit --audit-level=high
+
+      - name: Production Vite build
+        run: npm run build

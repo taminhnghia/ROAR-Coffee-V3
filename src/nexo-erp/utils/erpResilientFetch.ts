@@ -380,32 +380,13 @@ async function handleLocalErpApiFallback(input: string, init: RequestInit = {}):
     if (!identifier || !password) {
       return jsonResponse({ error: 'Vui lòng nhập email/tài khoản và mật khẩu.' }, 400);
     }
-    const validPass =
-      password === 'Nexo@2026' ||
-      password === 'Roar@2026' ||
-      password === 'RoarAdmin!2026' ||
-      password === 'RoarAdmin2026!' ||
-      password === 'Admin@Roar2026!';
-    if (
-      (identifier === 'admin@roarcoffee.vn' || identifier === 'admin' || identifier === 'roarcoffee.vn@gmail.com') &&
-      validPass
-    ) {
-      const user = issueLocalUser('ceo', {
-        sub: 'roar_local_admin',
-        userId: 'roar_local_admin',
-        username: 'admin',
-        fullName: 'ROAR COFFEE Administrator',
-        email: identifier.includes('@') ? identifier : 'admin@roarcoffee.vn',
-        isSuperAdmin: true,
-      });
-      return jsonResponse({ ok: true, token: localFallbackToken, user, localFallback: true });
-    }
-    const spec = findCompanyAccountByIdentifier(identifier);
-    if (spec && validPass) {
-      const user = issueLocalUser(spec.roleId);
-      return jsonResponse({ ok: true, token: localFallbackToken, user, localFallback: true });
-    }
-    return jsonResponse({ error: 'Thông tin đăng nhập ROAR ERP không chính xác.' }, 401);
+    return jsonResponse(
+      {
+        error: 'Máy chủ xác thực ERP hiện không phản hồi. Đăng nhập ngoại tuyến bị vô hiệu hóa vì lý do bảo mật — vui lòng kết nối máy chủ để đăng nhập.',
+        code: 'ERP_AUTH_OFFLINE_DISABLED',
+      },
+      503
+    );
   }
 
   // 2. Modules config

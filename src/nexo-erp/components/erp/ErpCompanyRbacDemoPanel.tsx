@@ -127,7 +127,7 @@ export const ErpCompanyRbacDemoPanel: React.FC<ErpCompanyRbacDemoPanelProps> = (
       await loadAccountStatus();
       setNotice({
         type: 'ok',
-        text: `Đã khởi tạo & đồng bộ đủ ${data.totalCompanyAccounts} tài khoản Công ty (tạo mới ${data.createdCount}, cập nhật ${data.updatedCount}) cùng ${data.totalRolesCount} vai trò RBAC. Mật khẩu Demo: ${DEMO_DEFAULT_PASSWORD_DISPLAY}`,
+        text: `Đã khởi tạo & đồng bộ đủ ${data.totalCompanyAccounts} tài khoản Công ty (tạo mới ${data.createdCount}, cập nhật ${data.updatedCount}) cùng ${data.totalRolesCount} vai trò RBAC. Chính sách mật khẩu: ${DEMO_DEFAULT_PASSWORD_DISPLAY}`,
       });
     } catch (err) {
       setNotice({ type: 'err', text: err instanceof Error ? err.message : 'Lỗi khởi tạo tài khoản.' });
@@ -145,7 +145,7 @@ export const ErpCompanyRbacDemoPanel: React.FC<ErpCompanyRbacDemoPanelProps> = (
       'Họ tên nhân sự Demo': acc.fullName,
       'Email Đăng nhập': acc.email,
       'Username': acc.username,
-      'Mật khẩu Demo': DEMO_DEFAULT_PASSWORD_DISPLAY,
+      'Chính sách mật khẩu': DEMO_DEFAULT_PASSWORD_DISPLAY,
       'Cấp tài khoản': acc.memberRole === 'manager' ? 'Quản lý (Manager)' : 'Nhân viên (Member)',
       'Báo cáo trực tiếp cho': acc.reportsTo,
       'Phạm vi Chi nhánh': acc.allowedBranchScope,
@@ -194,7 +194,7 @@ export const ErpCompanyRbacDemoPanel: React.FC<ErpCompanyRbacDemoPanelProps> = (
             Bộ 34 Tài khoản Tổ chức Công ty & Ma trận Phân quyền Demo (8 Khối Phòng ban)
           </h3>
           <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-            Bấm trực tiếp vào <strong className="text-indigo-700 dark:text-indigo-400">Họ tên nhân sự</strong> bất kỳ để mở Hồ sơ Nhân sự chi tiết &amp; Sơ đồ Tổ chức cấp trên / cấp dưới · Mật khẩu Demo:{' '}
+            Bấm trực tiếp vào <strong className="text-indigo-700 dark:text-indigo-400">Họ tên nhân sự</strong> bất kỳ để mở Hồ sơ Nhân sự chi tiết &amp; Sơ đồ Tổ chức cấp trên / cấp dưới · Mật khẩu:{' '}
             <code className="font-mono font-semibold text-indigo-700 dark:text-indigo-400">
               {DEMO_DEFAULT_PASSWORD_DISPLAY}
             </code>

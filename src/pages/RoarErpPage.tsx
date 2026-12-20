@@ -923,7 +923,7 @@ export function RoarErpPage() {
             <div className="pt-4 border-t border-[#202020]/10 dark:border-white/10 text-xs text-[#202020]/65 dark:text-slate-400 space-y-1">
               <p className="font-medium text-[#202020]/85 dark:text-slate-200">Tài khoản đồng bộ:</p>
               <p>ROAR Admin: <span className="font-mono">admin@roarcoffee.vn</span></p>
-              <p>34 tài khoản phòng ban (mật khẩu mẫu): <span className="font-mono">{DEMO_DEFAULT_PASSWORD_DISPLAY}</span></p>
+              <p>34 tài khoản phòng ban: <span className="font-mono">{DEMO_DEFAULT_PASSWORD_DISPLAY}</span></p>
             </div>
           </section>
 

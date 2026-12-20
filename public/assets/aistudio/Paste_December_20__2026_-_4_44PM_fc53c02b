@@ -1,0 +1,1484 @@
+# ROAR DOS 4.0 ALPHA 2
+
+## SECURE ENTERPRISE DATA FOUNDATION & PRODUCTION HARDENING
+
+Project: ROAR Coffee Digital Operating System
+
+Repository: https://github.com/taminhnghia/ROAR-Coffee-V3.git
+
+Production Domain: https://roarcoffee.vn
+
+Current Version: 4.0.0-alpha.1
+
+Target Version: 4.0.0-alpha.2
+
+Independent Audit Round: 02
+
+Reference Commit: 505bc9ea826e1f2e7347337d52046fd08a77e596
+
+Architecture Philosophy: One Brand. One Platform. One Connected Ecosystem.
+
+---
+
+# 01. MISSION
+
+Tiếp tục triển khai ROAR DOS 4.0 dựa trên Master Prompt 01 và toàn bộ mã nguồn hiện tại.
+
+Không bắt đầu lại dự án.
+
+Không xây dựng lại các chức năng đã tồn tại.
+
+Không thay đổi nhận diện thương hiệu ROAR Coffee.
+
+Không làm mất dữ liệu hoặc chức năng hiện hữu.
+
+Mục tiêu vòng nâng cấp này là giải quyết toàn bộ vấn đề bảo mật, xác thực, lưu trữ dữ liệu, tính toàn vẹn giao dịch, kiểm thử và khả năng vận hành production.
+
+Ưu tiên chất lượng thực tế thay vì số lượng tính năng mới.
+
+Hãy trực tiếp sửa mã nguồn, tạo migration, triển khai tests, cập nhật tài liệu và xác minh kết quả trong môi trường cho phép.
+
+---
+
+# 02. CONTINUE FROM EXISTING EXECUTION STATE
+
+Đọc toàn bộ các tài liệu hiện hữu:
+
+- docs/ROAR_V4_ARCHITECTURE.md
+- docs/ROAR_V4_EXECUTION_STATE.md
+- docs/ROAR_V4_PRODUCTION_READINESS.md
+- docs/roar-v4-status.json
+- docs/audit/ROAR_V4_SYSTEM_AUDIT.md
+- docs/audit/ROAR_V4_FEATURE_INVENTORY.md
+- docs/audit/ROAR_V4_RISK_REGISTER.md
+- docs/audit/ROAR_V4_BASELINE.md
+- tests/roar-v4-baseline.test.ts
+
+Đối chiếu tài liệu với mã nguồn thực tế.
+
+Không coi các trạng thái PASS hoặc COMPLETED trong tài liệu là bằng chứng nếu chưa có test hoặc kết quả kiểm chứng tương ứng.
+
+Xác định chính xác những công việc còn lại của Sprint 01B và Sprint 02.
+
+---
+
+# 03. SECURITY P0 – REMOVE LEGACY DEMO AUTHENTICATION
+
+Rà soát toàn bộ repository để phát hiện:
+
+- Hardcoded passwords.
+- Default administrator accounts.
+- Demo authentication.
+- Client-side authentication bypass.
+- Static fallback authentication.
+- Hardcoded API keys.
+- Hardcoded session tokens.
+- Privileged localStorage state.
+- Production-accessible demo data.
+
+Đặc biệt kiểm tra:
+
+- src/lib/staticRuntime.ts
+- src/nexo-erp/utils/erpResilientFetch.ts
+- server/auth.ts
+- server/nexo-erp/registerRoarErpSuite.ts
+- firestore.rules
+- public/erp-seed
+- README.md
+- Environment configuration.
+
+Loại bỏ hoàn toàn mật khẩu demo khỏi frontend production bundle.
+
+Tạo môi trường sandbox riêng biệt nếu cần duy trì khả năng trình diễn.
+
+Sandbox phải:
+
+- Không sử dụng production database.
+- Không truy cập production ERP.
+- Không có quyền quản trị production.
+- Không thực hiện thanh toán thật.
+- Không thay đổi tồn kho thật.
+- Không gửi dữ liệu ra ngoài.
+- Có nhãn Demo Environment rõ ràng.
+- Có cơ chế reset dữ liệu.
+
+Production không được tự động chuyển sang demo authentication khi backend không khả dụng.
+
+Khi backend gặp lỗi, hiển thị trạng thái degraded hoặc unavailable.
+
+Fail closed đối với chức năng nhạy cảm.
+
+---
+
+# 04. FIX ADMIN PERMISSION DEFAULTS
+
+Rà soát hàm resolveEffectiveAdminPermissions trong server/auth.ts.
+
+Audit phát hiện logic hiện tại có thể mặc định adminRole thành super_admin khi tài khoản role admin thiếu admin_role hoặc có giá trị none.
+
+Thay thế bằng nguyên tắc:
+
+- Deny by default.
+- Least privilege.
+- Explicit privilege assignment.
+- No implicit super administrator.
+- No automatic privilege escalation.
+
+Tài khoản admin thiếu cấu hình quyền phải bị giới hạn hoặc yêu cầu provisioning hợp lệ.
+
+Không tự động cấp quyền super_admin.
+
+Phân biệt rõ:
+
+- Missing permission configuration.
+- Explicit empty permissions.
+- Role preset permissions.
+- Custom permissions.
+- Revoked permissions.
+- Disabled account.
+
+Không tự động khôi phục role preset nếu người quản trị đã chủ động thu hồi toàn bộ quyền.
+
+Bổ sung migration an toàn cho tài khoản admin cũ.
+
+Không làm mất quyền của tài khoản quản trị hợp lệ đã được xác minh.
+
+Tạo regression tests cho:
+
+- Admin without admin_role.
+- Admin with admin_role none.
+- Unknown admin role.
+- Explicit empty permissions.
+- Malformed permission JSON.
+- Revoked administrator.
+- Disabled administrator.
+- Explicit super administrator.
+- Cross-company privilege escalation.
+
+---
+
+# 05. PRODUCTION SECRET ENFORCEMENT
+
+Rà soát cơ chế AUTH_SECRET hiện tại.
+
+Production phải yêu cầu session secret mạnh, ổn định và được cung cấp qua environment configuration.
+
+Không tự tạo secret ngẫu nhiên khi production khởi động nếu secret bắt buộc bị thiếu.
+
+Production startup phải fail safely hoặc vô hiệu hóa các chức năng phụ thuộc cho đến khi cấu hình hợp lệ.
+
+Development và automated tests có thể sử dụng secret tạm thời được phân tách rõ.
+
+Triển khai:
+
+- Environment schema validation.
+- Secret strength validation.
+- Secret rotation strategy.
+- Previous signing key support nếu phù hợp.
+- Session revocation.
+- Session expiration.
+- Device session management.
+- Logout invalidation.
+- Password-change session invalidation.
+
+Không ghi secrets ra log.
+
+Không commit secrets lên GitHub.
+
+Cập nhật .env.example và deployment documentation.
+
+---
+
+# 06. UNIFIED AUTHENTICATION AND SESSION MANAGEMENT
+
+Xây dựng Authentication Service dùng chung cho:
+
+- Website.
+- Customer Portal.
+- ERP.
+- POS.
+- B2B.
+- Admin.
+- AI Gateway.
+- Integration Hub.
+
+Đánh giá và hợp nhất các cơ chế authentication hiện tại.
+
+Không bắt buộc thay thế tất cả ngay nếu việc đó gây regression.
+
+Xác định identity source of truth.
+
+Tách authentication khỏi authorization.
+
+Triển khai session persistence bằng:
+
+- Redis.
+- Hoặc transactional database.
+- Hoặc managed identity provider phù hợp.
+
+Không sử dụng in-memory Map làm nguồn session chính thức trong production nhiều instance.
+
+Tạo interface để thay đổi session provider theo environment.
+
+Bổ sung:
+
+- Session ID.
+- User ID.
+- Tenant ID.
+- Company membership.
+- Role assignments.
+- Created at.
+- Last activity.
+- Expiration.
+- Revocation.
+- Device metadata.
+- Audit events.
+
+Kiểm thử session hoạt động đúng sau khi restart backend và giữa nhiều instance.
+
+---
+
+# 07. REMOVE LONG-LIVED TOKENS FROM SSE URL
+
+Rà soát endpoint:
+
+/api/erp/realtime/stream
+
+Không truyền long-lived bearer token trong query string.
+
+Ưu tiên:
+
+- Secure HttpOnly same-site cookies.
+- Authenticated fetch-based streaming.
+- Hoặc short-lived, narrowly scoped stream ticket.
+
+Nếu sử dụng stream ticket:
+
+- TTL ngắn.
+- Single-purpose.
+- Bound to user and tenant.
+- Revocable.
+- Không sử dụng làm REST API token.
+- Không ghi ticket vào access logs.
+
+Bổ sung tests xác minh token thông thường không thể sử dụng qua query string.
+
+Kiểm tra quyền truy cập realtime events theo tenant, company và role.
+
+---
+
+# 08. CENTRALIZED AUTHORIZATION
+
+Xây dựng Authorization Service dùng chung.
+
+Hỗ trợ:
+
+- RBAC.
+- Company membership.
+- Branch scope.
+- Department scope.
+- Resource ownership.
+- Action-level permissions.
+- Record-level permissions.
+- Field-level permissions khi cần.
+- Approval limits.
+- Segregation of duties.
+
+Chuẩn hóa permission keys:
+
+resource.action.scope
+
+Ví dụ:
+
+sales.order.read.company
+
+sales.order.approve.branch
+
+inventory.adjustment.approve.company
+
+finance.payment.approve.company
+
+Xây dựng Permission Registry.
+
+Rà soát toàn bộ Express endpoints và serverless API routes.
+
+Phân loại:
+
+- Public.
+- Authenticated.
+- Customer.
+- Employee.
+- Manager.
+- Administrator.
+- Integration Service.
+
+Mỗi endpoint phải có access policy rõ ràng.
+
+Không chỉ dựa vào việc ẩn nút hoặc menu trên frontend.
+
+Tạo automated authorization tests cho các endpoint nghiệp vụ quan trọng.
+
+---
+
+# 09. MULTI-TENANT AND MULTI-COMPANY ISOLATION
+
+Xây dựng nền móng dữ liệu đa công ty.
+
+Các thực thể:
+
+- Tenant.
+- Organization.
+- Legal Entity.
+- Company.
+- Business Unit.
+- Branch.
+- Department.
+- Warehouse.
+- Cost Center.
+- Profit Center.
+
+Không tin tenantId hoặc companyId do client cung cấp nếu chưa xác minh membership.
+
+Mọi truy vấn nghiệp vụ phải được giới hạn theo phạm vi quyền hợp lệ.
+
+Kiểm tra:
+
+- Direct API access.
+- Record ID access.
+- Search results.
+- Reports.
+- Excel exports.
+- File downloads.
+- Realtime events.
+- AI retrieval.
+- Background jobs.
+- Cached data.
+
+Tạo hai tenant test độc lập.
+
+Kiểm tra tenant A không thể đọc, sửa, xóa, export hoặc nhận realtime events của tenant B.
+
+---
+
+# 10. DEPENDENCY SECURITY REMEDIATION
+
+Chạy lại dependency audit với package manager thực tế của dự án.
+
+Kiểm tra các advisory hiện tại, không giả định số lượng và severity trong báo cáo cũ vẫn chính xác.
+
+Đặc biệt:
+
+- xlsx.
+- cross-spawn.
+- websocket-driver.
+- @grpc/grpc-js.
+- glob.
+- minimatch.
+- Các transitive dependencies.
+
+Rà soát tất cả nơi sử dụng xlsx@0.18.5.
+
+Đánh giá:
+
+- Phiên bản đã được vá từ nguồn đáng tin cậy.
+- ExcelJS.
+- Hoặc thư viện thay thế tương thích.
+
+Không thay thư viện chỉ để làm đẹp audit nếu gây lỗi nghiệp vụ.
+
+Bảo toàn:
+
+- Excel import.
+- Excel export.
+- Template download.
+- Master data import.
+- ERP reports.
+- Formatting.
+- Vietnamese text.
+- Date and number formats.
+
+Bổ sung:
+
+- File size limit.
+- Sheet count limit.
+- Row count limit.
+- Cell count limit.
+- MIME validation.
+- Archive expansion limits.
+- Formula handling policy.
+- CSV formula injection prevention.
+- Import timeout.
+- Validation preview.
+- Transactional import.
+- Import error report.
+
+Cập nhật lockfile.
+
+Chạy build, typecheck, tests và audit sau mỗi thay đổi dependency quan trọng.
+
+---
+
+# 11. DATABASE INVENTORY AND DATA OWNERSHIP
+
+Rà soát toàn bộ 207 SQLite tables được ghi nhận trong audit trước.
+
+Kiểm tra lại số lượng thực tế.
+
+Lập Data Dictionary cho tất cả bảng.
+
+Mỗi bảng có:
+
+- Table name.
+- Business domain.
+- Description.
+- Primary key.
+- Foreign keys.
+- Indexes.
+- Unique constraints.
+- Data owner.
+- Source of truth.
+- Tenant scope.
+- Retention policy.
+- Data sensitivity.
+- Read/write services.
+- Migration priority.
+
+Rà soát tất cả dữ liệu Firestore, SQLite, JSON files và localStorage.
+
+Tạo Source of Truth Matrix cho:
+
+- Identity.
+- Product.
+- SKU.
+- Price.
+- Customer.
+- Supplier.
+- Inventory.
+- Orders.
+- Payments.
+- Loyalty.
+- Finance.
+- Production.
+- Coffee lots.
+- Content.
+- Games.
+- User preferences.
+
+Không cho phép hai hệ thống cùng là authoritative writer của một nghiệp vụ nếu chưa có cơ chế đồng bộ và kiểm soát xung đột rõ ràng.
+
+---
+
+# 12. PRODUCTION DATABASE ARCHITECTURE
+
+Đánh giá hạ tầng triển khai hiện tại.
+
+Kiến trúc mục tiêu đề xuất:
+
+Frontend: React + Vite.
+
+Frontend hosting: Vercel.
+
+ERP backend: Persistent Node.js runtime hoặc backend architecture tương thích.
+
+Transactional database: PostgreSQL.
+
+Session and cache: Redis hoặc managed equivalent.
+
+Object storage: Managed object storage.
+
+Realtime: Authorized WebSocket/SSE.
+
+Background jobs: Persistent queue.
+
+Không bắt buộc sử dụng một nhà cung cấp cloud cụ thể.
+
+Nếu chưa có PostgreSQL credentials hoặc persistent host:
+
+- Tạo database adapter.
+- Tạo PostgreSQL schema.
+- Tạo migrations.
+- Tạo integration tests.
+- Duy trì SQLite development adapter.
+- Ghi rõ external configuration blocker.
+
+Không tuyên bố đã migrate production khi chưa thực hiện migration thật.
+
+Không sử dụng Vercel ephemeral filesystem làm nguồn lưu trữ ERP production.
+
+---
+
+# 13. MIGRATE ERP JSON PERSISTENCE
+
+Rà soát:
+
+- data/erp/*.json
+- erp-data/customer-ops-wave3.json
+- Các file ERP state khác.
+
+Xác định schema và nghiệp vụ của từng JSON file.
+
+Thiết kế transactional storage tương ứng.
+
+Bổ sung:
+
+- Stable record IDs.
+- Tenant ID.
+- Company ID.
+- Created at.
+- Updated at.
+- Version.
+- Foreign keys.
+- Audit trail.
+- Transaction support.
+
+Tạo migration tool hỗ trợ:
+
+- Dry run.
+- Validation.
+- Duplicate detection.
+- Record counts.
+- Checksums.
+- Error report.
+- Resume.
+- Rollback.
+
+Không xóa JSON gốc trước khi hoàn thành reconciliation và backup.
+
+Không thực hiện destructive production migration nếu chưa có phê duyệt.
+
+---
+
+# 14. SQLITE TO POSTGRESQL MIGRATION FRAMEWORK
+
+Xây dựng migration framework theo từng business domain.
+
+Thứ tự ưu tiên:
+
+1. Identity and authorization.
+2. Organization and company.
+3. Product and SKU.
+4. Customer and supplier.
+5. Warehouse and inventory.
+6. Orders and payments.
+7. Loyalty.
+8. Procurement.
+9. Production and roasting.
+10. Finance.
+11. Remaining ERP domains.
+
+Xử lý:
+
+- Integer IDs.
+- UUID.
+- Decimal precision.
+- Date and timezone.
+- Boolean values.
+- JSON fields.
+- Unique constraints.
+- Foreign keys.
+- Indexes.
+- Nullability.
+- Default values.
+
+Đối với số tiền:
+
+- Không sử dụng floating-point thiếu kiểm soát.
+- Sử dụng integer minor units hoặc decimal precision phù hợp.
+- Chuẩn hóa rounding policy.
+
+Tạo reconciliation report:
+
+- Source row count.
+- Target row count.
+- Missing records.
+- Duplicate records.
+- Failed records.
+- Monetary totals.
+- Inventory totals.
+- Referential integrity.
+- Checksums.
+
+---
+
+# 15. REMOVE PRODUCTION DATA FROM PUBLIC REPOSITORY
+
+Kiểm tra các database đang được theo dõi trong Git:
+
+- data/roar_coffee.db
+- data/roar-coffee.sqlite
+- ERP JSON state.
+- public/erp-seed.
+
+Phân loại:
+
+- Synthetic seed.
+- Demo data.
+- Development fixture.
+- Production data.
+- Unknown origin.
+
+Không xuất nội dung nhạy cảm vào báo cáo.
+
+Nếu có production data:
+
+- Ngăn việc đóng gói vào public assets.
+- Tạo secure backup.
+- Đề xuất loại bỏ khỏi Git tracking.
+- Cập nhật .gitignore.
+- Đề xuất lịch sử Git remediation nếu cần.
+- Yêu cầu owner phê duyệt trước khi rewrite history.
+
+Không tự ý xóa dữ liệu.
+
+Không force push.
+
+Tạo synthetic fixtures riêng phục vụ automated testing.
+
+---
+
+# 16. TRANSACTIONAL INVENTORY LEDGER
+
+Rà soát các module tồn kho hiện hữu.
+
+Xây dựng hoặc chuẩn hóa Inventory Ledger dùng chung.
+
+Mỗi movement có:
+
+- Movement ID.
+- Tenant ID.
+- Company ID.
+- Warehouse ID.
+- Location ID.
+- SKU ID.
+- Batch ID.
+- Movement type.
+- Quantity.
+- Unit of measure.
+- Reference type.
+- Reference ID.
+- Transaction ID.
+- Idempotency key.
+- Timestamp.
+- Created by.
+- Approval status.
+
+Hỗ trợ:
+
+- Purchase receipt.
+- Sales issue.
+- Transfer.
+- Production consumption.
+- Production receipt.
+- Reservation.
+- Reservation release.
+- Return.
+- Adjustment.
+- Waste.
+- Quarantine.
+- Quality release.
+
+Phân biệt:
+
+- On-hand.
+- Reserved.
+- Available.
+- In-transit.
+- Quarantine.
+- Damaged.
+
+Đảm bảo concurrent orders không bán vượt số lượng khả dụng.
+
+Bổ sung concurrency tests.
+
+---
+
+# 17. TRANSACTIONAL ORDER AND PAYMENT
+
+Rà soát toàn bộ luồng order hiện hữu.
+
+Chuẩn hóa Order State Machine.
+
+Các trạng thái phải được kiểm soát bằng transition rules.
+
+Ví dụ:
+
+Draft → Pending Payment → Confirmed → Processing → Fulfilled → Delivered.
+
+Các nhánh:
+
+- Cancelled.
+- Payment Failed.
+- Refunded.
+- Partially Refunded.
+- Returned.
+
+Payment phải có ledger và reconciliation.
+
+Triển khai:
+
+- Webhook signature verification.
+- Idempotency.
+- Duplicate event prevention.
+- Payment reference matching.
+- Amount validation.
+- Currency validation.
+- Order ownership validation.
+- Retry handling.
+- Out-of-order event handling.
+- Refund controls.
+
+Không đánh dấu paid chỉ dựa trên client state.
+
+Không ghi nhận doanh thu nhiều lần.
+
+Không trừ tồn kho nhiều lần.
+
+Không cộng điểm thưởng nhiều lần.
+
+---
+
+# 18. UNIFIED LOYALTY AND WALLET LEDGER
+
+Rà soát tất cả logic loyalty, wallet, referral, vouchers và game rewards.
+
+Loại bỏ production reliance vào localStorage balances.
+
+Tạo authoritative server-side ledger.
+
+Mỗi transaction có:
+
+- Customer ID.
+- Transaction ID.
+- Source event.
+- Reward type.
+- Amount.
+- Expiration.
+- Reference.
+- Idempotency key.
+- Approval status.
+- Timestamp.
+
+Bổ sung:
+
+- Atomic redemption.
+- Duplicate reward prevention.
+- Negative balance prevention.
+- Reversal.
+- Expiry processing.
+- Fraud detection rules.
+- Reward reconciliation.
+
+Kiểm thử đồng thời nhiều yêu cầu redeem.
+
+Không tự động quy đổi loyalty points thành tiền thật.
+
+---
+
+# 19. EVENT OUTBOX AND BUSINESS CONSISTENCY
+
+Xây dựng transactional outbox hoặc cơ chế tương đương.
+
+Các event ưu tiên:
+
+- OrderCreated.
+- PaymentConfirmed.
+- StockReserved.
+- StockReleased.
+- GoodsReceived.
+- ProductionCompleted.
+- InventoryAdjusted.
+- LoyaltyEarned.
+- LoyaltyRedeemed.
+- InvoicePosted.
+
+Mỗi event có:
+
+- Event ID.
+- Tenant ID.
+- Event type.
+- Schema version.
+- Correlation ID.
+- Idempotency key.
+- Payload.
+- Created at.
+- Processing status.
+- Retry count.
+
+Bổ sung:
+
+- Retry with backoff.
+- Dead-letter handling.
+- Consumer idempotency.
+- Monitoring.
+- Reconciliation.
+- Controlled replay.
+
+Không để lỗi loyalty hoặc email làm ghi nhận lại đơn hàng đã thành công.
+
+---
+
+# 20. AI API SECURITY AND COST CONTROL
+
+Rà soát:
+
+- api/erp-ai-scan.ts
+- api/barista-vision.ts
+- api/ai/chat.ts
+- Các AI endpoints còn lại.
+
+Xây dựng shared AI security middleware.
+
+Triển khai:
+
+- Authentication theo loại endpoint.
+- Authorization.
+- Per-user quota.
+- Per-tenant quota.
+- Distributed rate limiting.
+- Request size limits.
+- MIME validation.
+- Timeout.
+- Safe error handling.
+- Prompt injection protection.
+- Tool permission checks.
+- Token usage tracking.
+- Cost budget.
+- Audit logging.
+
+Không coi in-memory rate limiting là giải pháp production hoàn chỉnh cho serverless nhiều instance.
+
+Phân biệt public customer AI và internal ERP AI.
+
+ERP AI không được truy cập dữ liệu ngoài tenant hoặc quyền người dùng.
+
+Không cho phép AI tự động ghi sổ kế toán, thanh toán, sửa tồn kho hoặc cấp quyền.
+
+---
+
+# 21. SECURITY HEADERS AND FRONTEND HARDENING
+
+Rà soát security headers hiện có.
+
+Triển khai Content Security Policy phù hợp với:
+
+- Firebase.
+- Gemini API architecture.
+- Maps.
+- Media.
+- PWA.
+- WebSocket.
+- Payment integration.
+- Embedded content.
+
+Ưu tiên report-only trước khi enforce nếu có nguy cơ gây regression.
+
+Rà soát tất cả:
+
+- innerHTML.
+- dangerouslySetInnerHTML.
+- HTML rendering.
+- Print templates.
+- User-generated content.
+- SVG uploads.
+- URL redirects.
+
+Sử dụng sanitizer được duy trì và kiểm thử phù hợp.
+
+Không chỉ dựa trên danh sách loại bỏ một vài HTML tags.
+
+Kiểm tra URL protocols và DOM insertion contexts.
+
+---
+
+# 22. FIRESTORE SECURITY VERIFICATION
+
+Firestore rules lint thành công không đồng nghĩa với authorization đã được kiểm chứng.
+
+Tạo Firestore emulator tests nếu môi trường hỗ trợ.
+
+Kiểm thử:
+
+- Unauthenticated access.
+- Customer ownership.
+- Admin access.
+- Cross-user access.
+- Cross-company access.
+- Privilege escalation.
+- Invalid writes.
+- Protected fields.
+- Query authorization.
+
+Rà soát bootstrap admin identities.
+
+Không cấp quyền production chỉ dựa trên một email do client tự khai báo.
+
+---
+
+# 23. MASTER DATA FOUNDATION
+
+Bắt đầu triển khai Master Data Hub giai đoạn nền móng.
+
+Ưu tiên 20 nhóm:
+
+MD01 – Tenant.
+
+MD02 – Company.
+
+MD03 – Branch.
+
+MD04 – Department.
+
+MD05 – User.
+
+MD06 – Role.
+
+MD07 – Permission.
+
+MD08 – Customer.
+
+MD09 – Supplier.
+
+MD10 – Product.
+
+MD11 – SKU.
+
+MD12 – Barcode.
+
+MD13 – Unit of Measure.
+
+MD14 – Warehouse.
+
+MD15 – Warehouse Location.
+
+MD16 – Batch and Lot.
+
+MD17 – Price List.
+
+MD18 – Sales Channel.
+
+MD19 – Payment Method.
+
+MD20 – Chart of Accounts.
+
+Tái sử dụng các bảng và services hiện hữu.
+
+Không tạo bảng trùng chỉ để đáp ứng danh sách.
+
+Mỗi master data phải có stable ID, business code, status, ownership và audit history.
+
+Tạo API contract và validation schemas.
+
+---
+
+# 24. COFFEE DATA MODEL CONSOLIDATION
+
+Rà soát các bảng và module liên quan:
+
+- roast_batches.
+- erp_roast_batches.
+- Green coffee inventory.
+- Coffee origin.
+- Coffee grade.
+- Processing method.
+- Roast profile.
+- Blend formula.
+- Recipe.
+- Packaging BOM.
+- Finished product.
+- Quality inspection.
+
+Xác định các bảng trùng chức năng.
+
+Không hợp nhất bằng cách xóa bảng tùy tiện.
+
+Tạo mapping và migration.
+
+Chuẩn hóa traceability model:
+
+Origin → Supplier → Green Lot → Roast Batch → Blend Batch → Packaging Batch → Finished SKU → Customer Order.
+
+Bảo toàn công thức, giá bán và thông tin sản phẩm ROAR Coffee đã được phê duyệt.
+
+---
+
+# 25. BACKUP AND DISASTER RECOVERY
+
+Xây dựng backup strategy.
+
+Bao gồm:
+
+- Database backup.
+- ERP state backup.
+- Configuration backup.
+- Object storage backup.
+- Migration backup.
+- Recovery documentation.
+
+Xác định:
+
+- RPO.
+- RTO.
+- Backup frequency.
+- Retention.
+- Encryption.
+- Access controls.
+- Restore procedure.
+
+Thực hiện restore test trên môi trường test.
+
+Không tuyên bố backup thành công chỉ vì file backup tồn tại.
+
+---
+
+# 26. PRODUCTION DEPLOYMENT ARCHITECTURE
+
+Rà soát:
+
+- vercel.json.
+- server.ts.
+- server/db.ts.
+- package.json.
+- Build scripts.
+- Runtime configuration.
+- API rewrites.
+- PWA configuration.
+- WebSocket configuration.
+
+Xác minh tất cả API routes có backend runtime thực tế trong môi trường triển khai.
+
+Kiểm tra:
+
+- Cold starts.
+- Process restart.
+- Persistent storage.
+- Concurrent requests.
+- Background jobs.
+- Session continuity.
+- API routing.
+- Health checks.
+- Environment variables.
+
+Tạo deployment architecture diagram.
+
+Phân biệt frontend hosting với backend hosting.
+
+Không tự động chuyển production traffic.
+
+---
+
+# 27. VERSION MANAGEMENT
+
+Đồng bộ version metadata.
+
+Hiện tài liệu ghi 4.0.0-alpha.1 nhưng package.json vẫn ghi 2.6.0.
+
+Xác định version strategy phù hợp.
+
+Nếu version package.json là application release version, cập nhật thành 4.0.0-alpha.2 sau khi vượt qua release gate tương ứng.
+
+Nếu package version có mục đích khác, giải thích rõ.
+
+Tạo centralized application version metadata.
+
+Hiển thị version trong Admin System Information.
+
+Cập nhật:
+
+- CHANGELOG.md.
+- Release notes.
+- Build metadata.
+- Status JSON.
+- Git commit reference khi khả dụng.
+
+---
+
+# 28. AUTOMATED TESTING EXPANSION
+
+Giữ lại toàn bộ 10 baseline tests hiện hữu.
+
+Bổ sung tests cho:
+
+A. Security
+
+- Missing production secret.
+- Invalid session.
+- Session revocation.
+- Missing admin role.
+- Empty admin permissions.
+- Cross-tenant access.
+- Unauthorized API.
+- Unauthorized AI.
+- Malformed input.
+- Rate limiting.
+
+B. Database
+
+- Migration dry run.
+- Migration rollback.
+- Duplicate detection.
+- Foreign key integrity.
+- Transaction rollback.
+- Concurrent writes.
+- Persistent sessions.
+
+C. Commerce
+
+- Product pricing.
+- Promotion validation.
+- Stock reservation.
+- Concurrent checkout.
+- Duplicate payment webhook.
+- Order cancellation.
+- Refund.
+- Return.
+- Order reconciliation.
+
+D. ERP
+
+- Purchase order.
+- Goods receipt.
+- Warehouse transfer.
+- Inventory adjustment.
+- Production order.
+- Roast batch.
+- Batch traceability.
+- Company isolation.
+
+E. Loyalty
+
+- Earn points.
+- Duplicate reward.
+- Redeem points.
+- Concurrent redemption.
+- Expiration.
+- Reversal.
+
+F. Deployment
+
+- Health endpoint.
+- Readiness endpoint.
+- API routing.
+- Environment validation.
+- Production startup.
+- Backup restore.
+
+Mục tiêu là kiểm thử đầy đủ các acceptance criteria quan trọng.
+
+Không tạo test vô nghĩa chỉ để tăng số lượng.
+
+Bổ sung Playwright E2E cho các luồng quan trọng nếu môi trường hỗ trợ.
+
+---
+
+# 29. CI/CD AND QUALITY GATES
+
+Tạo GitHub Actions workflow hoặc CI tương thích.
+
+Pipeline:
+
+1. Install dependencies.
+2. Typecheck.
+3. Lint.
+4. Unit tests.
+5. Integration tests.
+6. Database migration validation.
+7. Security audit.
+8. Secret scanning.
+9. Production build.
+10. E2E tests.
+11. Release readiness report.
+
+Không tự động deploy production.
+
+Nếu AI Studio không có .git metadata:
+
+- Tạo workflow files.
+- Tạo patch và documentation.
+- Ghi rõ owner cần sync GitHub.
+- Không giả vờ đã tạo branch hoặc commit.
+
+---
+
+# 30. OBSERVABILITY
+
+Triển khai structured logging.
+
+Mỗi request quan trọng có correlation ID.
+
+Theo dõi:
+
+- Authentication failures.
+- Authorization failures.
+- Payment failures.
+- Duplicate events.
+- Inventory conflicts.
+- Database errors.
+- AI cost.
+- Queue backlog.
+- Integration failures.
+
+Không ghi:
+
+- Passwords.
+- Session tokens.
+- API keys.
+- Full payment credentials.
+- Dữ liệu cá nhân không cần thiết.
+
+Tạo health checks phân biệt:
+
+- Liveness.
+- Readiness.
+- Database health.
+- Session store health.
+- Queue health.
+- Integration health.
+
+---
+
+# 31. DOCUMENTATION AND AUDIT EVIDENCE
+
+Tạo hoặc cập nhật:
+
+docs/ROAR_V4_EXECUTION_STATE.md
+
+docs/ROAR_V4_PRODUCTION_READINESS.md
+
+docs/ROAR_V4_ARCHITECTURE.md
+
+docs/ROAR_V4_SECURITY.md
+
+docs/ROAR_V4_PERMISSION_MATRIX.md
+
+docs/ROAR_V4_DATABASE_SCHEMA.md
+
+docs/ROAR_V4_DATA_DICTIONARY.md
+
+docs/ROAR_V4_SOURCE_OF_TRUTH_MATRIX.md
+
+docs/ROAR_V4_MIGRATION_GUIDE.md
+
+docs/ROAR_V4_RECONCILIATION_REPORT.md
+
+docs/ROAR_V4_BACKUP_RESTORE.md
+
+docs/ROAR_V4_DEPLOYMENT_GUIDE.md
+
+docs/ROAR_V4_TEST_REPORT.md
+
+docs/ROAR_V4_ROUND02_REPORT.md
+
+docs/ROAR_V4_NEXT_ROADMAP.md
+
+docs/roar-v4-status.json
+
+Mỗi finding phải có:
+
+- Finding ID.
+- Severity.
+- Affected file.
+- Affected function.
+- Description.
+- Root cause.
+- Fix implemented.
+- Test evidence.
+- Remaining risk.
+- Status.
+
+Không ghi thông tin nhạy cảm trong tài liệu audit.
+
+---
+
+# 32. ALPHA 2 ACCEPTANCE CRITERIA
+
+Chỉ đánh dấu Alpha 2 hoàn thành khi các tiêu chí tương ứng đã được xác minh:
+
+AC01 – Không còn hardcoded demo passwords trong production bundle.
+
+AC02 – Không có implicit super administrator.
+
+AC03 – Production secret validation hoạt động.
+
+AC04 – Session persistence architecture được triển khai hoặc có external blocker rõ ràng.
+
+AC05 – Không còn long-lived bearer token trong SSE URL.
+
+AC06 – Authorization tests cho các nghiệp vụ quan trọng.
+
+AC07 – Tenant isolation tests.
+
+AC08 – Dependency vulnerabilities được xử lý hoặc có mitigation được giải thích.
+
+AC09 – Data Dictionary được tạo.
+
+AC10 – Source of Truth Matrix được tạo.
+
+AC11 – PostgreSQL migration framework được triển khai và kiểm thử.
+
+AC12 – ERP JSON migration framework được triển khai và kiểm thử.
+
+AC13 – Transactional inventory tests.
+
+AC14 – Duplicate payment prevention tests.
+
+AC15 – Loyalty ledger consistency tests.
+
+AC16 – AI security and quota controls.
+
+AC17 – Firestore authorization tests.
+
+AC18 – Backup restore test.
+
+AC19 – CI workflow được tạo và có kết quả khi môi trường hỗ trợ.
+
+AC20 – Typecheck passed.
+
+AC21 – Build passed.
+
+AC22 – Regression tests passed.
+
+AC23 – Production readiness report cập nhật.
+
+AC24 – Không làm mất chức năng hợp lệ hiện hữu.
+
+AC25 – Version metadata nhất quán.
+
+Các tiêu chí bị blocker không được tính là passed.
+
+---
+
+# 33. FEATURE PRESERVATION
+
+Bảo toàn toàn bộ hệ sinh thái hiện hữu:
+
+- Website.
+- Shop.
+- B2B.
+- ERP.
+- POS.
+- WMS.
+- CRM.
+- DMS.
+- Roastery.
+- Coffee Tools.
+- Coffee Lab.
+- Academy.
+- Nutrition.
+- Gift Studio.
+- Membership.
+- Loyalty.
+- Community.
+- Games.
+- SocialFlow.
+- Market News.
+- Journal.
+- AI features.
+- Executive dashboards.
+
+Không xóa hoặc thay thế các chức năng đang hoạt động bằng placeholder.
+
+Nếu phát hiện chức năng không hoạt động, ghi nhận và sửa theo priority.
+
+---
+
+# 34. EXECUTION ORDER
+
+Thực hiện theo thứ tự:
+
+Phase A – Security P0.
+
+Phase B – Authentication and Authorization.
+
+Phase C – Dependency Security.
+
+Phase D – Database Foundation.
+
+Phase E – Transactional Business Integrity.
+
+Phase F – Master Data Foundation.
+
+Phase G – Automated Testing.
+
+Phase H – CI/CD and Observability.
+
+Phase I – Documentation and Release Verification.
+
+Không mở rộng thêm các module lớn trước khi xử lý các vấn đề nền tảng.
+
+Nếu giới hạn môi trường hoặc context, lưu trạng thái chi tiết để tiếp tục chính xác từ công việc đang thực hiện.
+
+---
+
+# 35. FINAL DELIVERABLE
+
+Khi kết thúc vòng nâng cấp, cung cấp:
+
+1. Executive summary.
+2. Files changed.
+3. Security findings resolved.
+4. Remaining security findings.
+5. Database architecture changes.
+6. Migration implementation status.
+7. Authentication changes.
+8. Authorization changes.
+9. Master Data implementation.
+10. Transactional integrity improvements.
+11. Automated test results.
+12. Build results.
+13. Dependency audit results.
+14. Deployment requirements.
+15. External configuration requirements.
+16. Remaining blockers.
+17. Alpha 2 acceptance criteria results.
+18. Rollback plan.
+19. Next sprint backlog.
+20. Recommended Alpha 3 roadmap.
+
+Phân biệt rõ:
+
+- Implemented and verified.
+- Implemented but not verified.
+- Partial.
+- Planned.
+- Blocked.
+- Requires external configuration.
+
+Không tự đánh giá production ready khi vẫn còn Critical hoặc High findings chưa xử lý thuộc phạm vi kiểm tra.
+
+Không tự ý deploy production.
+
+---
+
+# FINAL COMMAND
+
+Continue implementation immediately.
+
+Read the existing repository.
+
+Validate the previous upgrade.
+
+Fix the independently identified issues.
+
+Implement the Secure Enterprise Data Foundation.
+
+Preserve all valid ROAR Coffee features.
+
+Run real tests.
+
+Update audit evidence.
+
+Prepare the codebase for independent GitHub Audit Round 02.
+
+Target Release:
+
+ROAR DOS 4.0.0-alpha.2
+
+Secure Enterprise Data Foundation.
+
+One Brand.
+
+One Platform.
+
+One Connected Ecosystem.
+
+BEGIN IMPLEMENTATION NOW.

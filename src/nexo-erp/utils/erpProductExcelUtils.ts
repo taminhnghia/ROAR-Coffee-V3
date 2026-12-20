@@ -1,4 +1,8 @@
 import * as XLSX from 'xlsx';
+import {
+  validateSpreadsheetBuffer,
+  validateWorkbookBounds,
+} from '../../lib/excelSecurity';
 import type {
   ErpProductMaster,
   ErpProductSalesChannel,
@@ -352,6 +356,10 @@ function parseFnbStation(raw: unknown): ErpProductMaster['posFnbStation'] {
 }
 
 export function parseProductsFromStandardExcel(buffer: ArrayBuffer): ProductExcelParseResult {
+  const bufCheck = validateSpreadsheetBuffer(buffer);
+  if (!bufCheck.ok) {
+    return { validRows: [], errors: [{ rowNumber: 1, reason: bufCheck.reason || 'File Excel không hợp lệ.' }], totalRows: 0 };
+  }
   const wb = XLSX.read(buffer, { type: 'array' });
   const sheetName =
     wb.SheetNames.find((n) => normKey(n).includes('sanpham') || normKey(n).includes('product')) ||
@@ -361,6 +369,11 @@ export function parseProductsFromStandardExcel(buffer: ArrayBuffer): ProductExce
   }
   const ws = wb.Sheets[sheetName];
   const rawObjects = XLSX.utils.sheet_to_json<Record<string, unknown>>(ws, { defval: '' });
+  const colCount = rawObjects[0] ? Object.keys(rawObjects[0]).length : 0;
+  const boundsCheck = validateWorkbookBounds(wb.SheetNames.length, rawObjects.length, rawObjects.length * colCount);
+  if (!boundsCheck.ok) {
+    return { validRows: [], errors: [{ rowNumber: 1, reason: boundsCheck.reason || 'File Excel vượt giới hạn an toàn.' }], totalRows: rawObjects.length };
+  }
 
   const validRows: ParsedExcelProductRow[] = [];
   const errors: Array<{ rowNumber: number; reason: string }> = [];
