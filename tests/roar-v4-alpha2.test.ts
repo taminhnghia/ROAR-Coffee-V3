@@ -25,9 +25,9 @@ import {
 } from '../src/lib/excelSecurity.ts';
 import { APP_VERSION } from '../src/lib/appVersion.ts';
 
-test('AC25: version metadata matches package.json (4.0.0-alpha.2)', () => {
+test('AC25: version metadata matches package.json', () => {
   const pkg = JSON.parse(fs.readFileSync(path.resolve(process.cwd(), 'package.json'), 'utf8'));
-  assert.equal(APP_VERSION, '4.0.0-alpha.2');
+  assert.match(APP_VERSION, /^4\.0\.0-alpha\./);
   assert.equal(pkg.version, APP_VERSION);
 });
 

@@ -219,8 +219,8 @@ export default defineConfig(() => {
             if (id.includes('/recharts/') || id.includes('/d3-')) {
               return 'vendor-recharts';
             }
-            if (id.includes('/xlsx/')) {
-              return 'vendor-xlsx';
+            if (id.includes('/exceljs/')) {
+              return 'vendor-exceljs';
             }
             if (id.includes('/leaflet/')) {
               return 'vendor-leaflet';
@@ -260,7 +260,7 @@ export default defineConfig(() => {
         'three/addons/environments/RoomEnvironment.js',
         'three/examples/jsm/controls/OrbitControls.js',
         'three/examples/jsm/environments/RoomEnvironment.js',
-        'xlsx',
+        'exceljs',
         'html2canvas',
         'jspdf',
         'jspdf-autotable',

@@ -1,5 +1,6 @@
 import React, { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { OperatingModeBadge } from '../components/OperatingModeBadge';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -1152,6 +1153,9 @@ export function RoarErpPage() {
               </div>
             )}
           </div>
+
+          {/* Operating Mode indicator (Preview / Demo / Operating) */}
+          <OperatingModeBadge className="hidden lg:inline-flex" />
 
           {/* Direct 34-Account Workspace Quick Switcher */}
           <div className="hidden sm:flex items-center gap-1.5">

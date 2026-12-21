@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import * as XLSX from 'xlsx';
+import * as XLSX from '../../../lib/spreadsheetService';
 import {
   ArrowRight,
   CheckCircle2,

@@ -719,7 +719,7 @@ export const ErpMasterSetupPanel: React.FC<ErpMasterSetupPanelProps> = ({
     setNotice(null);
     try {
       const buf = await file.arrayBuffer();
-      const parsed = parseProductsFromStandardExcel(buf);
+      const parsed = await parseProductsFromStandardExcel(buf);
       setExcelFileName(file.name);
       setExcelImportPreview(parsed);
       if (parsed.validRows.length === 0) {

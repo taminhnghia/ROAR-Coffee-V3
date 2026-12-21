@@ -1,4 +1,4 @@
-import * as XLSX from 'xlsx';
+import * as XLSX from '../../lib/spreadsheetService';
 import type {
   ErpPurchaseVatInvoice,
   ErpSuiteState,

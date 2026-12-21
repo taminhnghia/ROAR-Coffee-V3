@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import * as XLSX from 'xlsx';
+import * as XLSX from '../../../lib/spreadsheetService';
 import {
   AlertTriangle,
   ArrowRightLeft,
@@ -772,7 +772,7 @@ export const ErpRoasteryAndTreasuryProPanel: React.FC<ErpRoasteryAndTreasuryProP
     if (!file) return;
     try {
       const buf = await file.arrayBuffer();
-      const wb = XLSX.read(buf, { type: 'array' });
+      const wb = await XLSX.parseSpreadsheetBuffer(buf);
       const sheet = wb.Sheets[wb.SheetNames[0]];
       const json = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, { defval: '' });
       const parsed = json

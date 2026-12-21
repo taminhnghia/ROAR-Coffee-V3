@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   verify:
-    name: Typecheck, Tests, Rules Lint & Build
+    name: Typecheck, Tests, Rules Lint, Audit & Build
     runs-on: ubuntu-latest
     timeout-minutes: 15
 
@@ -19,27 +19,55 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Node.js 22
+      - name: Setup Node.js 22 (runtime & native better-sqlite3 ABI)
         uses: actions/setup-node@v4
         with:
           node-version: '22'
-          cache: 'npm'
 
-      - name: Install dependencies
-        run: npm ci
+      - name: Setup Bun (matches bun.lock — single lockfile policy)
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.5'
+
+      - name: Verify single lockfile policy
+        run: |
+          if [ ! -f bun.lock ]; then
+            echo "ERROR: bun.lock is missing."
+            exit 1
+          fi
+          if [ -f package-lock.json ] || [ -f yarn.lock ] || [ -f pnpm-lock.yaml ]; then
+            echo "ERROR: Conflicting lockfile detected alongside bun.lock."
+            exit 1
+          fi
+
+      - name: Install dependencies (frozen bun.lock)
+        run: bun install --frozen-lockfile
+
+      - name: Verify native better-sqlite3 compatibility on Node 22
+        run: |
+          node -e "import('better-sqlite3').then(m => { const db = new m.default(':memory:'); const r = db.prepare('SELECT 1 AS ok').get(); if (r?.ok !== 1) process.exit(1); db.close(); console.log('better-sqlite3 Node', process.version, 'OK'); })"
+
+      - name: Verify SQLite DB integrity & reconciliation (read-only)
+        run: |
+          bun run db:validate
+          bun run db:reconcile
 
       - name: TypeScript typecheck
-        run: npm run lint
+        run: bun run lint
 
-      - name: Run automated test suite
-        run: npm test
+      - name: Run automated test suite (incl. E2E API + isolated SQLite DB)
+        run: bun run test
 
       - name: Lint Firestore security rules
-        run: npx eslint firestore.rules
+        run: bunx eslint firestore.rules
 
-      - name: Dependency audit (non-blocking report)
+      - name: Dependency audit (non-blocking summary until transitive dev deps patch)
         continue-on-error: true
-        run: npm audit --audit-level=high
+        run: bun audit
 
       - name: Production Vite build
-        run: npm run build
+        run: bun run build
+
+      - name: Verify Node 22 production server module graph loads cleanly
+        run: |
+          node -e "Promise.all([import('./server/auth.ts'), import('./server/services/roarDomainServices.ts'), import('./server/services/registerAlpha3StableRoutes.ts')]).then(() => console.log('Node 22 start-path imports OK'))"

@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import * as XLSX from 'xlsx';
+import * as XLSX from '../lib/spreadsheetService';
 import {
   ArrowRight,
   Award,
@@ -582,7 +582,7 @@ export const RoarGiftHubPage: React.FC<RoarGiftHubPageProps> = ({ section }) => 
     setCorpFileName(file.name);
     try {
       const buffer = await file.arrayBuffer();
-      const workbook = XLSX.read(buffer, { type: 'array' });
+      const workbook = await XLSX.parseSpreadsheetBuffer(buffer);
       const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
       const rawRows = XLSX.utils.sheet_to_json<Record<string, any>>(firstSheet, { defval: '' });
       const parsed: CorporateBatchRow[] = rawRows.slice(0, 500).map((row, idx) => {

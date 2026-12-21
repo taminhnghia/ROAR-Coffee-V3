@@ -1,46 +1,59 @@
 {
   "product": "ROAR COFFEE — ROAR DOS",
-  "version": "4.0.0-alpha.2",
-  "previousVersion": "4.0.0-alpha.1",
-  "stage": "alpha",
-  "codename": "Secure Enterprise Data Foundation",
-  "updatedAt": "2026-12-20T09:51:00Z",
+  "tagline": "ROAR Coffee – Khơi bản lĩnh. Đậm chất riêng.",
+  "version": "4.0.0-alpha.3-stable",
+  "previousVersion": "4.0.0-alpha.2",
+  "stage": "alpha-stable",
+  "codename": "Alpha 3 Stable Operating Release",
+  "updatedAt": "2026-12-21T08:12:00Z",
   "productionReady": false,
+  "strategy": "functional-first-stability-first-low-cost-deferred-infrastructure",
+  "packageManager": "bun",
+  "lockfile": "bun.lock",
   "gates": {
+    "ciWorkflowFix": "pass_local_verified_pending_github_push",
+    "betterSqlite3Node22": "pass",
     "typecheck": "pass",
-    "unitAndIntegrationTests": { "status": "pass", "passed": 18, "total": 18 },
+    "unitAndE2eTests": { "status": "pass", "passed": 23, "total": 23 },
     "firestoreRulesLint": "pass",
     "viteBuild": "pass",
+    "node22StartPathImports": "pass",
     "hardcodedPasswordAudit": { "status": "pass", "matches": 0 },
-    "liveSmokeChecks": { "status": "pass", "passed": 7, "total": 7 },
-    "sqliteBackupRestore": { "status": "pass", "integrityCheck": "ok" },
+    "xlsxRemoved": true,
+    "dbValidate": { "status": "pass", "integrity": "ok", "foreignKeyViolations": 0, "duplicateSkus": 0 },
+    "dbReconcile": { "status": "pass", "negativeStock": 0, "negativeWallet": 0, "negativePoints": 0, "orphanItems": 0 },
     "dependencyAudit": {
       "status": "warnings",
+      "tool": "bun audit",
       "total": 14,
       "critical": 1,
-      "high": 8,
-      "moderate": 4,
-      "low": 1
+      "high": 7,
+      "moderate": 5,
+      "low": 1,
+      "note": "Direct vulnerable dependency xlsx@0.18.5 removed; remaining advisories are transitive (cross-spawn Windows-only, firebase grpc/ws, exceljs unzipper/uuid/glob/minimatch)."
     },
-    "postgresqlRuntime": "not_connected",
-    "gitBranchPush": "blocked_no_git_repo"
+    "deferredInfrastructure": true,
+    "gitBranchPush": "blocked_no_git_repo_in_sandbox"
   },
   "dataSnapshot": {
     "sqliteDb": "data/roar_coffee.db",
-    "dictionaryTables": 206,
-    "columns": 2445,
-    "rows": 1687,
-    "foreignKeys": 96,
-    "indexes": 202,
-    "alpha2SecurityTables": ["erp_sessions", "erp_sse_tickets", "revoked_session_jtis"],
-    "erpJsonFilesScanned": 4,
-    "erpJsonRecords": 212,
-    "erpJsonDuplicateIds": 0,
-    "orphanUntouched": "data/roar-coffee.sqlite"
+    "tables": 214,
+    "totalRows": 1688,
+    "sizeBytes": 3604480,
+    "masterDataGroupsDocumented": 19,
+    "alpha3StableTables": [
+      "roar_domain_outbox",
+      "roar_order_idempotency",
+      "roar_inventory_reservations",
+      "roar_payment_ledger",
+      "roar_loyalty_order_guards"
+    ]
   },
   "requiredOperatorActions": [
-    "Set AUTH_SECRET (>= 32 random chars) in production Secrets panel",
-    "Keep ROAR_ERP_DISABLE_DEMO_SWITCH=true in production",
-    "Sync workspace to GitHub to run .github/workflows/roar-dos-ci.yml on feature/roar-dos-v4"
+    "Sync workspace to GitHub and verify .github/workflows/roar-dos-ci.yml passes on GitHub Actions",
+    "Set AUTH_SECRET (>= 32 random chars) in production environment variables",
+    "Set ROAR_ERP_DISABLE_DEMO_SWITCH=true in production",
+    "Mount persistent disk (ROAR_DATA_DIR) before enabling Operating Mode with real transactions",
+    "Populate verified product COGS before enabling net-profit reporting"
   ]
 }

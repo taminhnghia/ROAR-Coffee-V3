@@ -1,4 +1,4 @@
-import * as XLSX from 'xlsx';
+import * as XLSX from '../../lib/spreadsheetService';
 import type { ErpSuiteState } from '../types/erpTypes';
 import {
   ERP_PRINT_PREVIEW_EVENT,

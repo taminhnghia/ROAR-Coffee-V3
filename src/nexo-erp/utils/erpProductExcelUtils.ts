@@ -1,4 +1,4 @@
-import * as XLSX from 'xlsx';
+import * as XLSX from '../../lib/spreadsheetService';
 import {
   validateSpreadsheetBuffer,
   validateWorkbookBounds,
@@ -355,12 +355,12 @@ function parseFnbStation(raw: unknown): ErpProductMaster['posFnbStation'] {
   return 'bar';
 }
 
-export function parseProductsFromStandardExcel(buffer: ArrayBuffer): ProductExcelParseResult {
+export async function parseProductsFromStandardExcel(buffer: ArrayBuffer): Promise<ProductExcelParseResult> {
   const bufCheck = validateSpreadsheetBuffer(buffer);
   if (!bufCheck.ok) {
     return { validRows: [], errors: [{ rowNumber: 1, reason: bufCheck.reason || 'File Excel không hợp lệ.' }], totalRows: 0 };
   }
-  const wb = XLSX.read(buffer, { type: 'array' });
+  const wb = await XLSX.parseSpreadsheetBuffer(buffer);
   const sheetName =
     wb.SheetNames.find((n) => normKey(n).includes('sanpham') || normKey(n).includes('product')) ||
     wb.SheetNames[0];

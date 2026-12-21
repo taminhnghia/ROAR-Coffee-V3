@@ -6,8 +6,8 @@
  * - Disallowed MIME / extension uploads
  * - CSV / Excel formula injection (=, +, -, @, leading tab/CR)
  *
- * Note: Spreadsheet binary parsing still relies on `xlsx@0.18.5` across 30 ERP/CMS files.
- * Full parser migration to a patched streaming parser is tracked in docs/ROAR_V4_SECURITY.md.
+ * Note: Spreadsheet binary parsing is routed through `src/lib/spreadsheetService.ts`
+ * backed by maintained `exceljs` (replacing deprecated `xlsx@0.18.5`).
  */
 
 export const EXCEL_SECURITY_LIMITS = {

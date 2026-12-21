@@ -1,5 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react';
-import * as XLSX from 'xlsx';
+import * as XLSX from '../../../lib/spreadsheetService';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -380,7 +380,7 @@ export const ErpVatTaxSettlementSection: React.FC<ErpVatTaxSettlementSectionProp
     if (!file) return;
     try {
       const buf = await file.arrayBuffer();
-      const wb = XLSX.read(buf, { type: 'array' });
+      const wb = await XLSX.parseSpreadsheetBuffer(buf);
       const ws = wb.Sheets[wb.SheetNames[0]];
       const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(ws, { defval: '' });
       e.target.value = '';

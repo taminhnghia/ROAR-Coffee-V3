@@ -91,10 +91,10 @@ export async function triggerCatalogFileDownload(
     return { totalProducts: dataset.totalProducts, totalSkus: dataset.totalSkus, filename };
   }
 
-  const XLSX = await import('xlsx');
+  const XLSX = await import('../../lib/spreadsheetService');
   const wb = buildCatalogExcelWorkbook(dataset, XLSX);
   const filename = `ROAR-COFFEE-SKU-Barcode-${suffix}.xlsx`;
-  const arrayBuffer = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+  const arrayBuffer = await XLSX.writeAsync(wb);
   const blob = new Blob([arrayBuffer], {
     type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   });

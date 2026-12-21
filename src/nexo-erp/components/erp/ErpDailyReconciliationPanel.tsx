@@ -91,7 +91,7 @@ export const ErpDailyReconciliationPanel: React.FC = () => {
     if (!report?.summary || exporting) return;
     setExporting('xlsx');
     try {
-      const XLSX = await import('xlsx');
+      const XLSX = await import('../../../lib/spreadsheetService');
       const s = report.summary;
       const wb = XLSX.utils.book_new();
 

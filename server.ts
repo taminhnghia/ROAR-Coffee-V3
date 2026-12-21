@@ -33,6 +33,7 @@ import { registerMarketPricesRoutes } from './server/marketPrices.ts';
 import { registerVisitAnalyticsRoutes } from './server/analyticsVisits.ts';
 import { registerBaristaLensRoutes } from './server/baristaLensRoutes.ts';
 import { registerRecoveryEngineRoutes } from './server/recoveryEngineRoutes.ts';
+import { registerAlpha3StableRoutes } from './server/services/registerAlpha3StableRoutes.ts';
 import { registerLogisticsZnsRoutes, type LogisticsZnsController } from './server/logisticsZnsRoutes.ts';
 import { registerMultiBranchRoutes } from './server/multiBranchRoutes.ts';
 import { registerRoarCafeChainRoutes } from './server/roarCafeChainRoutes.ts';
@@ -4005,6 +4006,34 @@ app.post('/api/orders', (req: AuthedRequest, res) => {
     res.status(201).json(cachedOrderHit.payload);
     return;
   }
+  try {
+    const dbIdemRow = db
+      .prepare('SELECT order_number, total_vnd FROM roar_order_idempotency WHERE idempotency_key = ?')
+      .get(idempotencyKey) as { order_number?: string; total_vnd?: number } | undefined;
+    if (dbIdemRow?.order_number && rawIdemHeader) {
+      const existingOrder = db
+        .prepare('SELECT order_number, total, payment_status, order_status FROM orders WHERE order_number = ?')
+        .get(dbIdemRow.order_number) as
+        | { order_number: string; total: number; payment_status: string; order_status: string }
+        | undefined;
+      if (existingOrder) {
+        res.setHeader('X-Idempotent-Replay', 'true');
+        res.status(201).json({
+          ok: true,
+          order: {
+            orderNumber: existingOrder.order_number,
+            total: existingOrder.total,
+            paymentStatus: existingOrder.payment_status,
+            orderStatus: existingOrder.order_status,
+          },
+          idempotentReplay: true,
+        });
+        return;
+      }
+    }
+  } catch {
+    // non-fatal if table not yet initialized
+  }
 
   const requireInvoice = Boolean(invoiceInfo && invoiceInfo.required);
   const invoiceCompanyName = requireInvoice ? String(invoiceInfo?.companyName || '').trim().slice(0, 180) : '';
@@ -4732,6 +4761,19 @@ app.post('/api/orders', (req: AuthedRequest, res) => {
       expiresAt: Date.now() + (rawIdemHeader ? ORDER_IDEMPOTENCY_TTL_MS : ORDER_DEDUPE_WINDOW_MS),
       payload: replayPayload,
     });
+    try {
+      db.prepare(
+        `INSERT OR IGNORE INTO roar_order_idempotency (idempotency_key, order_number, user_id, total_vnd)
+         VALUES (?, ?, ?, ?)`
+      ).run(
+        idempotencyKey,
+        String(created.order.orderNumber || ''),
+        req.authUser?.userId || null,
+        Number(created.order.total || 0)
+      );
+    } catch {
+      // ignore if table not ready
+    }
     res.status(201).json(responseBody);
   } catch (err: any) {
     res.status(400).json({ error: err.message || 'Unable to create order' });
@@ -15856,6 +15898,12 @@ app.get('/api/health', (_req, res) => {
       timestamp: new Date().toISOString(),
     });
   }
+});
+
+registerAlpha3StableRoutes(app, {
+  db,
+  isExternalDataDir: IS_EXTERNAL_DATA_DIR,
+  isAuthSecretConfigured: IS_AUTH_SECRET_CONFIGURED,
 });
 
 // Global JSON Error Middleware (catches malformed JSON 400 and unexpected API errors cleanly)

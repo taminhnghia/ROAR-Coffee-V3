@@ -6,6 +6,7 @@ import { parsePackaging3DConfig } from '../lib/packaging3dConfig';
 import { downloadSitemapExcel, ROAR_SITEMAP_ROUTES } from '../lib/sitemapRoutesCatalog';
 import type { PrintableOrder } from '../components/admin/AdminOrderReceiptModal';
 import { AdminExecutiveMorningBrief } from '../components/admin/AdminExecutiveMorningBrief';
+import { OperatingModeBadge } from '../components/OperatingModeBadge';
 import {
   publishErpRealtimeLocalEvent,
   subscribeErpRealtime,
@@ -1907,6 +1908,8 @@ export const AdminCmsPage: React.FC = () => {
                 EN
               </button>
             </div>
+
+            <OperatingModeBadge className="hidden md:inline-flex" />
 
             <Link
               to="/erp"
