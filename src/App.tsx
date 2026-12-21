@@ -143,6 +143,10 @@ const CoffeeLabelStudioPage = lazyNamedWithRetry(() => import('./pages/Ecommerce
 const RoastRorAnalyzerPage = lazyNamedWithRetry(() => import('./pages/RoasteryEquipmentToolsPage'), 'RoastRorAnalyzerPage');
 const CoffeeMachineAdvisorPage = lazyNamedWithRetry(() => import('./pages/RoasteryEquipmentToolsPage'), 'CoffeeMachineAdvisorPage');
 const SalesLandingPage = lazyNamedWithRetry(() => import('./pages/SalesLandingPage'), 'SalesLandingPage');
+const RoastedCollectionLandingPage = lazyNamedWithRetry(
+  () => import('./pages/RoastedCollectionLandingPage'),
+  'RoastedCollectionLandingPage'
+);
 const ProgrammaticSeoLandingPage = lazyNamedWithRetry(
   () => import('./pages/ProgrammaticSeoLandingPage'),
   'ProgrammaticSeoLandingPage'
@@ -491,6 +495,9 @@ function renderPublicRoutes() {
     <Route path="landing" element={<SalesLandingPage />} />
     <Route path="offer" element={<SalesLandingPage />} />
     <Route path="bo-suu-tap-rang-moc" element={<SalesLandingPage />} />
+    <Route path="uu-dai-ca-phe-rang" element={<RoastedCollectionLandingPage />} />
+    <Route path="bo-suu-tap-rang-xay-hat-s18" element={<RoastedCollectionLandingPage />} />
+    <Route path="roast-collection-35" element={<RoastedCollectionLandingPage />} />
     <Route path="giai-phap" element={<ProgrammaticSeoLandingPage />} />
     <Route path="giai-phap/:slug" element={<ProgrammaticSeoLandingPage />} />
     <Route path="ca-phe-rang-moc-pha-phin" element={<ProgrammaticSeoLandingPage forcedSlug="ca-phe-rang-moc-pha-phin" />} />
