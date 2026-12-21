@@ -1,40 +1,27 @@
-# ROAR DOS 4.0 — Permission Matrix & Deny-by-Default RBAC (`4.0.0-alpha.2`)
+# ROAR DOS 4.0 — Permission Matrix & Segregation of Duties RBAC (`4.0.0-alpha.4-unified`)
 
 ## 1. Core RBAC Invariants
 
-- **Deny-by-default**: Any missing, empty, `'none'`, or unknown `admin_role` resolves to `[]` permissions (never `super_admin`).
-- **Explicit Empty Overrides Presets**: If `admin_permissions_json` is `'[]'`, the user gets `[]` permissions even when assigned a named role preset.
-- **Fail-closed Parsing**: Malformed JSON in `admin_permissions_json` resolves to `[]`.
-- **Account Status Gate**: `disabled`, `banned`, `suspended`, `revoked`, `disabled=1`, `is_active=0`, or `active=false` always resolve to `adminRole: 'revoked'`, `adminPermissions: []`.
-- **Tenant & Company Scope**: `hasScopedPermission` rejects cross-tenant requests unconditionally and rejects cross-company requests for non-`super_admin` roles.
+- **Deny-by-default**: Missing, empty, `'none'`, or unknown `admin_role` resolves to `[]` permissions in `server/auth.ts`.
+- **Live SQLite Lookup**: Every Alpha 4 operational route reads the live `users` row from SQLite (never trusts stale token permissions).
+- **Segregation of Duties (SoD)**: `orders` grants operational fulfillment actions (`confirm_order`, `reserve_inventory`, `issue_inventory`, `complete_order`), and **never** implicitly grants financial or adjustment privileges (`record_payment`, `approve_refund`, `adjust_stock`, `view_financial_reports`).
+- **Tenant & Company Isolation**: Requests attempting to mutate an order with a mismatched `X-Company-Id` / `companyId` are rejected `403` (except `super_admin`).
 
-## 2. Admin Role Presets (`server/auth.ts`)
+## 2. Granular Operations Permissions (Alpha 4)
 
-| `admin_role` | Default Permissions | Can Escalate Automatically? |
-| --- | --- | --- |
-| `super_admin` | All 12 CMS permissions (`overview`, `pages`, `posts`, `media`, `products`, `orders`, `customers`, `promotions`, `b2b`, `brand`, `settings`, `team`) | Explicit DB assignment only |
-| `order_manager` | `overview`, `orders`, `customers`, `promotions` | No |
-| `content_editor` | `overview`, `pages`, `posts`, `media`, `brand` | No |
-| `product_manager` | `overview`, `products`, `media`, `brand` | No |
-| `cs_b2b` | `overview`, `orders`, `customers`, `b2b` | No |
-| `custom_staff` | `overview` | No |
-| Missing / `''` / `'none'` | `[]` (`unassigned`) | **No (fixed in Alpha 2)** |
-| Unknown role string | `[]` | **No (fixed in Alpha 2)** |
+| Permission Key | Endpoint / Action Protected | Granted by `orders`? | Granted by explicit allowlist? |
+|---|---|---|---|
+| `confirm_order` | `confirm`, `ship`, `deliver`, `cancel` | Yes | Yes |
+| `reserve_inventory` | `reserve_stock`, `return`, `partial_return` | Yes | Yes |
+| `issue_inventory` | `issue_stock` | Yes | Yes |
+| `complete_order` | `complete` | Yes | Yes |
+| `record_payment` | `record_payment` (or `finance.payment.approve.company`) | **No (`403`)** | Yes |
+| `approve_refund` | `approve_refund` (or `finance.payment.approve.company`) | **No (`403`)** | Yes |
+| `adjust_stock` | `POST /api/erp/inventory/adjust`, `POST /api/erp/costing/skus` | **No (`403`)** | Yes |
+| `view_financial_reports` | `GET /api/erp/reconciliation/live`, `GET /api/erp/cockpit/summary`, `GET /api/erp/costing/skus`, `POST /api/erp/b2b/credit-accounts` | **No (`403`)** | Yes |
 
-## 3. Scoped Enterprise Permission Registry (`SCOPED_PERMISSION_REGISTRY`)
+## 3. Verification Coverage
 
-- `sales.order.read.company`
-- `sales.order.approve.branch`
-- `sales.order.approve.company`
-- `inventory.stock.read.company`
-- `inventory.adjustment.approve.company`
-- `finance.payment.approve.company`
-- `finance.period.close.company`
-- `procurement.po.approve.company`
-- `production.roast.manage.branch`
-- `crm.customer.read.company`
-- `admin.rbac.manage.tenant`
-
-## 4. Verification Coverage
-
-Automated tests in `tests/roar-v4-alpha2.test.ts` verify all 10 `resolveEffectiveAdminPermissions` cases plus cross-company, cross-tenant, and revoked-account denials in `hasScopedPermission`.
+- `tests/roar-v4-alpha2.test.ts`: `resolveEffectiveAdminPermissions` & `hasScopedPermission` invariants.
+- `tests/roar-v4-alpha3-stable.test.ts`: `order_manager` denied `403` on `record_payment` & `/api/erp/reconciliation/live`; `finance_manager` succeeds `200`.
+- `tests/roar-v4-alpha4-unified.test.ts`: `order_manager` denied `403` on `/api/erp/cockpit/summary`, `/api/erp/inventory/adjust`, and cross-company `X-Company-Id`.

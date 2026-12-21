@@ -1,7 +1,7 @@
 # ROAR DOS 4.0 — Deferred Infrastructure Services
 
 > **ROAR Coffee – Khơi bản lĩnh. Đậm chất riêng.**  
-> Chiến lược phiên bản `4.0.0-alpha.3-stable`: **Hoàn thiện vận hành trước, mở rộng hạ tầng sau** (*Functional First, Stability First, Low Cost, No Breaking Changes*).
+> Chiến lược phiên bản `4.0.0-alpha.4-unified`: **Hoàn thiện vận hành hợp nhất trước, mở rộng hạ tầng sau** (*Functional First, Stability First, Unified Operations, Low Cost, No Breaking Changes*).
 
 Tất cả các dịch vụ dưới đây **chưa được provision và không bắt buộc cấu hình** ở giai đoạn hiện tại. Hệ sinh thái đang chạy ổn định trên **SQLite (single-file) + Firebase/Firestore + Gemini AI + Vercel + GitHub**.
 

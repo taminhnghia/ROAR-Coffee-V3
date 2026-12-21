@@ -1,14 +1,14 @@
 # ROAR DOS 4.0 — Next Roadmap (Operations First, Infrastructure Later)
 
 > **ROAR Coffee – Khơi bản lĩnh. Đậm chất riêng.**  
-> Chiến lược từ `4.0.0-alpha.3-stable`: **Hoàn thiện vận hành phần mềm ổn định trên chi phí tối thiểu trước khi đầu tư mở rộng hạ tầng**.
+> Chiến lược từ `4.0.0-alpha.4-unified`: **Hoàn thiện vận hành hợp nhất, ổn định trên chi phí tối thiểu trước khi đầu tư mở rộng hạ tầng**.
 
-## Giai đoạn A — Ổn định vận hành (`4.0.0-alpha.3-stable`, hiện tại)
-- Thống nhất GitHub Actions CI/CD với **Bun + `bun.lock`** (xóa bỏ lỗi `Setup Node.js 22` / `cache: 'npm'`).
-- Loại bỏ hoàn toàn `xlsx@0.18.5` (thay bằng `exceljs` tải động an toàn trong `src/lib/spreadsheetService.ts`).
-- Chuẩn hóa **Operating Modes** (`preview` / `demo` / `operating`) và hiển thị trực quan trên Admin/ERP.
-- Hoàn thiện 19 nhóm Master Data + Single Source of Truth + API đối soát và workflow đơn hàng 12 bước chống trùng lặp.
-- Kiểm thử E2E thực tế trên Express API + bản sao SQLite tách biệt (`23/23` PASS).
+## Giai đoạn A — Vận hành hợp nhất & Ổn định (`4.0.0-alpha.4-unified`, hiện tại)
+- Thống nhất GitHub Actions CI/CD với **Bun + `bun.lock`**, loại bỏ `xlsx@0.18.5` (thay bằng `exceljs`).
+- Hoàn thiện **Unified Order Engine**, máy trạng thái 13 trạng thái tương thích ngược SQLite CHECK, scoped idempotency (`409`).
+- Hoàn thiện **Payment Engine** (partial/refund/overpayment guard/chặn đơn hủy), **B2B Credit**, **WMS QC hoàn hàng** (`restock`/`quarantine`/`damaged`), và **giá vốn xác minh** (append-only, không suy diễn).
+- Thực thi **Segregation of Duties RBAC** & tích hợp thật `UnifiedOperationsPanel` + `OperatingModeBadge` (`Offline`/`Unknown` safe).
+- Kiểm thử E2E thực tế trên Express API + bản sao SQLite tách biệt (**24/24 PASS**).
 
 ## Giai đoạn B — Chuẩn bị vận hành thực tế chi phí thấp (`4.0.0-beta.1`)
 - Đồng bộ đầy đủ `COGS` (giá vốn thực tế) cho từng SKU trong danh mục sản phẩm (không suy diễn khi chưa có số liệu).

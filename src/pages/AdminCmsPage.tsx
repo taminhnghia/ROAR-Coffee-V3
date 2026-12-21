@@ -7,6 +7,7 @@ import { downloadSitemapExcel, ROAR_SITEMAP_ROUTES } from '../lib/sitemapRoutesC
 import type { PrintableOrder } from '../components/admin/AdminOrderReceiptModal';
 import { AdminExecutiveMorningBrief } from '../components/admin/AdminExecutiveMorningBrief';
 import { OperatingModeBadge } from '../components/OperatingModeBadge';
+const UnifiedOperationsPanel = lazyNamedWithRetry(() => import('../components/UnifiedOperationsPanel'), 'UnifiedOperationsPanel');
 import {
   publishErpRealtimeLocalEvent,
   subscribeErpRealtime,
@@ -300,6 +301,7 @@ export const AdminCmsPage: React.FC = () => {
 
   // SocialFlow Deep App-Wide States (War Room TV, Command Palette Ctrl+K, Quick-Promote Presets)
   const [warRoomOpen, setWarRoomOpen] = useState(false);
+  const [unifiedOpsOpen, setUnifiedOpsOpen] = useState(false);
   const [cmdPaletteOpen, setCmdPaletteOpen] = useState(false);
   const [opsAlertsOpen, setOpsAlertsOpen] = useState(false);
   const [socialFlowSnapshot, setSocialFlowSnapshot] = useState<SocialFlowOverviewPayload | null>(null);
@@ -1862,6 +1864,16 @@ export const AdminCmsPage: React.FC = () => {
               <span className="hidden xl:inline">
                 {t(`Excel ${ROAR_SITEMAP_ROUTES.length} trang`, `Excel (${ROAR_SITEMAP_ROUTES.length})`)}
               </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setUnifiedOpsOpen(true)}
+              title={t('Mở Trung tâm Vận hành Hợp nhất (Alpha 4)', 'Open Unified Operations Center (Alpha 4)')}
+              className="hidden sm:inline-flex items-center gap-1.5 min-h-[36px] px-2.5 py-1.5 rounded-lg border border-[#00552B]/40 bg-[#00552B]/10 hover:bg-[#00552B]/20 text-xs font-bold text-[#00552B] dark:text-[#C6A667] transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <Database className="w-3.5 h-3.5" />
+              <span className="hidden xl:inline">{t('Vận hành hợp nhất', 'Unified Ops')}</span>
             </button>
 
             <button
@@ -5152,6 +5164,13 @@ export const AdminCmsPage: React.FC = () => {
             inquiries={inquiries}
             customers={customers}
             socialData={socialFlowSnapshot}
+          />
+        )}
+
+        {unifiedOpsOpen && (
+          <UnifiedOperationsPanel
+            open={unifiedOpsOpen}
+            onClose={() => setUnifiedOpsOpen(false)}
           />
         )}
 

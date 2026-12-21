@@ -1,10 +1,10 @@
-# ROAR COFFEE® — ROAR DOS 4.0 (`4.0.0-alpha.3-stable`)
+# ROAR COFFEE® — ROAR DOS 4.0 (`4.0.0-alpha.4-unified`)
 
-> **ROAR Coffee – Khơi bản lĩnh. Đậm chất riêng.**
+> **ROAR Coffee – Khơi bản lĩnh. Đậm chất riêng.** · *Igniting Courage. Defining Character.*
 
 Hệ sinh thái thương mại điện tử song ngữ (Tiếng Việt / English), B2B nhân xanh 27 cấu hình, POS / ERP / CRM / WMS / CMS, Loyalty, Affiliate, Journal, Coffee Lab, Gift Studio, Mini-Games, Nutrition 360, World Menu và SocialFlow.
 
-Phiên bản hiện tại: **`4.0.0-alpha.3-stable`** (*Alpha 3 Stable Operating Release* — Functional First, Stability First, Low Cost, Deferred Infrastructure).
+Phiên bản hiện tại: **`4.0.0-alpha.4-unified`** (*Alpha 4 Unified Business Operations & Application Integration* — Functional First, Stability First, Unified Business Operations, Low Cost, Infrastructure Later).
 
 ---
 

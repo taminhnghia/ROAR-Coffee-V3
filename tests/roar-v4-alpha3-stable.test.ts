@@ -60,14 +60,14 @@ function cleanupTemp(dir: string, db: Database.Database) {
   fs.rmSync(dir, { recursive: true, force: true });
 }
 
-test('Version sync: package.json and appVersion.ts match 4.0.0-alpha.3-stable and xlsx is removed', () => {
+test('Version sync: package.json and appVersion.ts match 4.0.0-alpha.4-unified and xlsx is removed', () => {
   const pkg = JSON.parse(fs.readFileSync(path.resolve('package.json'), 'utf8')) as {
     version: string;
     dependencies?: Record<string, string>;
     devDependencies?: Record<string, string>;
   };
-  assert.equal(pkg.version, '4.0.0-alpha.3-stable');
-  assert.equal(APP_VERSION, '4.0.0-alpha.3-stable');
+  assert.equal(pkg.version, '4.0.0-alpha.4-unified');
+  assert.equal(APP_VERSION, '4.0.0-alpha.4-unified');
   assert.equal(APP_TAGLINE, 'ROAR Coffee – Khơi bản lĩnh. Đậm chất riêng.');
   assert.equal(pkg.dependencies?.xlsx, undefined, 'vulnerable xlsx must be removed');
   assert.equal(pkg.devDependencies?.xlsx, undefined);
@@ -134,7 +134,11 @@ test('Operating Mode detection clearly distinguishes preview, demo, and operatin
 
     process.env.NODE_ENV = 'production';
     process.env.ROAR_ERP_DISABLE_DEMO_SWITCH = 'true';
-    const operating = getOperatingModeStatus({ isExternalDataDir: true, isAuthSecretConfigured: true });
+    const operating = getOperatingModeStatus({
+      isExternalDataDir: true,
+      isAuthSecretConfigured: true,
+      storageVerifiedWritable: true,
+    });
     assert.equal(operating.mode, 'operating');
     assert.equal(operating.serverlessEphemeralWarning, false);
 
@@ -202,9 +206,31 @@ test('E2E 12-Step Business Flow via REAL Express HTTP API + isolated cloned SQLi
         .run(edCode, edEmail, pwHash, JSON.stringify(['overview', 'media'])).lastInsertRowid
     );
 
+    // Separate finance_manager user for Segregation of Duties (Alpha 4)
+    const finCode = `FIN-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+    const finEmail = `fin_${crypto.randomBytes(3).toString('hex')}@roarcoffee.test`;
+    const finId = Number(
+      db
+        .prepare(
+          `INSERT INTO users (member_code, email, password_hash, full_name, role, admin_role, admin_permissions_json)
+           VALUES (?, ?, ?, 'Finance Manager', 'admin', 'finance_manager', ?)`
+        )
+        .run(
+          finCode,
+          finEmail,
+          pwHash,
+          JSON.stringify(['overview', 'record_payment', 'approve_refund', 'view_financial_reports'])
+        ).lastInsertRowid
+    );
+
     const adminToken = signSessionToken({
       userId: mgrId,
       email: mgrEmail,
+      role: 'admin',
+    });
+    const financeToken = signSessionToken({
+      userId: finId,
+      email: finEmail,
       role: 'admin',
     });
     const customerToken = signSessionToken({
@@ -315,6 +341,10 @@ test('E2E 12-Step Business Flow via REAL Express HTTP API + isolated cloned SQLi
       'Content-Type': 'application/json',
       Cookie: `${SESSION_COOKIE_NAME}=${adminToken}`,
     };
+    const financeHeaders = {
+      'Content-Type': 'application/json',
+      Cookie: `${SESSION_COOKIE_NAME}=${financeToken}`,
+    };
 
     // 5-6. ERP receives & manager confirms order
     const confirmRes = await fetch(`${baseUrl}/api/erp/orders/${orderNumber}/workflow`, {
@@ -347,11 +377,24 @@ test('E2E 12-Step Business Flow via REAL Express HTTP API + isolated cloned SQLi
     );
     assert.equal(stockAfterIssue, initialStock - 2);
 
-    // 8-9. Record payment & verify duplicate payment capture is blocked
+    // 8-9. Segregation of Duties: order_manager CANNOT record_payment; finance_manager CAN!
     const payKey = `pay:${orderNumber}:1`;
-    const payRes = await fetch(`${baseUrl}/api/erp/orders/${orderNumber}/workflow`, {
+    const deniedPayRes = await fetch(`${baseUrl}/api/erp/orders/${orderNumber}/workflow`, {
       method: 'POST',
       headers: adminHeaders,
+      body: JSON.stringify({
+        action: 'record_payment',
+        amountVnd: quoteJson.quote.totalVnd,
+        method: 'bank_transfer',
+        idempotencyKey: payKey,
+        referenceCode: 'VIETQR-E2E-01',
+      }),
+    });
+    assert.equal(deniedPayRes.status, 403, 'order_manager must be denied record_payment under SoD');
+
+    const payRes = await fetch(`${baseUrl}/api/erp/orders/${orderNumber}/workflow`, {
+      method: 'POST',
+      headers: financeHeaders,
       body: JSON.stringify({
         action: 'record_payment',
         amountVnd: quoteJson.quote.totalVnd,
@@ -370,12 +413,33 @@ test('E2E 12-Step Business Flow via REAL Express HTTP API + isolated cloned SQLi
       amountVnd: quoteJson.quote.totalVnd,
       method: 'bank_transfer',
       idempotencyKey: payKey,
-      actorEmail: 'ops@roarcoffee.test',
+      actorEmail: 'fin@roarcoffee.test',
     });
     assert.equal(payDup.duplicate, true, 'duplicate payment must be blocked');
     assert.equal(payDup.totalPaidVnd, quoteJson.quote.totalVnd);
 
-    // 10. Complete order & award loyalty points once (duplicate blocked)
+    // 10. Advance canonical lifecycle Processing -> Shipped -> Delivered -> Completed
+    assert.equal(
+      (
+        await fetch(`${baseUrl}/api/erp/orders/${orderNumber}/workflow`, {
+          method: 'POST',
+          headers: adminHeaders,
+          body: JSON.stringify({ action: 'ship' }),
+        })
+      ).status,
+      200
+    );
+    assert.equal(
+      (
+        await fetch(`${baseUrl}/api/erp/orders/${orderNumber}/workflow`, {
+          method: 'POST',
+          headers: adminHeaders,
+          body: JSON.stringify({ action: 'deliver' }),
+        })
+      ).status,
+      200
+    );
+
     const compRes = await fetch(`${baseUrl}/api/erp/orders/${orderNumber}/workflow`, {
       method: 'POST',
       headers: adminHeaders,
@@ -389,10 +453,11 @@ test('E2E 12-Step Business Flow via REAL Express HTTP API + isolated cloned SQLi
     const loyaltyDup = awardOrderLoyaltyPoints(db, orderNumber);
     assert.equal(loyaltyDup.duplicate, true, 'duplicate loyalty award must be blocked');
 
-    // 11. Dashboard reconciliation & Master Data 19-group summary reflect the order
+    // 11. Dashboard reconciliation & Master Data 19-group summary reflect the order (SoD enforced)
     const mdSummary = getMasterDataSummary(db);
     assert.equal(mdSummary.totalGroups, 19);
-    const recRes = await fetch(`${baseUrl}/api/erp/reconciliation/live`, { headers: adminHeaders });
+    assert.equal((await fetch(`${baseUrl}/api/erp/reconciliation/live`, { headers: adminHeaders })).status, 403);
+    const recRes = await fetch(`${baseUrl}/api/erp/reconciliation/live`, { headers: financeHeaders });
     assert.equal(recRes.status, 200);
     const rec = getLiveReconciliationSummary(db);
     assert.ok(rec.netCapturedVnd >= quoteJson.quote.totalVnd);

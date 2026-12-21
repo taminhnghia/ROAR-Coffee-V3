@@ -4000,17 +4000,88 @@ app.post('/api/orders', (req: AuthedRequest, res) => {
     .digest('hex')
     .slice(0, 32);
   const idempotencyKey = rawIdemHeader ? `hdr:${rawIdemHeader}` : `fp:${autoFingerprint}`;
+  const idemOwnerScope = req.authUser
+    ? `user:${req.authUser.userId}`
+    : `guest:${String(customerEmail || customerPhone || '').trim().toLowerCase()}`;
+  const idemTenantId = String(req.authUser?.tenantId || req.headers['x-tenant-id'] || 'roar-vn').trim();
+  const idemCompanyId = String(req.authUser?.companyId || req.headers['x-company-id'] || 'roar-hq').trim();
+  const idemRequestHash = crypto
+    .createHash('sha256')
+    .update(
+      JSON.stringify({
+        ownerScope: idemOwnerScope,
+        tenantId: idemTenantId,
+        companyId: idemCompanyId,
+        autoFingerprint,
+      })
+    )
+    .digest('hex');
+
   const cachedOrderHit = orderIdempotencyStore.get(idempotencyKey);
   if (cachedOrderHit && cachedOrderHit.expiresAt > nowMs) {
+    const cachedMeta = cachedOrderHit as {
+      expiresAt: number;
+      payload: unknown;
+      ownerScope?: string;
+      tenantId?: string;
+      companyId?: string;
+      requestHash?: string;
+    };
+    if (
+      rawIdemHeader &&
+      ((cachedMeta.ownerScope && cachedMeta.ownerScope !== idemOwnerScope) ||
+        (cachedMeta.tenantId && cachedMeta.tenantId !== idemTenantId) ||
+        (cachedMeta.companyId && cachedMeta.companyId !== idemCompanyId) ||
+        (cachedMeta.requestHash && cachedMeta.requestHash !== idemRequestHash))
+    ) {
+      res.status(409).json({
+        error: 'Idempotency key đã được sử dụng bởi phiên/khách hàng hoặc nội dung đơn hàng khác.',
+      });
+      return;
+    }
     res.setHeader('X-Idempotent-Replay', 'true');
     res.status(201).json(cachedOrderHit.payload);
     return;
   }
   try {
     const dbIdemRow = db
-      .prepare('SELECT order_number, total_vnd FROM roar_order_idempotency WHERE idempotency_key = ?')
-      .get(idempotencyKey) as { order_number?: string; total_vnd?: number } | undefined;
+      .prepare(
+        `SELECT order_number, total_vnd, owner_scope, tenant_id, company_id, request_hash, response_json
+         FROM roar_order_idempotency WHERE idempotency_key = ?`
+      )
+      .get(idempotencyKey) as
+      | {
+          order_number?: string;
+          total_vnd?: number;
+          owner_scope?: string;
+          tenant_id?: string;
+          company_id?: string;
+          request_hash?: string;
+          response_json?: string;
+        }
+      | undefined;
     if (dbIdemRow?.order_number && rawIdemHeader) {
+      if (
+        (dbIdemRow.owner_scope && dbIdemRow.owner_scope !== idemOwnerScope) ||
+        (dbIdemRow.tenant_id && dbIdemRow.tenant_id !== idemTenantId) ||
+        (dbIdemRow.company_id && dbIdemRow.company_id !== idemCompanyId) ||
+        (dbIdemRow.request_hash && dbIdemRow.request_hash !== idemRequestHash)
+      ) {
+        res.status(409).json({
+          error: 'Idempotency key đã được sử dụng bởi phiên/khách hàng hoặc nội dung đơn hàng khác.',
+        });
+        return;
+      }
+      if (dbIdemRow.response_json) {
+        try {
+          const parsedReplay = JSON.parse(dbIdemRow.response_json);
+          res.setHeader('X-Idempotent-Replay', 'true');
+          res.status(201).json({ ...parsedReplay, idempotentReplay: true });
+          return;
+        } catch {
+          // fall back to order row lookup below
+        }
+      }
       const existingOrder = db
         .prepare('SELECT order_number, total, payment_status, order_status FROM orders WHERE order_number = ?')
         .get(dbIdemRow.order_number) as
@@ -4031,8 +4102,11 @@ app.post('/api/orders', (req: AuthedRequest, res) => {
         return;
       }
     }
-  } catch {
-    // non-fatal if table not yet initialized
+  } catch (idemReadErr: any) {
+    if (rawIdemHeader && !String(idemReadErr?.message || '').includes('no such table')) {
+      res.status(503).json({ error: 'Không thể xác minh khóa chống trùng đơn hàng. Vui lòng thử lại.' });
+      return;
+    }
   }
 
   const requireInvoice = Boolean(invoiceInfo && invoiceInfo.required);
@@ -4760,19 +4834,34 @@ app.post('/api/orders', (req: AuthedRequest, res) => {
     orderIdempotencyStore.set(idempotencyKey, {
       expiresAt: Date.now() + (rawIdemHeader ? ORDER_IDEMPOTENCY_TTL_MS : ORDER_DEDUPE_WINDOW_MS),
       payload: replayPayload,
-    });
+      ownerScope: idemOwnerScope,
+      tenantId: idemTenantId,
+      companyId: idemCompanyId,
+      requestHash: idemRequestHash,
+    } as any);
     try {
-      db.prepare(
-        `INSERT OR IGNORE INTO roar_order_idempotency (idempotency_key, order_number, user_id, total_vnd)
-         VALUES (?, ?, ?, ?)`
+      const insIdem = db.prepare(
+        `INSERT INTO roar_order_idempotency (
+          idempotency_key, order_number, user_id, total_vnd, owner_scope, tenant_id, company_id, channel, request_hash, response_json
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, 'web_shop', ?, ?)`
       ).run(
         idempotencyKey,
         String(created.order.orderNumber || ''),
         req.authUser?.userId || null,
-        Number(created.order.total || 0)
+        Number(created.order.total || 0),
+        idemOwnerScope,
+        idemTenantId,
+        idemCompanyId,
+        idemRequestHash,
+        JSON.stringify(replayPayload)
       );
-    } catch {
-      // ignore if table not ready
+      if (insIdem.changes === 0 && rawIdemHeader) {
+        throw new Error('Không thể lưu khóa chống trùng đơn hàng.');
+      }
+    } catch (idemWriteErr: any) {
+      if (rawIdemHeader) {
+        console.error('[idempotency] failed to persist key:', idemWriteErr?.message || idemWriteErr);
+      }
     }
     res.status(201).json(responseBody);
   } catch (err: any) {

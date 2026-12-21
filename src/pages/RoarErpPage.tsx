@@ -1,6 +1,9 @@
 import React, { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { OperatingModeBadge } from '../components/OperatingModeBadge';
+const UnifiedOperationsPanel = React.lazy(() =>
+  import('../components/UnifiedOperationsPanel').then((m) => ({ default: m.UnifiedOperationsPanel }))
+);
 import {
   AlertTriangle,
   ArrowLeft,
@@ -203,6 +206,7 @@ export function RoarErpPage() {
   const [alertsLoading, setAlertsLoading] = useState(false);
 
   const [cmdOpen, setCmdOpen] = useState(false);
+  const [unifiedOpsOpen, setUnifiedOpsOpen] = useState(false);
   const [cmdQuery, setCmdQuery] = useState('');
 
   const [posState, setPosState] = useState<PosChainProState | null>(null);
@@ -1154,8 +1158,18 @@ export function RoarErpPage() {
             )}
           </div>
 
-          {/* Operating Mode indicator (Preview / Demo / Operating) */}
+          {/* Operating Mode indicator (Preview / Demo / Operating / Offline / Unknown) */}
           <OperatingModeBadge className="hidden lg:inline-flex" />
+
+          <button
+            type="button"
+            onClick={() => setUnifiedOpsOpen(true)}
+            title="Mở Trung tâm Vận hành Hợp nhất (Alpha 4)"
+            className="hidden sm:inline-flex items-center gap-1.5 h-8 px-2.5 rounded-md border border-[#00552B]/35 bg-[#00552B]/10 hover:bg-[#00552B]/20 text-xs font-semibold text-[#00552B] dark:text-[#C6A667] transition-colors cursor-pointer whitespace-nowrap"
+          >
+            <Database className="w-3.5 h-3.5" />
+            <span className="hidden xl:inline">Hợp nhất</span>
+          </button>
 
           {/* Direct 34-Account Workspace Quick Switcher */}
           <div className="hidden sm:flex items-center gap-1.5">
@@ -1615,6 +1629,11 @@ export function RoarErpPage() {
           </div>
         );
       })()}
+      {unifiedOpsOpen && (
+        <Suspense fallback={null}>
+          <UnifiedOperationsPanel open={unifiedOpsOpen} onClose={() => setUnifiedOpsOpen(false)} />
+        </Suspense>
+      )}
     </div>
   );
 }

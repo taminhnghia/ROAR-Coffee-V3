@@ -1,21 +1,161 @@
 /**
- * ROAR DOS 4.0 Alpha 3 Stable — Real SQLite Domain Services
+ * ROAR DOS 4.0 Alpha 4 — Unified Business Operations Domain Services
  *
- * Implements Functional-First, Low-Cost, Non-Destructive business integrity
- * directly on the existing SQLite database (no PostgreSQL/Redis required):
- * - Operating Mode detection (preview / demo / operating)
- * - Master Data Hub & Single Source of Truth across all 19 groups
- * - Transactional Inventory reserve / release / issue / return-restore
- * - Idempotent Payment Ledger & Revenue Reconciliation
- * - Append-only Loyalty Ledger sync (prevents duplicate award/reversal)
- * - Idempotent Domain Outbox events
- * - Server-authoritative Pricing Engine
+ * Implements Functional-First, Unified, Low-Cost, Non-Destructive operations
+ * directly on the existing single-file SQLite database:
+ * - Canonical Order State Machine (compatible with legacy SQLite CHECK constraint)
+ * - Scoped, conflict-detecting transactional Order Idempotency (owner + tenant + company + channel + hash)
+ * - Unified Payment Engine (cash, cod, bank_transfer, vietqr, wallet, points, b2b_credit, mixed, partial, refund)
+ * - Unified Inventory & WMS Engine (physical, reserved, available, in_transit, damaged, quarantine, returned)
+ * - Standardized Coffee Units (g, kg, pack, box, carton, gift_set)
+ * - Append-only Verified SKU Costing History (never infers COGS from retail price)
+ * - B2B Credit Accounts & Credit Limit enforcement
+ * - 19-group Coffee Business Master Data & Production/Costing summary
+ * - 10-group Management Cockpit with strict financial metric separation
  */
 
 import crypto from 'node:crypto';
 import type Database from 'better-sqlite3';
 
 export type OperatingMode = 'preview' | 'demo' | 'operating';
+
+export type CanonicalOrderStatus =
+  | 'Draft'
+  | 'Pending'
+  | 'Confirmed'
+  | 'Reserved'
+  | 'Processing'
+  | 'Shipped'
+  | 'Delivered'
+  | 'Completed'
+  | 'Cancelled'
+  | 'Returned'
+  | 'Partially Returned'
+  | 'Refunded'
+  | 'Partially Refunded';
+
+export type LegacyOrderStatus =
+  | 'Pending'
+  | 'Confirmed'
+  | 'Processing'
+  | 'Shipping'
+  | 'Completed'
+  | 'Cancelled'
+  | 'Returned';
+
+export type OrderSourceChannel =
+  | 'web_shop'
+  | 'pos'
+  | 'b2b'
+  | 'gift_studio'
+  | 'sales_exec'
+  | 'distributor'
+  | 'affiliate'
+  | 'erp_sales_order'
+  | 'excel_import'
+  | 'api';
+
+export type UnifiedPaymentMethod =
+  | 'cash'
+  | 'cod'
+  | 'bank_transfer'
+  | 'vietqr'
+  | 'wallet'
+  | 'points'
+  | 'b2b_credit'
+  | 'mixed';
+
+export type CoffeeUnitOfMeasure = 'g' | 'kg' | 'pack' | 'box' | 'carton' | 'gift_set';
+
+export type QcDisposition = 'restock' | 'quarantine' | 'damaged';
+
+export const GRANULAR_OPERATIONS_PERMISSIONS = [
+  'confirm_order',
+  'reserve_inventory',
+  'issue_inventory',
+  'record_payment',
+  'approve_refund',
+  'complete_order',
+  'adjust_stock',
+  'view_financial_reports',
+] as const;
+
+export type GranularOperationsPermission = (typeof GRANULAR_OPERATIONS_PERMISSIONS)[number];
+
+export const ORDER_TRANSITIONS: Record<CanonicalOrderStatus, readonly CanonicalOrderStatus[]> = {
+  Draft: ['Pending', 'Cancelled'],
+  Pending: ['Confirmed', 'Reserved', 'Cancelled'],
+  Confirmed: ['Reserved', 'Processing', 'Cancelled'],
+  Reserved: ['Processing', 'Cancelled'],
+  Processing: ['Shipped', 'Cancelled'],
+  Shipped: ['Delivered', 'Returned', 'Partially Returned'],
+  Delivered: ['Completed', 'Returned', 'Partially Returned'],
+  Completed: ['Returned', 'Partially Returned', 'Refunded', 'Partially Refunded'],
+  Cancelled: ['Refunded', 'Partially Refunded'],
+  Returned: ['Refunded', 'Partially Refunded'],
+  'Partially Returned': ['Completed', 'Returned', 'Partially Refunded', 'Refunded'],
+  'Partially Refunded': ['Refunded', 'Completed', 'Returned'],
+  Refunded: [],
+};
+
+export function mapCanonicalToLegacyStatus(status: CanonicalOrderStatus): LegacyOrderStatus {
+  switch (status) {
+    case 'Draft':
+    case 'Pending':
+      return 'Pending';
+    case 'Confirmed':
+    case 'Reserved':
+      return 'Confirmed';
+    case 'Processing':
+      return 'Processing';
+    case 'Shipped':
+    case 'Delivered':
+      return 'Shipping';
+    case 'Completed':
+    case 'Partially Refunded':
+      return 'Completed';
+    case 'Cancelled':
+    case 'Refunded':
+      return 'Cancelled';
+    case 'Returned':
+    case 'Partially Returned':
+      return 'Returned';
+  }
+}
+
+export function normalizeLegacyToCanonical(status: string): CanonicalOrderStatus {
+  switch (status) {
+    case 'Draft':
+    case 'Pending':
+    case 'Confirmed':
+    case 'Reserved':
+    case 'Processing':
+    case 'Shipped':
+    case 'Delivered':
+    case 'Completed':
+    case 'Cancelled':
+    case 'Returned':
+    case 'Partially Returned':
+    case 'Refunded':
+    case 'Partially Refunded':
+      return status;
+    case 'Shipping':
+      return 'Shipped';
+    default:
+      return 'Pending';
+  }
+}
+
+export function canTransitionOrder(from: CanonicalOrderStatus, to: CanonicalOrderStatus): boolean {
+  if (from === to) return true;
+  return ORDER_TRANSITIONS[from]?.includes(to) ?? false;
+}
+
+export function assertOrderTransition(from: CanonicalOrderStatus, to: CanonicalOrderStatus): void {
+  if (!canTransitionOrder(from, to)) {
+    throw new Error(`Chuyển trạng thái không hợp lệ: "${from}" → "${to}".`);
+  }
+}
 
 export interface OperatingModeStatus {
   mode: OperatingMode;
@@ -25,15 +165,18 @@ export interface OperatingModeStatus {
   hasStrongAuthSecret: boolean;
   demoSwitchDisabled: boolean;
   persistentStorageConfigured: boolean;
+  storageVerifiedWritable: boolean;
   storageEngine: 'sqlite_single_file';
   serverlessEphemeralWarning: boolean;
   deferredServicesActive: false;
+  backendReachable: true;
   checkedAt: string;
 }
 
 export function getOperatingModeStatus(options?: {
   isExternalDataDir?: boolean;
   isAuthSecretConfigured?: boolean;
+  storageVerifiedWritable?: boolean;
 }): OperatingModeStatus {
   const isProd = process.env.NODE_ENV === 'production';
   const authSecretOk =
@@ -47,29 +190,30 @@ export function getOperatingModeStatus(options?: {
       ? options.isExternalDataDir
       : Boolean(String(process.env.ROAR_DATA_DIR || '').trim());
   const isVercelServerless = Boolean(process.env.VERCEL);
+  const storageWritable = Boolean(options?.storageVerifiedWritable && externalDir && !isVercelServerless);
 
   let mode: OperatingMode = 'preview';
   let labelVi = 'Preview Mode (Dùng thử / Phát triển)';
   let descriptionVi =
-    'Ứng dụng đang chạy ở môi trường phát triển hoặc chưa cấu hình đầy đủ ổ đĩa bền vững và secret sản xuất. Không dùng để ghi nhận giao dịch thật.';
+    'Ứng dụng đang chạy ở môi trường phát triển hoặc chưa xác minh đầy đủ ổ đĩa bền vững và secret sản xuất. Không dùng để ghi nhận giao dịch thật.';
 
   if (!demoSwitchDisabled) {
     mode = isProd ? 'demo' : 'preview';
     if (isProd) {
-      labelVi = 'Demo Mode (Bật chuyển đổi tài khoản demo)';
+      labelVi = 'Demo Mode (Đang bật chuyển đổi tài khoản demo)';
       descriptionVi =
         'ROAR_ERP_DISABLE_DEMO_SWITCH chưa đặt thành true. Chỉ phục vụ trình diễn nội bộ; không dùng với dữ liệu kinh doanh thực tế.';
     }
-  } else if (isProd && authSecretOk && externalDir && !isVercelServerless) {
+  } else if (isProd && authSecretOk && storageWritable) {
     mode = 'operating';
     labelVi = 'Operating Mode (Vận hành thực tế)';
     descriptionVi =
-      'Đã bật đầy đủ bảo mật AUTH_SECRET, khóa demo switch và lưu trữ SQLite trên ổ đĩa bền vững.';
+      'Đã xác minh AUTH_SECRET mạnh, khóa demo switch và lưu trữ SQLite bền vững có quyền ghi.';
   } else if (isProd) {
     mode = 'preview';
-    labelVi = 'Preview Mode (Chưa đủ điều kiện lưu trữ bền vững)';
+    labelVi = 'Preview Mode (Chưa xác minh đủ lưu trữ bền vững)';
     descriptionVi =
-      'Thiếu ổ đĩa bền vững ROAR_DATA_DIR, AUTH_SECRET (>= 32 ký tự), hoặc đang chạy trên serverless filesystem tạm. Vui lòng hoàn tất cấu hình trước khi vận hành thật.';
+      'Chưa đủ bằng chứng lưu trữ bền vững có quyền ghi hoặc chạy trên serverless filesystem tạm. Giao dịch thật cần được khóa.';
   }
 
   return {
@@ -80,15 +224,33 @@ export function getOperatingModeStatus(options?: {
     hasStrongAuthSecret: authSecretOk,
     demoSwitchDisabled,
     persistentStorageConfigured: externalDir && !isVercelServerless,
+    storageVerifiedWritable: storageWritable,
     storageEngine: 'sqlite_single_file',
-    serverlessEphemeralWarning: isVercelServerless || (!externalDir && isProd),
+    serverlessEphemeralWarning: isVercelServerless || (!storageWritable && isProd),
     deferredServicesActive: false,
+    backendReachable: true,
     checkedAt: new Date().toISOString(),
   };
 }
 
+export class ConflictError extends Error {
+  readonly statusCode = 409;
+  constructor(message: string) {
+    super(message);
+    this.name = 'ConflictError';
+  }
+}
+
+export class ForbiddenScopeError extends Error {
+  readonly statusCode = 403;
+  constructor(message: string) {
+    super(message);
+    this.name = 'ForbiddenScopeError';
+  }
+}
+
 /**
- * Ensures lightweight, non-destructive Alpha 3 Stable integrity tables exist.
+ * Ensures all Alpha 3 Stable & Alpha 4 Unified non-destructive tables exist.
  * Never drops, truncates, or modifies existing product prices, recipes, stock, or COGS.
  */
 export function ensureAlpha3StableTables(db: Database.Database): void {
@@ -110,8 +272,45 @@ export function ensureAlpha3StableTables(db: Database.Database): void {
       order_number TEXT NOT NULL UNIQUE,
       user_id INTEGER,
       total_vnd INTEGER NOT NULL,
+      owner_scope TEXT NOT NULL DEFAULT '',
+      tenant_id TEXT NOT NULL DEFAULT 'roar-vn',
+      company_id TEXT NOT NULL DEFAULT 'roar-hq',
+      channel TEXT NOT NULL DEFAULT 'web_shop',
+      request_hash TEXT NOT NULL DEFAULT '',
+      response_json TEXT NOT NULL DEFAULT '',
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
+
+    CREATE TABLE IF NOT EXISTS roar_order_lifecycle (
+      order_number TEXT PRIMARY KEY,
+      canonical_status TEXT NOT NULL DEFAULT 'Pending',
+      source_channel TEXT NOT NULL DEFAULT 'web_shop',
+      tenant_id TEXT NOT NULL DEFAULT 'roar-vn',
+      company_id TEXT NOT NULL DEFAULT 'roar-hq',
+      branch_id TEXT NOT NULL DEFAULT 'branch-hq',
+      warehouse_id TEXT NOT NULL DEFAULT 'wh-main',
+      payment_policy TEXT NOT NULL DEFAULT 'prepaid' CHECK(payment_policy IN ('prepaid', 'cod', 'b2b_credit')),
+      b2b_credit_account_id INTEGER,
+      returned_qty_total INTEGER NOT NULL DEFAULT 0,
+      ordered_qty_total INTEGER NOT NULL DEFAULT 0,
+      refunded_vnd_total INTEGER NOT NULL DEFAULT 0,
+      overpayment_vnd INTEGER NOT NULL DEFAULT 0,
+      version INTEGER NOT NULL DEFAULT 1,
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS roar_order_events (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      order_number TEXT NOT NULL,
+      from_status TEXT NOT NULL,
+      to_status TEXT NOT NULL,
+      action TEXT NOT NULL,
+      actor_email TEXT NOT NULL DEFAULT 'system',
+      reason TEXT NOT NULL DEFAULT '',
+      metadata_json TEXT NOT NULL DEFAULT '{}',
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_roar_order_events_num ON roar_order_events(order_number, created_at);
 
     CREATE TABLE IF NOT EXISTS roar_inventory_reservations (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -119,6 +318,9 @@ export function ensureAlpha3StableTables(db: Database.Database): void {
       order_number TEXT NOT NULL,
       product_id INTEGER NOT NULL REFERENCES products(id),
       sku TEXT NOT NULL,
+      warehouse_id TEXT NOT NULL DEFAULT 'wh-main',
+      branch_id TEXT NOT NULL DEFAULT 'branch-hq',
+      unit_of_measure TEXT NOT NULL DEFAULT 'pack',
       quantity INTEGER NOT NULL CHECK(quantity > 0),
       status TEXT NOT NULL DEFAULT 'reserved' CHECK(status IN ('reserved', 'issued', 'released')),
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
@@ -127,14 +329,46 @@ export function ensureAlpha3StableTables(db: Database.Database): void {
     CREATE INDEX IF NOT EXISTS idx_roar_res_order ON roar_inventory_reservations(order_number, status);
     CREATE INDEX IF NOT EXISTS idx_roar_res_prod ON roar_inventory_reservations(product_id, status);
 
+    CREATE TABLE IF NOT EXISTS roar_inventory_positions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      product_id INTEGER NOT NULL REFERENCES products(id),
+      sku TEXT NOT NULL,
+      warehouse_id TEXT NOT NULL DEFAULT 'wh-main',
+      branch_id TEXT NOT NULL DEFAULT 'branch-hq',
+      unit_of_measure TEXT NOT NULL DEFAULT 'pack',
+      in_transit_qty INTEGER NOT NULL DEFAULT 0 CHECK(in_transit_qty >= 0),
+      damaged_qty INTEGER NOT NULL DEFAULT 0 CHECK(damaged_qty >= 0),
+      quarantine_qty INTEGER NOT NULL DEFAULT 0 CHECK(quarantine_qty >= 0),
+      returned_qty INTEGER NOT NULL DEFAULT 0 CHECK(returned_qty >= 0),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+      UNIQUE(product_id, warehouse_id, unit_of_measure)
+    );
+
+    CREATE TABLE IF NOT EXISTS roar_inventory_adjustments (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      product_id INTEGER NOT NULL REFERENCES products(id),
+      sku TEXT NOT NULL,
+      warehouse_id TEXT NOT NULL DEFAULT 'wh-main',
+      branch_id TEXT NOT NULL DEFAULT 'branch-hq',
+      bucket TEXT NOT NULL CHECK(bucket IN ('physical', 'in_transit', 'damaged', 'quarantine', 'returned')),
+      delta INTEGER NOT NULL,
+      unit_of_measure TEXT NOT NULL DEFAULT 'pack',
+      voucher_ref TEXT NOT NULL,
+      reason TEXT NOT NULL DEFAULT '',
+      actor_email TEXT NOT NULL DEFAULT 'system',
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
     CREATE TABLE IF NOT EXISTS roar_payment_ledger (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       idempotency_key TEXT NOT NULL UNIQUE,
       order_number TEXT NOT NULL,
       amount_vnd INTEGER NOT NULL CHECK(amount_vnd > 0),
+      currency TEXT NOT NULL DEFAULT 'VND',
       method TEXT NOT NULL,
       direction TEXT NOT NULL DEFAULT 'capture' CHECK(direction IN ('capture', 'refund')),
       reference_code TEXT NOT NULL DEFAULT '',
+      confirmed_by TEXT NOT NULL DEFAULT '',
       actor_email TEXT NOT NULL DEFAULT 'system',
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
@@ -148,7 +382,74 @@ export function ensureAlpha3StableTables(db: Database.Database): void {
       points INTEGER NOT NULL,
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
+
+    CREATE TABLE IF NOT EXISTS roar_sku_cost_history (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      product_id INTEGER NOT NULL REFERENCES products(id),
+      sku TEXT NOT NULL,
+      unit_cost_vnd INTEGER NOT NULL CHECK(unit_cost_vnd >= 0),
+      raw_material_cost_vnd INTEGER NOT NULL DEFAULT 0,
+      packaging_cost_vnd INTEGER NOT NULL DEFAULT 0,
+      labor_cost_vnd INTEGER NOT NULL DEFAULT 0,
+      overhead_cost_vnd INTEGER NOT NULL DEFAULT 0,
+      roast_loss_pct REAL NOT NULL DEFAULT 0,
+      batch_code TEXT NOT NULL DEFAULT '',
+      effective_from TEXT NOT NULL DEFAULT (datetime('now')),
+      evidence_note TEXT NOT NULL,
+      actor_email TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_roar_cost_sku ON roar_sku_cost_history(sku, id);
+
+    CREATE TABLE IF NOT EXISTS roar_b2b_credit_accounts (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      customer_user_id INTEGER,
+      company_name TEXT NOT NULL,
+      tax_id TEXT NOT NULL DEFAULT '',
+      tenant_id TEXT NOT NULL DEFAULT 'roar-vn',
+      company_id TEXT NOT NULL DEFAULT 'roar-hq',
+      credit_limit_vnd INTEGER NOT NULL CHECK(credit_limit_vnd >= 0),
+      used_credit_vnd INTEGER NOT NULL DEFAULT 0 CHECK(used_credit_vnd >= 0),
+      payment_terms_days INTEGER NOT NULL DEFAULT 30,
+      status TEXT NOT NULL DEFAULT 'approved' CHECK(status IN ('pending', 'approved', 'suspended')),
+      approved_by TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS roar_operating_expenses (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      category TEXT NOT NULL,
+      amount_vnd INTEGER NOT NULL CHECK(amount_vnd >= 0),
+      branch_id TEXT NOT NULL DEFAULT 'branch-hq',
+      period_month TEXT NOT NULL,
+      voucher_ref TEXT NOT NULL DEFAULT '',
+      note TEXT NOT NULL DEFAULT '',
+      actor_email TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
   `);
+
+  // Non-destructive column upgrades for pre-existing Alpha 3 Stable tables
+  const ensureColumn = (table: string, col: string, defSql: string) => {
+    const cols = db.prepare(`PRAGMA table_info("${table}")`).all() as Array<{ name: string }>;
+    if (!cols.some((c) => c.name === col)) {
+      db.exec(`ALTER TABLE "${table}" ADD COLUMN ${col} ${defSql}`);
+    }
+  };
+  ensureColumn('roar_order_idempotency', 'owner_scope', "TEXT NOT NULL DEFAULT ''");
+  ensureColumn('roar_order_idempotency', 'tenant_id', "TEXT NOT NULL DEFAULT 'roar-vn'");
+  ensureColumn('roar_order_idempotency', 'company_id', "TEXT NOT NULL DEFAULT 'roar-hq'");
+  ensureColumn('roar_order_idempotency', 'channel', "TEXT NOT NULL DEFAULT 'web_shop'");
+  ensureColumn('roar_order_idempotency', 'request_hash', "TEXT NOT NULL DEFAULT ''");
+  ensureColumn('roar_order_idempotency', 'response_json', "TEXT NOT NULL DEFAULT ''");
+
+  ensureColumn('roar_inventory_reservations', 'warehouse_id', "TEXT NOT NULL DEFAULT 'wh-main'");
+  ensureColumn('roar_inventory_reservations', 'branch_id', "TEXT NOT NULL DEFAULT 'branch-hq'");
+  ensureColumn('roar_inventory_reservations', 'unit_of_measure', "TEXT NOT NULL DEFAULT 'pack'");
+
+  ensureColumn('roar_payment_ledger', 'currency', "TEXT NOT NULL DEFAULT 'VND'");
+  ensureColumn('roar_payment_ledger', 'confirmed_by', "TEXT NOT NULL DEFAULT ''");
 }
 
 function tableExists(db: Database.Database, name: string): boolean {
@@ -168,51 +469,238 @@ function safeCount(db: Database.Database, table: string): number {
   }
 }
 
-export interface MasterDataSourceEntry {
-  group: string;
-  primaryTable: string;
-  recordCount: number;
-  ownerModule: string;
-  notes: string;
+export function computeCanonicalRequestHash(payload: unknown): string {
+  const normalize = (val: unknown): unknown => {
+    if (Array.isArray(val)) return val.map(normalize);
+    if (val && typeof val === 'object') {
+      const rec = val as Record<string, unknown>;
+      const out: Record<string, unknown> = {};
+      for (const k of Object.keys(rec).sort()) {
+        if (rec[k] !== undefined) out[k] = normalize(rec[k]);
+      }
+      return out;
+    }
+    return val;
+  };
+  return crypto.createHash('sha256').update(JSON.stringify(normalize(payload))).digest('hex');
+}
+
+export function emitDomainOutboxEvent(
+  db: Database.Database,
+  params: {
+    eventType: string;
+    aggregateType: string;
+    aggregateId: string;
+    payload: Record<string, unknown>;
+    eventId?: string;
+  }
+): { eventId: string; duplicate: boolean } {
+  const eventId = params.eventId || `evt_${crypto.randomUUID()}`;
+  const info = db
+    .prepare(
+      `INSERT OR IGNORE INTO roar_domain_outbox (event_id, event_type, aggregate_type, aggregate_id, payload_json)
+       VALUES (?, ?, ?, ?, ?)`
+    )
+    .run(eventId, params.eventType, params.aggregateType, params.aggregateId, JSON.stringify(params.payload || {}));
+  return { eventId, duplicate: info.changes === 0 };
+}
+
+function recordOrderEvent(
+  db: Database.Database,
+  orderNumber: string,
+  fromStatus: string,
+  toStatus: string,
+  action: string,
+  actorEmail: string,
+  reason = '',
+  metadata: Record<string, unknown> = {}
+) {
+  db.prepare(
+    `INSERT INTO roar_order_events (order_number, from_status, to_status, action, actor_email, reason, metadata_json)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`
+  ).run(orderNumber, fromStatus, toStatus, action, actorEmail, reason, JSON.stringify(metadata));
+}
+
+export function getOrCreateOrderLifecycle(
+  db: Database.Database,
+  orderNumber: string
+): {
+  orderNumber: string;
+  canonicalStatus: CanonicalOrderStatus;
+  sourceChannel: string;
+  tenantId: string;
+  companyId: string;
+  branchId: string;
+  warehouseId: string;
+  paymentPolicy: 'prepaid' | 'cod' | 'b2b_credit';
+  b2bCreditAccountId: number | null;
+  returnedQtyTotal: number;
+  orderedQtyTotal: number;
+  refundedVndTotal: number;
+  overpaymentVnd: number;
+  version: number;
+} {
+  ensureAlpha3StableTables(db);
+  const existing = db.prepare('SELECT * FROM roar_order_lifecycle WHERE order_number = ?').get(orderNumber) as
+    | Record<string, unknown>
+    | undefined;
+  if (existing) {
+    return {
+      orderNumber: String(existing.order_number),
+      canonicalStatus: normalizeLegacyToCanonical(String(existing.canonical_status)),
+      sourceChannel: String(existing.source_channel),
+      tenantId: String(existing.tenant_id),
+      companyId: String(existing.company_id),
+      branchId: String(existing.branch_id),
+      warehouseId: String(existing.warehouse_id),
+      paymentPolicy: String(existing.payment_policy) as 'prepaid' | 'cod' | 'b2b_credit',
+      b2bCreditAccountId: existing.b2b_credit_account_id ? Number(existing.b2b_credit_account_id) : null,
+      returnedQtyTotal: Number(existing.returned_qty_total || 0),
+      orderedQtyTotal: Number(existing.ordered_qty_total || 0),
+      refundedVndTotal: Number(existing.refunded_vnd_total || 0),
+      overpaymentVnd: Number(existing.overpayment_vnd || 0),
+      version: Number(existing.version || 1),
+    };
+  }
+  const order = db.prepare('SELECT id, order_status, payment_method FROM orders WHERE order_number = ?').get(orderNumber) as
+    | { id: number; order_status: string; payment_method: string }
+    | undefined;
+  if (!order) throw new Error('Không tìm thấy đơn hàng.');
+  const qtyRow = db
+    .prepare('SELECT COALESCE(SUM(quantity), 0) AS q FROM order_items WHERE order_id = ?')
+    .get(order.id) as { q?: number };
+  const canonical = normalizeLegacyToCanonical(order.order_status);
+  const policy =
+    order.payment_method === 'cod' ? 'cod' : order.payment_method === 'b2b_credit' ? 'b2b_credit' : 'prepaid';
+  db.prepare(
+    `INSERT OR IGNORE INTO roar_order_lifecycle (order_number, canonical_status, payment_policy, ordered_qty_total)
+     VALUES (?, ?, ?, ?)`
+  ).run(orderNumber, canonical, policy, Number(qtyRow?.q || 0));
+  return {
+    orderNumber,
+    canonicalStatus: canonical,
+    sourceChannel: 'web_shop',
+    tenantId: 'roar-vn',
+    companyId: 'roar-hq',
+    branchId: 'branch-hq',
+    warehouseId: 'wh-main',
+    paymentPolicy: policy,
+    b2bCreditAccountId: null,
+    returnedQtyTotal: 0,
+    orderedQtyTotal: Number(qtyRow?.q || 0),
+    refundedVndTotal: 0,
+    overpaymentVnd: 0,
+    version: 1,
+  };
+}
+
+export function getLatestVerifiedUnitCostVnd(db: Database.Database, sku: string): number | null {
+  ensureAlpha3StableTables(db);
+  const row = db
+    .prepare('SELECT unit_cost_vnd FROM roar_sku_cost_history WHERE sku = ? ORDER BY id DESC LIMIT 1')
+    .get(sku) as { unit_cost_vnd?: number } | undefined;
+  return typeof row?.unit_cost_vnd === 'number' ? row.unit_cost_vnd : null;
+}
+
+export function recordVerifiedSkuCost(
+  db: Database.Database,
+  input: {
+    sku: string;
+    rawMaterialCostVnd?: number;
+    packagingCostVnd?: number;
+    laborCostVnd?: number;
+    overheadCostVnd?: number;
+    unitCostVnd?: number;
+    roastLossPct?: number;
+    batchCode?: string;
+    evidenceNote: string;
+    actorEmail: string;
+  }
+) {
+  ensureAlpha3StableTables(db);
+  const prod = db.prepare('SELECT id, sku FROM products WHERE sku = ?').get(input.sku) as
+    | { id: number; sku: string }
+    | undefined;
+  if (!prod) throw new Error(`Không tìm thấy SKU "${input.sku}".`);
+  const evidence = String(input.evidenceNote || '').trim();
+  if (!evidence) {
+    throw new Error('Bắt buộc ghi rõ nguồn chứng từ/ghi chú xác minh giá vốn.');
+  }
+  const raw = Math.max(0, Math.round(Number(input.rawMaterialCostVnd || 0)));
+  const pkg = Math.max(0, Math.round(Number(input.packagingCostVnd || 0)));
+  const labor = Math.max(0, Math.round(Number(input.laborCostVnd || 0)));
+  const overhead = Math.max(0, Math.round(Number(input.overheadCostVnd || 0)));
+  const unitCost =
+    input.unitCostVnd !== undefined && input.unitCostVnd !== null
+      ? Math.round(Number(input.unitCostVnd))
+      : raw + pkg + labor + overhead;
+  if (!Number.isFinite(unitCost) || unitCost < 0) {
+    throw new Error('Giá vốn SKU không hợp lệ.');
+  }
+  const info = db
+    .prepare(
+      `INSERT INTO roar_sku_cost_history (
+        product_id, sku, unit_cost_vnd, raw_material_cost_vnd, packaging_cost_vnd,
+        labor_cost_vnd, overhead_cost_vnd, roast_loss_pct, batch_code, evidence_note, actor_email
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    )
+    .run(
+      prod.id,
+      prod.sku,
+      unitCost,
+      raw,
+      pkg,
+      labor,
+      overhead,
+      Math.max(0, Number(input.roastLossPct || 0)),
+      String(input.batchCode || ''),
+      evidence,
+      input.actorEmail
+    );
+  return {
+    id: Number(info.lastInsertRowid),
+    sku: prod.sku,
+    unitCostVnd: unitCost,
+    batchCode: String(input.batchCode || ''),
+    evidenceNote: evidence,
+  };
 }
 
 export function getMasterDataSummary(db: Database.Database): {
   totalGroups: number;
-  groups: MasterDataSourceEntry[];
+  groups: Array<{
+    group: string;
+    primaryTable: string;
+    recordCount: number;
+    ownerModule: string;
+    notes: string;
+  }>;
   generatedAt: string;
 } {
-  const spec: Array<Omit<MasterDataSourceEntry, 'recordCount'>> = [
-    { group: 'Product', primaryTable: 'products', ownerModule: 'CMS/ERP Catalog', notes: 'Nguồn chính cho cả Website, Shop, POS & Báo cáo' },
-    { group: 'SKU', primaryTable: 'products', ownerModule: 'CMS/ERP Catalog', notes: 'Ràng buộc UNIQUE trên products.sku' },
-    { group: 'Product Variant', primaryTable: 'products', ownerModule: 'CMS/ERP Catalog', notes: 'variants_json đồng bộ chuẩn theo SKU cha' },
-    { group: 'Price List', primaryTable: 'products', ownerModule: 'Pricing Engine', notes: 'price_vnd + pricing_tiers_json — không tự ghi đè giá hiện có' },
-    { group: 'Customer', primaryTable: 'users', ownerModule: 'CRM / Auth', notes: 'Khách hàng thành viên & B2B trên users (role=customer)' },
-    { group: 'Supplier', primaryTable: 'suppliers', ownerModule: 'Procurement / ERP', notes: 'Danh bạ nhà cung cấp nhân xanh & bao bì' },
-    { group: 'Warehouse', primaryTable: 'fefo_warehouse_lots', ownerModule: 'WMS / Kho', notes: 'Lô kho FEFO; kho chi nhánh tại roar_cafe_store_inventory' },
-    { group: 'Inventory', primaryTable: 'inventory_logs', ownerModule: 'WMS / Kho', notes: 'Nhật ký biến động + giữ chỗ roar_inventory_reservations' },
-    { group: 'Sales Order', primaryTable: 'orders', ownerModule: 'OMS / Web / ERP', notes: 'Một bảng orders duy nhất + order_items + chống trùng idempotency' },
-    { group: 'Purchase Order', primaryTable: 'purchase_orders', ownerModule: 'Procurement / ERP', notes: 'Đơn mua hàng nhà cung cấp' },
-    { group: 'Payment', primaryTable: 'roar_payment_ledger', ownerModule: 'Finance / Treasury', notes: 'Sổ thu/hoàn tiền bất biến chống ghi nhận trùng' },
-    { group: 'Promotion', primaryTable: 'promotions', ownerModule: 'Marketing / Pricing', notes: 'Mã giảm giá kiểm tra giới hạn & giá trị đơn tối thiểu trên server' },
-    { group: 'Loyalty', primaryTable: 'points_ledger', ownerModule: 'CRM / Membership', notes: 'Sổ cái điểm append-only + guard chống cộng/trừ trùng đơn' },
-    { group: 'Sales Channel', primaryTable: 'socialflow_channels', ownerModule: 'Omnichannel', notes: 'Web, POS, B2B & SocialFlow channels' },
-    { group: 'Company', primaryTable: 'erp_workspace_state', ownerModule: 'ERP Governance', notes: 'Thông tin pháp nhân/đa công ty (chế độ single-SQLite)' },
-    { group: 'Branch', primaryTable: 'cafe_chain_branches', ownerModule: 'Cafe Chain / POS', notes: 'Chi nhánh & cửa hàng vận hành' },
-    { group: 'User', primaryTable: 'users', ownerModule: 'Auth / Security', notes: 'Hash scrypt an toàn; không lưu mật khẩu plaintext' },
-    { group: 'Role', primaryTable: 'users', ownerModule: 'RBAC / Security', notes: 'role + admin_role (deny-by-default)' },
-    { group: 'Permission', primaryTable: 'users', ownerModule: 'RBAC / Security', notes: 'admin_permissions_json; không tự động nâng quyền super_admin' },
+  ensureAlpha3StableTables(db);
+  const spec = [
+    { group: 'Hạt cà phê nhân xanh', primaryTable: 'products', ownerModule: 'Coffee Master Data', notes: 'Lọc theo category=green_bean (27 SKU cấu hình)' },
+    { group: 'Arabica, Robusta, Culi', primaryTable: 'products', ownerModule: 'Coffee Master Data', notes: 'Phân loại qua products.coffee_type' },
+    { group: 'Vùng trồng & nhà cung cấp', primaryTable: 'suppliers', ownerModule: 'Procurement / Origin', notes: 'suppliers + products.origin_region' },
+    { group: 'Kích thước sàng S14/S16/S18', primaryTable: 'products', ownerModule: 'Quality / Grading', notes: 'products.screen_size & grading_spec' },
+    { group: 'Phương pháp sơ chế', primaryTable: 'products', ownerModule: 'Coffee Master Data', notes: 'Natural / Honey / Washed / CBU qua processing_method' },
+    { group: 'Roast Profile', primaryTable: 'roast_batches', ownerModule: 'Production / Roastery', notes: 'roast_batches + products.roast_profile_vi' },
+    { group: 'Blend Formula', primaryTable: 'roar_cafe_menu_recipes', ownerModule: 'Production / R&D', notes: 'Công thức phối trộn & định lượng không tự ghi đè' },
+    { group: 'Raw Material', primaryTable: 'roar_cafe_materials', ownerModule: 'WMS / Production', notes: 'Nguyên vật liệu đầu vào' },
+    { group: 'Packaging Material', primaryTable: 'roar_cafe_materials', ownerModule: 'WMS / Production', notes: 'Bao bì & nhãn mác đóng gói' },
+    { group: 'BOM', primaryTable: 'roar_cafe_menu_recipes', ownerModule: 'Production', notes: 'Định mức nguyên liệu trên thành phẩm' },
+    { group: 'Production Batch', primaryTable: 'erp_roast_batches', ownerModule: 'Production / Roastery', notes: 'Theo dõi mẻ rang & hao hụt thực tế' },
+    { group: 'Finished Goods', primaryTable: 'products', ownerModule: 'Catalog / WMS', notes: 'Rang xay, hạt rang, phin giấy, hòa tan, quà tặng' },
+    { group: 'Product Variant', primaryTable: 'products', ownerModule: 'Catalog', notes: 'variants_json theo SKU cha' },
+    { group: 'Shelf Life & Lot/Batch', primaryTable: 'fefo_warehouse_lots', ownerModule: 'WMS / FEFO', notes: 'Hạn sử dụng & mã lô nhập/xuất' },
+    { group: 'Quality Inspection (QC)', primaryTable: 'roast_qc_sheets', ownerModule: 'QA / QC', notes: 'Biên bản kiểm định mẻ rang & hoàn hàng' },
+    { group: 'Warehouse', primaryTable: 'roar_inventory_positions', ownerModule: 'WMS', notes: 'physical / reserved / available / in_transit / damaged / quarantine / returned' },
+    { group: 'Price List', primaryTable: 'products', ownerModule: 'Unified Pricing Engine', notes: 'price_vnd + pricing_tiers_json — không tự ghi đè giá' },
+    { group: 'Customer & Sales Channel', primaryTable: 'users', ownerModule: 'CRM / Omnichannel', notes: 'users + socialflow_channels + roar_b2b_credit_accounts' },
+    { group: 'Costing (COGS Verified)', primaryTable: 'roar_sku_cost_history', ownerModule: 'Finance / Costing', notes: 'Lịch sử giá vốn xác minh append-only — không suy diễn %' },
   ];
-
-  const groups: MasterDataSourceEntry[] = spec.map((s) => ({
-    ...s,
-    recordCount: safeCount(db, s.primaryTable),
-  }));
-
-  return {
-    totalGroups: groups.length,
-    groups,
-    generatedAt: new Date().toISOString(),
-  };
+  const groups = spec.map((s) => ({ ...s, recordCount: safeCount(db, s.primaryTable) }));
+  return { totalGroups: groups.length, groups, generatedAt: new Date().toISOString() };
 }
 
 export interface ConsistencyReport {
@@ -221,6 +709,8 @@ export interface ConsistencyReport {
   missingPriceActiveProducts: number;
   duplicateSkuCount: number;
   orphanOrderItems: number;
+  verifiedCogsSkuCount: number;
+  activeProductCount: number;
   cogsCoverageNote: string;
   negativeWalletUsers: number;
   negativeLoyaltyUsers: number;
@@ -250,11 +740,15 @@ export function getMasterDataConsistency(db: Database.Database): ConsistencyRepo
   const orphanOrderItems = Number(
     (
       db
-        .prepare(
-          'SELECT COUNT(*) AS c FROM order_items oi LEFT JOIN orders o ON o.id = oi.order_id WHERE o.id IS NULL'
-        )
+        .prepare('SELECT COUNT(*) AS c FROM order_items oi LEFT JOIN orders o ON o.id = oi.order_id WHERE o.id IS NULL')
         .get() as { c?: number }
     )?.c || 0
+  );
+  const activeProductCount = Number(
+    (db.prepare("SELECT COUNT(*) AS c FROM products WHERE status = 'active'").get() as { c?: number })?.c || 0
+  );
+  const verifiedCogsSkuCount = Number(
+    (db.prepare('SELECT COUNT(DISTINCT sku) AS c FROM roar_sku_cost_history').get() as { c?: number })?.c || 0
   );
   const negativeWalletUsers = Number(
     (db.prepare('SELECT COUNT(*) AS c FROM users WHERE wallet_balance_vnd < 0').get() as { c?: number })?.c || 0
@@ -262,9 +756,7 @@ export function getMasterDataConsistency(db: Database.Database): ConsistencyRepo
   const negativeLoyaltyUsers = Number(
     (
       db
-        .prepare(
-          'SELECT COUNT(*) AS c FROM (SELECT user_id, SUM(points) AS bal FROM points_ledger GROUP BY user_id HAVING bal < 0)'
-        )
+        .prepare('SELECT COUNT(*) AS c FROM (SELECT user_id, SUM(points) AS bal FROM points_ledger GROUP BY user_id HAVING bal < 0)')
         .get() as { c?: number }
     )?.c || 0
   );
@@ -291,8 +783,12 @@ export function getMasterDataConsistency(db: Database.Database): ConsistencyRepo
     missingPriceActiveProducts,
     duplicateSkuCount,
     orphanOrderItems,
+    verifiedCogsSkuCount,
+    activeProductCount,
     cogsCoverageNote:
-      'Bảng products SQLite hiện chưa lưu trường giá vốn chuẩn hóa (COGS). Hệ thống giữ nguyên nguyên tắc không tự suy diễn giá vốn khi chưa có dữ liệu thực.',
+      verifiedCogsSkuCount === 0
+        ? 'Chưa có dữ liệu giá vốn xác minh (0 SKU). Hệ thống không tự suy diễn giá vốn hay lợi nhuận.'
+        : `Đã xác minh giá vốn cho ${verifiedCogsSkuCount}/${activeProductCount} SKU đang hoạt động.`,
     negativeWalletUsers,
     negativeLoyaltyUsers,
     unbalancedOrdersPaidWithoutLedger,
@@ -300,100 +796,150 @@ export function getMasterDataConsistency(db: Database.Database): ConsistencyRepo
   };
 }
 
-export function emitDomainOutboxEvent(
-  db: Database.Database,
-  params: {
-    eventType: string;
-    aggregateType: string;
-    aggregateId: string;
-    payload: Record<string, unknown>;
-    eventId?: string;
-  }
-): { eventId: string; duplicate: boolean } {
-  const eventId = params.eventId || `evt_${crypto.randomUUID()}`;
-  const info = db
+export function getReservedQuantityForProduct(db: Database.Database, productId: number): number {
+  const row = db
     .prepare(
-      `INSERT OR IGNORE INTO roar_domain_outbox (event_id, event_type, aggregate_type, aggregate_id, payload_json)
-       VALUES (?, ?, ?, ?, ?)`
+      "SELECT COALESCE(SUM(quantity), 0) AS q FROM roar_inventory_reservations WHERE product_id = ? AND status = 'reserved'"
     )
-    .run(eventId, params.eventType, params.aggregateType, params.aggregateId, JSON.stringify(params.payload || {}));
-  return { eventId, duplicate: info.changes === 0 };
+    .get(productId) as { q?: number } | undefined;
+  return Number(row?.q || 0);
 }
 
+/**
+ * Unified Pricing Service shared across Shop, Checkout, POS, B2B, and ERP.
+ * Aggregates duplicate SKUs, enforces sellable status, channel tier discounts, vouchers, and shipping policy.
+ * Never leaks COGS in public quotes.
+ */
 export function calculateAuthoritativeOrderQuote(
   db: Database.Database,
   input: {
-    items: Array<{ sku?: string; productId?: number; quantity: number }>;
+    items: Array<{ sku?: string; productId?: number; quantity: number; variantLabel?: string; unit?: CoffeeUnitOfMeasure }>;
     voucherCode?: string;
+    channel?: OrderSourceChannel;
+    customerRole?: 'customer' | 'b2b_partner' | 'distributor' | 'horeca';
+    freeShippingThresholdVnd?: number;
+    defaultShippingFeeVnd?: number;
   }
 ): {
   currency: 'VND';
+  channel: OrderSourceChannel;
   items: Array<{
     productId: number;
     sku: string;
     nameVi: string;
+    nameEn: string;
+    variantLabel: string;
+    unit: CoffeeUnitOfMeasure;
     unitPriceVnd: number;
     quantity: number;
     lineTotalVnd: number;
-    availableInventory: number;
+    physicalStock: number;
+    reservedStock: number;
+    availableStock: number;
   }>;
   subtotalVnd: number;
+  channelDiscountVnd: number;
+  voucherDiscountVnd: number;
   discountVnd: number;
   shippingFeeVnd: number;
   totalVnd: number;
   appliedVoucher: string | null;
   cogsStatus: 'unknown_not_inferred';
 } {
+  ensureAlpha3StableTables(db);
   if (!Array.isArray(input.items) || input.items.length === 0) {
     throw new Error('Giỏ hàng phải có ít nhất 1 sản phẩm.');
   }
-  const items: Array<{
-    productId: number;
-    sku: string;
-    nameVi: string;
-    unitPriceVnd: number;
-    quantity: number;
-    lineTotalVnd: number;
-    availableInventory: number;
-  }> = [];
-  let subtotalVnd = 0;
+
+  const channel: OrderSourceChannel = input.channel || 'web_shop';
+  const aggregated = new Map<string, { productId?: number; sku?: string; variantLabel: string; unit: CoffeeUnitOfMeasure; quantity: number }>();
 
   for (const raw of input.items) {
     const qty = Math.floor(Number(raw.quantity));
     if (!Number.isFinite(qty) || qty <= 0 || qty > 10000) {
       throw new Error('Số lượng sản phẩm không hợp lệ.');
     }
+    const key = `${raw.productId || ''}|${String(raw.sku || '').trim()}|${String(raw.variantLabel || '').trim()}|${raw.unit || 'pack'}`;
+    const prev = aggregated.get(key);
+    if (prev) {
+      prev.quantity += qty;
+    } else {
+      aggregated.set(key, {
+        productId: raw.productId ? Number(raw.productId) : undefined,
+        sku: raw.sku ? String(raw.sku).trim() : undefined,
+        variantLabel: String(raw.variantLabel || 'Standard').trim() || 'Standard',
+        unit: (raw.unit || 'pack') as CoffeeUnitOfMeasure,
+        quantity: qty,
+      });
+    }
+  }
+
+  const items: Array<{
+    productId: number;
+    sku: string;
+    nameVi: string;
+    nameEn: string;
+    variantLabel: string;
+    unit: CoffeeUnitOfMeasure;
+    unitPriceVnd: number;
+    quantity: number;
+    lineTotalVnd: number;
+    physicalStock: number;
+    reservedStock: number;
+    availableStock: number;
+  }> = [];
+
+  let subtotalVnd = 0;
+  for (const agg of aggregated.values()) {
     const product = (
-      raw.productId
-        ? db.prepare('SELECT id, sku, name_vi, price_vnd, inventory, status FROM products WHERE id = ?').get(raw.productId)
-        : raw.sku
-          ? db.prepare('SELECT id, sku, name_vi, price_vnd, inventory, status FROM products WHERE sku = ?').get(String(raw.sku))
+      agg.productId
+        ? db.prepare('SELECT id, sku, name_vi, name_en, price_vnd, inventory, status FROM products WHERE id = ?').get(agg.productId)
+        : agg.sku
+          ? db.prepare('SELECT id, sku, name_vi, name_en, price_vnd, inventory, status FROM products WHERE sku = ?').get(agg.sku)
           : null
     ) as
-      | { id: number; sku: string; name_vi: string; price_vnd: number; inventory: number; status: string }
+      | { id: number; sku: string; name_vi: string; name_en: string; price_vnd: number; inventory: number; status: string }
       | undefined;
 
     if (!product) {
-      throw new Error(`Không tìm thấy sản phẩm (${raw.sku || raw.productId}).`);
+      throw new Error(`Không tìm thấy sản phẩm (${agg.sku || agg.productId}).`);
+    }
+    if (product.status === 'draft' || product.status === 'out_of_stock') {
+      throw new Error(`Sản phẩm ${product.sku} hiện không mở bán (${product.status}).`);
     }
     const unitPriceVnd = Number(product.price_vnd || 0);
     if (!Number.isFinite(unitPriceVnd) || unitPriceVnd < 0) {
       throw new Error(`Sản phẩm ${product.sku} chưa có giá bán hợp lệ.`);
     }
-    const lineTotalVnd = unitPriceVnd * qty;
+    const physicalStock = Number(product.inventory || 0);
+    const reservedStock = getReservedQuantityForProduct(db, product.id);
+    const availableStock = Math.max(0, physicalStock - reservedStock);
+    const lineTotalVnd = unitPriceVnd * agg.quantity;
     subtotalVnd += lineTotalVnd;
     items.push({
       productId: product.id,
       sku: product.sku,
       nameVi: product.name_vi,
+      nameEn: product.name_en,
+      variantLabel: agg.variantLabel,
+      unit: agg.unit,
       unitPriceVnd,
-      quantity: qty,
+      quantity: agg.quantity,
       lineTotalVnd,
-      availableInventory: Number(product.inventory || 0),
+      physicalStock,
+      reservedStock,
+      availableStock,
     });
   }
 
-  let discountVnd = 0;
+  // Channel / customer policy discount (never alters stored product base price)
+  let channelDiscountRate = 0;
+  if (input.customerRole === 'distributor' || channel === 'distributor') channelDiscountRate = 0.1;
+  else if (input.customerRole === 'b2b_partner' || channel === 'b2b') channelDiscountRate = 0.05;
+  else if (input.customerRole === 'horeca') channelDiscountRate = 0.07;
+  const channelDiscountVnd = Math.round(subtotalVnd * channelDiscountRate);
+
+  let voucherDiscountVnd = 0;
   let appliedVoucher: string | null = null;
   let freeShip = false;
 
@@ -410,29 +956,45 @@ export function calculateAuthoritativeOrderQuote(
           min_order_value: number;
           usage_limit: number;
           used_count: number;
+          start_date: string;
+          end_date: string;
+          combinable: number;
         }
       | undefined;
-    if (promo && subtotalVnd >= Number(promo.min_order_value || 0) && promo.used_count < promo.usage_limit) {
-      appliedVoucher = promo.code;
-      if (promo.discount_type === 'percent') {
-        const rawDisc = Math.round((subtotalVnd * Number(promo.discount_value || 0)) / 100);
-        const cap = Number(promo.max_discount || 0);
-        discountVnd = cap > 0 ? Math.min(rawDisc, cap) : rawDisc;
-      } else if (promo.discount_type === 'fixed') {
-        discountVnd = Math.min(subtotalVnd, Number(promo.discount_value || 0));
-      } else if (promo.discount_type === 'free_shipping') {
-        freeShip = true;
+    const todayIso = new Date().toISOString().slice(0, 10);
+    const inDateWindow =
+      (!promo?.start_date || promo.start_date.slice(0, 10) <= todayIso) &&
+      (!promo?.end_date || promo.end_date.slice(0, 10) >= todayIso);
+    if (promo && inDateWindow && subtotalVnd >= Number(promo.min_order_value || 0) && promo.used_count < promo.usage_limit) {
+      if (channelDiscountVnd === 0 || promo.combinable === 1) {
+        appliedVoucher = promo.code;
+        if (promo.discount_type === 'percent') {
+          const rawDisc = Math.round(((subtotalVnd - channelDiscountVnd) * Number(promo.discount_value || 0)) / 100);
+          const cap = Number(promo.max_discount || 0);
+          voucherDiscountVnd = cap > 0 ? Math.min(rawDisc, cap) : rawDisc;
+        } else if (promo.discount_type === 'fixed') {
+          voucherDiscountVnd = Math.min(subtotalVnd - channelDiscountVnd, Number(promo.discount_value || 0));
+        } else if (promo.discount_type === 'free_shipping') {
+          freeShip = true;
+        }
       }
     }
   }
 
-  const shippingFeeVnd = freeShip || subtotalVnd >= 500_000 ? 0 : 30_000;
-  const totalVnd = Math.max(0, subtotalVnd - discountVnd + shippingFeeVnd);
+  const discountVnd = Math.min(subtotalVnd, channelDiscountVnd + voucherDiscountVnd);
+  const netAfterDiscount = Math.max(0, subtotalVnd - discountVnd);
+  const freeThreshold = Number(input.freeShippingThresholdVnd ?? 500_000);
+  const baseShippingFee = Number(input.defaultShippingFeeVnd ?? 30_000);
+  const shippingFeeVnd = channel === 'pos' || freeShip || netAfterDiscount >= freeThreshold ? 0 : baseShippingFee;
+  const totalVnd = netAfterDiscount + shippingFeeVnd;
 
   return {
     currency: 'VND',
+    channel,
     items,
     subtotalVnd,
+    channelDiscountVnd,
+    voucherDiscountVnd,
     discountVnd,
     shippingFeeVnd,
     totalVnd,
@@ -441,13 +1003,287 @@ export function calculateAuthoritativeOrderQuote(
   };
 }
 
-export function getReservedQuantityForProduct(db: Database.Database, productId: number): number {
-  const row = db
-    .prepare(
-      "SELECT COALESCE(SUM(quantity), 0) AS q FROM roar_inventory_reservations WHERE product_id = ? AND status = 'reserved'"
-    )
-    .get(productId) as { q?: number } | undefined;
-  return Number(row?.q || 0);
+/**
+ * Unified Order Engine (single entry point for Shop, POS, B2B, Gift Studio, Sales Exec, Distributor, Affiliate, Excel Import, API).
+ * Atomic SQLite transaction with scoped, conflict-detecting idempotency!
+ */
+export function createUnifiedOrder(
+  db: Database.Database,
+  input: {
+    idempotencyKey: string;
+    ownerScope: string;
+    tenantId?: string;
+    companyId?: string;
+    branchId?: string;
+    warehouseId?: string;
+    channel?: OrderSourceChannel;
+    userId?: number | null;
+    customerName: string;
+    customerEmail: string;
+    customerPhone: string;
+    shippingAddress: string;
+    customerRole?: 'customer' | 'b2b_partner' | 'distributor' | 'horeca';
+    items: Array<{ sku?: string; productId?: number; quantity: number; variantLabel?: string; unit?: CoffeeUnitOfMeasure }>;
+    voucherCode?: string;
+    paymentMethod: UnifiedPaymentMethod;
+    b2bCreditAccountId?: number;
+    reserveImmediately?: boolean;
+    notes?: string;
+    actorEmail?: string;
+  }
+): {
+  ok: true;
+  idempotentReplay: boolean;
+  order: {
+    orderNumber: string;
+    canonicalStatus: CanonicalOrderStatus;
+    legacyStatus: LegacyOrderStatus;
+    paymentStatus: string;
+    channel: OrderSourceChannel;
+    subtotalVnd: number;
+    discountVnd: number;
+    shippingFeeVnd: number;
+    totalVnd: number;
+    items: Array<{ productId: number; sku: string; quantity: number; unitPriceVnd: number; lineTotalVnd: number }>;
+  };
+} {
+  ensureAlpha3StableTables(db);
+  const idemKey = String(input.idempotencyKey || '').trim();
+  if (!idemKey) throw new Error('Thiếu idempotencyKey khi tạo đơn hàng.');
+  const ownerScope = String(input.ownerScope || '').trim();
+  if (!ownerScope) throw new Error('Thiếu định danh chủ sở hữu phiên/khách hàng.');
+  if (!input.customerName || !input.customerEmail || !input.customerPhone || !input.shippingAddress) {
+    throw new Error('Thiếu thông tin khách hàng hoặc địa chỉ giao hàng.');
+  }
+
+  const tenantId = String(input.tenantId || 'roar-vn').trim();
+  const companyId = String(input.companyId || 'roar-hq').trim();
+  const branchId = String(input.branchId || 'branch-hq').trim();
+  const warehouseId = String(input.warehouseId || 'wh-main').trim();
+  const channel: OrderSourceChannel = input.channel || 'web_shop';
+
+  const requestHash = computeCanonicalRequestHash({
+    ownerScope,
+    tenantId,
+    companyId,
+    branchId,
+    warehouseId,
+    channel,
+    customerEmail: input.customerEmail.trim().toLowerCase(),
+    customerPhone: input.customerPhone.trim(),
+    paymentMethod: input.paymentMethod,
+    voucherCode: String(input.voucherCode || '').trim().toUpperCase(),
+    items: [...input.items]
+      .map((i) => ({ productId: i.productId || 0, sku: i.sku || '', quantity: Number(i.quantity), variantLabel: i.variantLabel || 'Standard', unit: i.unit || 'pack' }))
+      .sort((a, b) => `${a.productId}:${a.sku}`.localeCompare(`${b.productId}:${b.sku}`)),
+  });
+
+  const tx = db.transaction(() => {
+    const existingIdem = db
+      .prepare('SELECT * FROM roar_order_idempotency WHERE idempotency_key = ?')
+      .get(idemKey) as Record<string, unknown> | undefined;
+
+    if (existingIdem) {
+      if (
+        String(existingIdem.owner_scope) !== ownerScope ||
+        String(existingIdem.tenant_id) !== tenantId ||
+        String(existingIdem.company_id) !== companyId
+      ) {
+        throw new ConflictError('Idempotency key đã được sử dụng bởi phiên/khách hàng hoặc công ty khác.');
+      }
+      if (String(existingIdem.request_hash) !== requestHash) {
+        throw new ConflictError('Idempotency key đã được sử dụng với nội dung đơn hàng khác.');
+      }
+      if (existingIdem.response_json) {
+        const parsed = JSON.parse(String(existingIdem.response_json));
+        return { ...parsed, idempotentReplay: true };
+      }
+      throw new ConflictError('Đơn hàng trùng lặp đang được xử lý.');
+    }
+
+    const quote = calculateAuthoritativeOrderQuote(db, {
+      items: input.items,
+      voucherCode: input.voucherCode,
+      channel,
+      customerRole: input.customerRole,
+    });
+
+    // Validate stock across aggregated productId quantities BEFORE inserting order
+    const qtyByProduct = new Map<number, { sku: string; qty: number; availableStock: number }>();
+    for (const line of quote.items) {
+      const prev = qtyByProduct.get(line.productId);
+      if (prev) prev.qty += line.quantity;
+      else qtyByProduct.set(line.productId, { sku: line.sku, qty: line.quantity, availableStock: line.availableStock });
+    }
+    for (const entry of qtyByProduct.values()) {
+      if (entry.availableStock < entry.qty) {
+        throw new Error(
+          `Không đủ tồn kho khả dụng cho ${entry.sku} (cần ${entry.qty}, còn khả dụng ${entry.availableStock}).`
+        );
+      }
+    }
+
+    // Validate B2B credit limit if paymentMethod === 'b2b_credit'
+    let paymentPolicy: 'prepaid' | 'cod' | 'b2b_credit' =
+      input.paymentMethod === 'cod' ? 'cod' : input.paymentMethod === 'b2b_credit' ? 'b2b_credit' : 'prepaid';
+    if (paymentPolicy === 'b2b_credit') {
+      if (!input.b2bCreditAccountId) {
+        throw new Error('Đơn B2B công nợ bắt buộc chọn tài khoản hạn mức tín dụng đã duyệt.');
+      }
+      const creditAcc = db
+        .prepare('SELECT * FROM roar_b2b_credit_accounts WHERE id = ? AND tenant_id = ? AND company_id = ?')
+        .get(input.b2bCreditAccountId, tenantId, companyId) as
+        | { id: number; status: string; credit_limit_vnd: number; used_credit_vnd: number }
+        | undefined;
+      if (!creditAcc || creditAcc.status !== 'approved') {
+        throw new Error('Tài khoản công nợ B2B không tồn tại hoặc chưa được phê duyệt.');
+      }
+      const remaining = creditAcc.credit_limit_vnd - creditAcc.used_credit_vnd;
+      if (remaining < quote.totalVnd) {
+        throw new Error(`Vượt hạn mức công nợ B2B (còn ${remaining.toLocaleString('vi-VN')}₫, cần ${quote.totalVnd.toLocaleString('vi-VN')}₫).`);
+      }
+      db.prepare("UPDATE roar_b2b_credit_accounts SET used_credit_vnd = used_credit_vnd + ?, updated_at = datetime('now') WHERE id = ?").run(
+        quote.totalVnd,
+        creditAcc.id
+      );
+    }
+
+    const prefix = channel === 'b2b' ? 'ROAR-B2B' : channel === 'pos' ? 'ROAR-POS' : 'ROAR-UNI';
+    const orderNumber = `${prefix}-${Date.now()}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
+    const initialCanonical: CanonicalOrderStatus = input.reserveImmediately ? 'Reserved' : 'Pending';
+    const initialLegacy = mapCanonicalToLegacyStatus(initialCanonical);
+    const totalQty = quote.items.reduce((s, l) => s + l.quantity, 0);
+
+    const insOrder = db
+      .prepare(
+        `INSERT INTO orders (
+          order_number, user_id, customer_name, customer_email, customer_phone, shipping_address,
+          currency, subtotal, discount_amount, shipping_fee, total, voucher_code,
+          payment_method, payment_status, order_status, notes
+        ) VALUES (?, ?, ?, ?, ?, ?, 'VND', ?, ?, ?, ?, ?, ?, 'awaiting_payment', ?, ?)`
+      )
+      .run(
+        orderNumber,
+        input.userId || null,
+        input.customerName.trim(),
+        input.customerEmail.trim().toLowerCase(),
+        input.customerPhone.trim(),
+        input.shippingAddress.trim(),
+        quote.subtotalVnd,
+        quote.discountVnd,
+        quote.shippingFeeVnd,
+        quote.totalVnd,
+        quote.appliedVoucher || '',
+        input.paymentMethod,
+        initialLegacy,
+        String(input.notes || '')
+      );
+    const orderId = Number(insOrder.lastInsertRowid);
+
+    const insItem = db.prepare(
+      `INSERT INTO order_items (order_id, product_id, sku, product_name_vi, product_name_en, variant_label, quantity, unit_price_vnd, line_total_vnd)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    );
+    for (const line of quote.items) {
+      insItem.run(orderId, line.productId, line.sku, line.nameVi, line.nameEn, line.variantLabel, line.quantity, line.unitPriceVnd, line.lineTotalVnd);
+      if (input.reserveImmediately) {
+        db.prepare(
+          `INSERT INTO roar_inventory_reservations (reservation_key, order_number, product_id, sku, warehouse_id, branch_id, unit_of_measure, quantity, status)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'reserved')`
+        ).run(`res:${orderNumber}:${line.productId}`, orderNumber, line.productId, line.sku, warehouseId, branchId, line.unit, line.quantity);
+      }
+    }
+
+    db.prepare(
+      `INSERT INTO roar_order_lifecycle (
+        order_number, canonical_status, source_channel, tenant_id, company_id, branch_id, warehouse_id,
+        payment_policy, b2b_credit_account_id, ordered_qty_total
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    ).run(orderNumber, initialCanonical, channel, tenantId, companyId, branchId, warehouseId, paymentPolicy, input.b2bCreditAccountId || null, totalQty);
+
+    recordOrderEvent(db, orderNumber, 'Draft', initialCanonical, 'create_order', input.actorEmail || input.customerEmail, '', {
+      channel,
+      paymentMethod: input.paymentMethod,
+      totalVnd: quote.totalVnd,
+    });
+
+    emitDomainOutboxEvent(db, {
+      eventId: `evt:order_created:${orderNumber}`,
+      eventType: 'order.created',
+      aggregateType: 'order',
+      aggregateId: orderNumber,
+      payload: { channel, totalVnd: quote.totalVnd, paymentMethod: input.paymentMethod },
+    });
+
+    const resultPayload = {
+      ok: true as const,
+      idempotentReplay: false,
+      order: {
+        orderNumber,
+        canonicalStatus: initialCanonical,
+        legacyStatus: initialLegacy,
+        paymentStatus: 'awaiting_payment',
+        channel,
+        subtotalVnd: quote.subtotalVnd,
+        discountVnd: quote.discountVnd,
+        shippingFeeVnd: quote.shippingFeeVnd,
+        totalVnd: quote.totalVnd,
+        items: quote.items.map((l) => ({
+          productId: l.productId,
+          sku: l.sku,
+          quantity: l.quantity,
+          unitPriceVnd: l.unitPriceVnd,
+          lineTotalVnd: l.lineTotalVnd,
+        })),
+      },
+    };
+
+    // Persist idempotency inside the SAME transaction — failures roll back the entire order!
+    db.prepare(
+      `INSERT INTO roar_order_idempotency (
+        idempotency_key, order_number, user_id, total_vnd, owner_scope, tenant_id, company_id, channel, request_hash, response_json
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    ).run(
+      idemKey,
+      orderNumber,
+      input.userId || null,
+      quote.totalVnd,
+      ownerScope,
+      tenantId,
+      companyId,
+      channel,
+      requestHash,
+      JSON.stringify(resultPayload)
+    );
+
+    return resultPayload;
+  });
+
+  return tx();
+}
+
+export function transitionOrderLifecycle(
+  db: Database.Database,
+  params: {
+    orderNumber: string;
+    targetStatus: CanonicalOrderStatus;
+    action: string;
+    actorEmail: string;
+    reason?: string;
+  }
+) {
+  const lc = getOrCreateOrderLifecycle(db, params.orderNumber);
+  assertOrderTransition(lc.canonicalStatus, params.targetStatus);
+  const legacy = mapCanonicalToLegacyStatus(params.targetStatus);
+  db.prepare(
+    "UPDATE roar_order_lifecycle SET canonical_status = ?, version = version + 1, updated_at = datetime('now') WHERE order_number = ?"
+  ).run(params.targetStatus, params.orderNumber);
+  db.prepare("UPDATE orders SET order_status = ?, updated_at = datetime('now') WHERE order_number = ?").run(
+    legacy,
+    params.orderNumber
+  );
+  recordOrderEvent(db, params.orderNumber, lc.canonicalStatus, params.targetStatus, params.action, params.actorEmail, params.reason || '');
+  return { from: lc.canonicalStatus, to: params.targetStatus, legacyStatus: legacy };
 }
 
 export function reserveOrderInventory(
@@ -461,8 +1297,9 @@ export function reserveOrderInventory(
       | { id: number; order_number: string; order_status: string }
       | undefined;
     if (!order) throw new Error('Không tìm thấy đơn hàng.');
-    if (order.order_status === 'Cancelled' || order.order_status === 'Returned') {
-      throw new Error('Không thể giữ hàng cho đơn đã hủy/hoàn.');
+    const lc = getOrCreateOrderLifecycle(db, orderNumber);
+    if (['Cancelled', 'Returned', 'Refunded'].includes(lc.canonicalStatus)) {
+      throw new ConflictError('Không thể giữ hàng cho đơn đã hủy hoặc hoàn.');
     }
 
     const items = db
@@ -476,17 +1313,14 @@ export function reserveOrderInventory(
       const existing = db
         .prepare('SELECT id, status FROM roar_inventory_reservations WHERE reservation_key = ?')
         .get(key) as { id: number; status: string } | undefined;
-      if (existing && (existing.status === 'reserved' || existing.status === 'issued')) {
-        continue;
-      }
+      if (existing && (existing.status === 'reserved' || existing.status === 'issued')) continue;
 
       const prod = db.prepare('SELECT id, sku, inventory FROM products WHERE id = ?').get(item.product_id) as
         | { id: number; sku: string; inventory: number }
         | undefined;
       if (!prod) throw new Error(`Không tìm thấy SKU ${item.sku}.`);
 
-      const alreadyReserved = getReservedQuantityForProduct(db, item.product_id);
-      const available = Number(prod.inventory || 0) - alreadyReserved;
+      const available = Number(prod.inventory || 0) - getReservedQuantityForProduct(db, item.product_id);
       if (available < item.quantity) {
         throw new Error(`Không đủ tồn kho khả dụng cho ${item.sku} (cần ${item.quantity}, còn ${available}).`);
       }
@@ -497,14 +1331,17 @@ export function reserveOrderInventory(
         ).run(item.quantity, existing.id);
       } else {
         db.prepare(
-          `INSERT INTO roar_inventory_reservations (reservation_key, order_number, product_id, sku, quantity, status)
-           VALUES (?, ?, ?, ?, ?, 'reserved')`
-        ).run(key, orderNumber, item.product_id, item.sku, item.quantity);
+          `INSERT INTO roar_inventory_reservations (reservation_key, order_number, product_id, sku, warehouse_id, branch_id, quantity, status)
+           VALUES (?, ?, ?, ?, ?, ?, ?, 'reserved')`
+        ).run(key, orderNumber, item.product_id, item.sku, lc.warehouseId, lc.branchId, item.quantity);
       }
       created++;
     }
 
     if (created > 0) {
+      if (lc.canonicalStatus === 'Pending' || lc.canonicalStatus === 'Confirmed') {
+        transitionOrderLifecycle(db, { orderNumber, targetStatus: 'Reserved', action: 'reserve_stock', actorEmail });
+      }
       emitDomainOutboxEvent(db, {
         eventId: `evt:stock_reserved:${orderNumber}`,
         eventType: 'inventory.reserved',
@@ -531,8 +1368,9 @@ export function issueOrderInventory(
       | { id: number; order_number: string; order_status: string }
       | undefined;
     if (!order) throw new Error('Không tìm thấy đơn hàng.');
-    if (order.order_status === 'Cancelled' || order.order_status === 'Returned') {
-      throw new Error('Không thể xuất kho cho đơn đã hủy/hoàn.');
+    const lc = getOrCreateOrderLifecycle(db, orderNumber);
+    if (['Cancelled', 'Returned', 'Refunded'].includes(lc.canonicalStatus)) {
+      throw new ConflictError('Không thể xuất kho cho đơn đã hủy/hoàn.');
     }
 
     const items = db
@@ -546,9 +1384,7 @@ export function issueOrderInventory(
       const existing = db
         .prepare('SELECT id, status FROM roar_inventory_reservations WHERE reservation_key = ?')
         .get(key) as { id: number; status: string } | undefined;
-      if (existing?.status === 'issued') {
-        continue;
-      }
+      if (existing?.status === 'issued') continue;
 
       const prod = db
         .prepare('SELECT id, sku, name_vi, inventory FROM products WHERE id = ?')
@@ -568,20 +1404,20 @@ export function issueOrderInventory(
       ).run(item.product_id, prod.sku, prod.name_vi || item.product_name_vi, -item.quantity, prevQty, newQty, `Xuất kho đơn ${orderNumber}`, actorEmail);
 
       if (existing) {
-        db.prepare(
-          "UPDATE roar_inventory_reservations SET status = 'issued', updated_at = datetime('now') WHERE id = ?"
-        ).run(existing.id);
+        db.prepare("UPDATE roar_inventory_reservations SET status = 'issued', updated_at = datetime('now') WHERE id = ?").run(existing.id);
       } else {
         db.prepare(
-          `INSERT INTO roar_inventory_reservations (reservation_key, order_number, product_id, sku, quantity, status)
-           VALUES (?, ?, ?, ?, ?, 'issued')`
-        ).run(key, orderNumber, item.product_id, item.sku, item.quantity);
+          `INSERT INTO roar_inventory_reservations (reservation_key, order_number, product_id, sku, warehouse_id, branch_id, quantity, status)
+           VALUES (?, ?, ?, ?, ?, ?, ?, 'issued')`
+        ).run(key, orderNumber, item.product_id, item.sku, lc.warehouseId, lc.branchId, item.quantity);
       }
       issued++;
     }
 
     if (issued > 0) {
-      db.prepare("UPDATE orders SET order_status = 'Processing', updated_at = datetime('now') WHERE order_number = ? AND order_status IN ('Pending', 'Confirmed')").run(orderNumber);
+      if (['Pending', 'Confirmed', 'Reserved'].includes(lc.canonicalStatus)) {
+        transitionOrderLifecycle(db, { orderNumber, targetStatus: 'Processing', action: 'issue_stock', actorEmail });
+      }
       emitDomainOutboxEvent(db, {
         eventId: `evt:stock_issued:${orderNumber}`,
         eventType: 'inventory.issued',
@@ -597,26 +1433,61 @@ export function issueOrderInventory(
   return run();
 }
 
+export function getOrderPaymentSummary(db: Database.Database, orderNumber: string) {
+  const order = db.prepare('SELECT total, payment_status FROM orders WHERE order_number = ?').get(orderNumber) as
+    | { total: number; payment_status: string }
+    | undefined;
+  if (!order) throw new Error('Không tìm thấy đơn hàng.');
+  const agg = db
+    .prepare(
+      `SELECT
+        COALESCE(SUM(CASE WHEN direction='capture' THEN amount_vnd ELSE 0 END), 0) AS captured,
+        COALESCE(SUM(CASE WHEN direction='refund' THEN amount_vnd ELSE 0 END), 0) AS refunded
+       FROM roar_payment_ledger WHERE order_number = ?`
+    )
+    .get(orderNumber) as { captured?: number; refunded?: number };
+  const capturedVnd = Number(agg?.captured || 0);
+  const refundedVnd = Number(agg?.refunded || 0);
+  const netPaidVnd = capturedVnd - refundedVnd;
+  const orderTotalVnd = Number(order.total || 0);
+  return {
+    orderTotalVnd,
+    capturedVnd,
+    refundedVnd,
+    netPaidVnd,
+    balanceDueVnd: Math.max(0, orderTotalVnd - netPaidVnd),
+    overpaymentVnd: Math.max(0, netPaidVnd - orderTotalVnd),
+    paymentStatus: order.payment_status,
+  };
+}
+
 export function recordOrderPayment(
   db: Database.Database,
   params: {
     orderNumber: string;
     amountVnd: number;
+    currency?: string;
     method: string;
     idempotencyKey: string;
     referenceCode?: string;
+    allowOverpayment?: boolean;
     actorEmail: string;
   }
-): { orderNumber: string; duplicate: boolean; totalPaidVnd: number; paymentStatus: string } {
+): {
+  orderNumber: string;
+  duplicate: boolean;
+  totalPaidVnd: number;
+  balanceDueVnd: number;
+  overpaymentVnd: number;
+  paymentStatus: string;
+} {
   ensureAlpha3StableTables(db);
   const amount = Math.round(Number(params.amountVnd));
-  if (!Number.isFinite(amount) || amount <= 0) {
-    throw new Error('Số tiền thanh toán phải lớn hơn 0.');
-  }
+  if (!Number.isFinite(amount) || amount <= 0) throw new Error('Số tiền thanh toán phải lớn hơn 0.');
+  const currency = String(params.currency || 'VND').toUpperCase();
+  if (currency !== 'VND') throw new Error('Hiện chỉ hỗ trợ ghi nhận thanh toán theo đơn vị VND.');
   const key = String(params.idempotencyKey || '').trim();
-  if (!key) {
-    throw new Error('Thiếu idempotencyKey thanh toán.');
-  }
+  if (!key) throw new Error('Thiếu idempotencyKey thanh toán.');
 
   const run = db.transaction(() => {
     const order = db
@@ -625,37 +1496,158 @@ export function recordOrderPayment(
       | { id: number; order_number: string; total: number; payment_status: string }
       | undefined;
     if (!order) throw new Error('Không tìm thấy đơn hàng.');
+    const lc = getOrCreateOrderLifecycle(db, params.orderNumber);
 
-    const insert = db
-      .prepare(
-        `INSERT OR IGNORE INTO roar_payment_ledger (idempotency_key, order_number, amount_vnd, method, direction, reference_code, actor_email)
-         VALUES (?, ?, ?, ?, 'capture', ?, ?)`
-      )
-      .run(key, params.orderNumber, amount, params.method || 'bank_transfer', params.referenceCode || '', params.actorEmail);
+    // Block normal payment capture on Cancelled / Returned / Refunded orders
+    if (['Cancelled', 'Returned', 'Refunded'].includes(lc.canonicalStatus)) {
+      throw new ConflictError(`Không được ghi nhận thanh toán cho đơn ở trạng thái "${lc.canonicalStatus}".`);
+    }
 
-    const paidRow = db
-      .prepare(
-        "SELECT COALESCE(SUM(CASE WHEN direction='capture' THEN amount_vnd ELSE -amount_vnd END), 0) AS net FROM roar_payment_ledger WHERE order_number = ?"
-      )
-      .get(params.orderNumber) as { net?: number };
-    const totalPaidVnd = Number(paidRow?.net || 0);
-    const paymentStatus = totalPaidVnd >= Number(order.total || 0) ? 'paid' : totalPaidVnd > 0 ? 'partial' : 'awaiting_payment';
+    const existing = db.prepare('SELECT * FROM roar_payment_ledger WHERE idempotency_key = ?').get(key) as
+      | Record<string, unknown>
+      | undefined;
+    if (existing) {
+      if (String(existing.order_number) !== params.orderNumber || Number(existing.amount_vnd) !== amount) {
+        throw new ConflictError('Payment idempotency key đã được sử dụng cho giao dịch khác.');
+      }
+      const sum = getOrderPaymentSummary(db, params.orderNumber);
+      return {
+        orderNumber: params.orderNumber,
+        duplicate: true,
+        totalPaidVnd: sum.netPaidVnd,
+        balanceDueVnd: sum.balanceDueVnd,
+        overpaymentVnd: sum.overpaymentVnd,
+        paymentStatus: sum.paymentStatus,
+      };
+    }
 
-    if (insert.changes > 0) {
-      db.prepare("UPDATE orders SET payment_status = ?, updated_at = datetime('now') WHERE order_number = ?").run(
-        paymentStatus,
-        params.orderNumber
+    const before = getOrderPaymentSummary(db, params.orderNumber);
+    if (!params.allowOverpayment && before.netPaidVnd + amount > before.orderTotalVnd) {
+      throw new ConflictError(
+        `Số tiền thanh toán vượt công nợ còn lại (còn phải thu ${before.balanceDueVnd.toLocaleString('vi-VN')}₫).`
       );
-      emitDomainOutboxEvent(db, {
-        eventId: `evt:payment:${key}`,
-        eventType: 'payment.captured',
-        aggregateType: 'order',
-        aggregateId: params.orderNumber,
-        payload: { amountVnd: amount, method: params.method, totalPaidVnd, paymentStatus, actorEmail: params.actorEmail },
+    }
+
+    db.prepare(
+      `INSERT INTO roar_payment_ledger (idempotency_key, order_number, amount_vnd, currency, method, direction, reference_code, confirmed_by, actor_email)
+       VALUES (?, ?, ?, 'VND', ?, 'capture', ?, ?, ?)`
+    ).run(key, params.orderNumber, amount, params.method || 'bank_transfer', params.referenceCode || '', params.actorEmail, params.actorEmail);
+
+    const after = getOrderPaymentSummary(db, params.orderNumber);
+    const paymentStatus = after.netPaidVnd >= after.orderTotalVnd ? 'paid' : after.netPaidVnd > 0 ? 'partial' : 'awaiting_payment';
+
+    db.prepare("UPDATE orders SET payment_status = ?, updated_at = datetime('now') WHERE order_number = ?").run(
+      paymentStatus,
+      params.orderNumber
+    );
+    db.prepare("UPDATE roar_order_lifecycle SET overpayment_vnd = ?, updated_at = datetime('now') WHERE order_number = ?").run(
+      after.overpaymentVnd,
+      params.orderNumber
+    );
+
+    // If this order was on B2B credit, reduce used credit accordingly
+    if (lc.paymentPolicy === 'b2b_credit' && lc.b2bCreditAccountId) {
+      db.prepare(
+        "UPDATE roar_b2b_credit_accounts SET used_credit_vnd = MAX(0, used_credit_vnd - ?), updated_at = datetime('now') WHERE id = ?"
+      ).run(Math.min(amount, before.balanceDueVnd), lc.b2bCreditAccountId);
+    }
+
+    recordOrderEvent(db, params.orderNumber, lc.canonicalStatus, lc.canonicalStatus, 'record_payment', params.actorEmail, params.referenceCode || '', {
+      amountVnd: amount,
+      method: params.method,
+      paymentStatus,
+    });
+    emitDomainOutboxEvent(db, {
+      eventId: `evt:payment:${key}`,
+      eventType: 'payment.captured',
+      aggregateType: 'order',
+      aggregateId: params.orderNumber,
+      payload: { amountVnd: amount, method: params.method, paymentStatus, actorEmail: params.actorEmail },
+    });
+
+    return {
+      orderNumber: params.orderNumber,
+      duplicate: false,
+      totalPaidVnd: after.netPaidVnd,
+      balanceDueVnd: after.balanceDueVnd,
+      overpaymentVnd: after.overpaymentVnd,
+      paymentStatus,
+    };
+  });
+
+  return run();
+}
+
+export function approveOrderRefund(
+  db: Database.Database,
+  params: {
+    orderNumber: string;
+    amountVnd: number;
+    idempotencyKey: string;
+    reason: string;
+    actorEmail: string;
+  }
+) {
+  ensureAlpha3StableTables(db);
+  const amount = Math.round(Number(params.amountVnd));
+  if (!Number.isFinite(amount) || amount <= 0) throw new Error('Số tiền hoàn phải lớn hơn 0.');
+  const key = String(params.idempotencyKey || '').trim();
+  if (!key) throw new Error('Thiếu idempotencyKey hoàn tiền.');
+
+  const run = db.transaction(() => {
+    const lc = getOrCreateOrderLifecycle(db, params.orderNumber);
+    const existing = db.prepare('SELECT * FROM roar_payment_ledger WHERE idempotency_key = ?').get(key) as
+      | Record<string, unknown>
+      | undefined;
+    if (existing) {
+      if (String(existing.order_number) !== params.orderNumber || Number(existing.amount_vnd) !== amount) {
+        throw new ConflictError('Refund idempotency key đã được sử dụng cho giao dịch khác.');
+      }
+      return { orderNumber: params.orderNumber, duplicate: true, ...getOrderPaymentSummary(db, params.orderNumber), refundAmountVnd: amount };
+    }
+
+    const before = getOrderPaymentSummary(db, params.orderNumber);
+    if (amount > before.netPaidVnd) {
+      throw new ConflictError(`Không thể hoàn ${amount.toLocaleString('vi-VN')}₫ (thực thu ròng còn ${before.netPaidVnd.toLocaleString('vi-VN')}₫).`);
+    }
+
+    db.prepare(
+      `INSERT INTO roar_payment_ledger (idempotency_key, order_number, amount_vnd, currency, method, direction, reference_code, confirmed_by, actor_email)
+       VALUES (?, ?, ?, 'VND', 'refund', 'refund', ?, ?, ?)`
+    ).run(key, params.orderNumber, amount, params.reason || 'Refund', params.actorEmail, params.actorEmail);
+
+    const after = getOrderPaymentSummary(db, params.orderNumber);
+    const targetStatus: CanonicalOrderStatus = after.netPaidVnd === 0 ? 'Refunded' : 'Partially Refunded';
+    const paymentStatus = after.netPaidVnd === 0 ? 'refunded' : 'partially_refunded';
+
+    db.prepare("UPDATE orders SET payment_status = ?, updated_at = datetime('now') WHERE order_number = ?").run(
+      paymentStatus,
+      params.orderNumber
+    );
+    db.prepare("UPDATE roar_order_lifecycle SET refunded_vnd_total = ?, updated_at = datetime('now') WHERE order_number = ?").run(
+      after.refundedVnd,
+      params.orderNumber
+    );
+
+    if (canTransitionOrder(lc.canonicalStatus, targetStatus)) {
+      transitionOrderLifecycle(db, {
+        orderNumber: params.orderNumber,
+        targetStatus,
+        action: 'approve_refund',
+        actorEmail: params.actorEmail,
+        reason: params.reason,
       });
     }
 
-    return { orderNumber: params.orderNumber, duplicate: insert.changes === 0, totalPaidVnd, paymentStatus };
+    emitDomainOutboxEvent(db, {
+      eventId: `evt:refund:${key}`,
+      eventType: 'payment.refunded',
+      aggregateType: 'order',
+      aggregateId: params.orderNumber,
+      payload: { amountVnd: amount, reason: params.reason, actorEmail: params.actorEmail },
+    });
+
+    return { orderNumber: params.orderNumber, duplicate: false, ...after, paymentStatus, refundAmountVnd: amount };
   });
 
   return run();
@@ -670,24 +1662,17 @@ export function awardOrderLoyaltyPoints(
     const order = db
       .prepare('SELECT id, user_id, total, order_number FROM orders WHERE order_number = ?')
       .get(orderNumber) as { id: number; user_id: number | null; total: number; order_number: string } | undefined;
-    if (!order || !order.user_id) {
-      return { awarded: false, points: 0, duplicate: false };
-    }
+    if (!order || !order.user_id) return { awarded: false, points: 0, duplicate: false };
     const points = Math.max(0, Math.floor(Number(order.total || 0) / 10_000));
-    if (points <= 0) {
-      return { awarded: false, points: 0, duplicate: false };
-    }
+    if (points <= 0) return { awarded: false, points: 0, duplicate: false };
 
-    const guardKey = `earn:${orderNumber}`;
     const guard = db
       .prepare(
         `INSERT OR IGNORE INTO roar_loyalty_order_guards (guard_key, order_number, user_id, action, points)
          VALUES (?, ?, ?, 'earn', ?)`
       )
-      .run(guardKey, orderNumber, order.user_id, points);
-    if (guard.changes === 0) {
-      return { awarded: false, points, duplicate: true };
-    }
+      .run(`earn:${orderNumber}`, orderNumber, order.user_id, points);
+    if (guard.changes === 0) return { awarded: false, points, duplicate: true };
 
     db.prepare(
       `INSERT INTO points_ledger (user_id, order_id, entry_type, points, description_vi, description_en, source)
@@ -717,23 +1702,70 @@ export function awardOrderLoyaltyPoints(
   return run();
 }
 
+export function completeOrderIfEligible(db: Database.Database, orderNumber: string, actorEmail: string) {
+  ensureAlpha3StableTables(db);
+  const run = db.transaction(() => {
+    const order = db.prepare('SELECT order_number, payment_status, total FROM orders WHERE order_number = ?').get(orderNumber) as
+      | { order_number: string; payment_status: string; total: number }
+      | undefined;
+    if (!order) throw new Error('Không tìm thấy đơn hàng.');
+    const lc = getOrCreateOrderLifecycle(db, orderNumber);
+
+    if (['Cancelled', 'Returned', 'Refunded'].includes(lc.canonicalStatus)) {
+      throw new ConflictError(`Không thể hoàn tất đơn ở trạng thái "${lc.canonicalStatus}".`);
+    }
+
+    const paySum = getOrderPaymentSummary(db, orderNumber);
+    const isPaymentEligible =
+      lc.paymentPolicy === 'b2b_credit' ||
+      paySum.netPaidVnd >= paySum.orderTotalVnd ||
+      order.payment_status === 'paid';
+    if (!isPaymentEligible) {
+      throw new ConflictError(
+        `Chưa đủ điều kiện hoàn tất đơn: còn phải thu ${paySum.balanceDueVnd.toLocaleString('vi-VN')}₫ (chính sách: ${lc.paymentPolicy}).`
+      );
+    }
+
+    if (lc.canonicalStatus !== 'Completed') {
+      assertOrderTransition(lc.canonicalStatus, 'Completed');
+      transitionOrderLifecycle(db, {
+        orderNumber,
+        targetStatus: 'Completed',
+        action: 'complete',
+        actorEmail,
+      });
+    }
+
+    const loyalty = awardOrderLoyaltyPoints(db, orderNumber);
+    emitDomainOutboxEvent(db, {
+      eventId: `evt:order_completed:${orderNumber}`,
+      eventType: 'order.completed',
+      aggregateType: 'order',
+      aggregateId: orderNumber,
+      payload: { actorEmail, loyalty },
+    });
+
+    return { orderNumber, orderStatus: 'Completed' as CanonicalOrderStatus, loyalty };
+  });
+
+  return run();
+}
+
 export function cancelOrReturnOrder(
   db: Database.Database,
   params: {
     orderNumber: string;
-    targetStatus: 'Cancelled' | 'Returned';
+    targetStatus: 'Cancelled' | 'Returned' | 'Partially Returned';
     reason: string;
+    qcDisposition?: QcDisposition;
+    returnQuantity?: number;
     actorEmail: string;
+    autoRefund?: boolean;
   }
-): {
-  orderNumber: string;
-  targetStatus: 'Cancelled' | 'Returned';
-  restoredLines: number;
-  releasedReservations: number;
-  reversedPoints: number;
-  refundedVnd: number;
-} {
+) {
   ensureAlpha3StableTables(db);
+  const qc: QcDisposition = params.qcDisposition || 'restock';
+
   const run = db.transaction(() => {
     const order = db
       .prepare('SELECT id, user_id, order_number, order_status, points_awarded FROM orders WHERE order_number = ?')
@@ -741,6 +1773,8 @@ export function cancelOrReturnOrder(
       | { id: number; user_id: number | null; order_number: string; order_status: string; points_awarded: number }
       | undefined;
     if (!order) throw new Error('Không tìm thấy đơn hàng.');
+    const lc = getOrCreateOrderLifecycle(db, params.orderNumber);
+    assertOrderTransition(lc.canonicalStatus, params.targetStatus);
 
     const resRows = db
       .prepare('SELECT * FROM roar_inventory_reservations WHERE order_number = ?')
@@ -748,57 +1782,83 @@ export function cancelOrReturnOrder(
       id: number;
       product_id: number;
       sku: string;
+      warehouse_id: string;
+      branch_id: string;
+      unit_of_measure: string;
       quantity: number;
       status: string;
     }>;
 
     let restoredLines = 0;
     let releasedReservations = 0;
+    let quarantineOrDamagedLines = 0;
+    let totalReturnedNow = 0;
 
     for (const resRow of resRows) {
       if (resRow.status === 'reserved') {
-        db.prepare(
-          "UPDATE roar_inventory_reservations SET status = 'released', updated_at = datetime('now') WHERE id = ?"
-        ).run(resRow.id);
+        db.prepare("UPDATE roar_inventory_reservations SET status = 'released', updated_at = datetime('now') WHERE id = ?").run(resRow.id);
         releasedReservations++;
       } else if (resRow.status === 'issued') {
-        const prod = db.prepare('SELECT id, sku, name_vi, inventory FROM products WHERE id = ?').get(resRow.product_id) as
-          | { id: number; sku: string; name_vi: string; inventory: number }
-          | undefined;
-        if (prod) {
-          const prevQty = Number(prod.inventory || 0);
-          const newQty = prevQty + resRow.quantity;
-          db.prepare('UPDATE products SET inventory = ? WHERE id = ?').run(newQty, resRow.product_id);
+        const qtyToReturn =
+          params.targetStatus === 'Partially Returned' && params.returnQuantity
+            ? Math.min(resRow.quantity, Math.max(1, Math.floor(params.returnQuantity)))
+            : resRow.quantity;
+        totalReturnedNow += qtyToReturn;
+
+        if (qc === 'restock') {
+          const prod = db.prepare('SELECT id, sku, name_vi, inventory FROM products WHERE id = ?').get(resRow.product_id) as
+            | { id: number; sku: string; name_vi: string; inventory: number }
+            | undefined;
+          if (prod) {
+            const prevQty = Number(prod.inventory || 0);
+            const newQty = prevQty + qtyToReturn;
+            db.prepare('UPDATE products SET inventory = ? WHERE id = ?').run(newQty, resRow.product_id);
+            db.prepare(
+              `INSERT INTO inventory_logs (product_id, sku, product_name, delta, previous_qty, new_qty, reason, note, actor_email)
+               VALUES (?, ?, ?, ?, ?, ?, 'order_return_restore', ?, ?)`
+            ).run(resRow.product_id, prod.sku, prod.name_vi, qtyToReturn, prevQty, newQty, `Hoàn kho (QC=restock) đơn ${params.orderNumber}: ${params.reason}`, params.actorEmail);
+            restoredLines++;
+          }
+        } else {
           db.prepare(
-            `INSERT INTO inventory_logs (product_id, sku, product_name, delta, previous_qty, new_qty, reason, note, actor_email)
-             VALUES (?, ?, ?, ?, ?, ?, 'order_return_restore', ?, ?)`
-          ).run(
-            resRow.product_id,
-            prod.sku,
-            prod.name_vi,
-            resRow.quantity,
-            prevQty,
-            newQty,
-            `Hoàn tồn kho (${params.targetStatus}) đơn ${params.orderNumber}: ${params.reason || ''}`,
-            params.actorEmail
-          );
-          restoredLines++;
+            `INSERT INTO roar_inventory_positions (product_id, sku, warehouse_id, branch_id, unit_of_measure, ${qc === 'quarantine' ? 'quarantine_qty' : 'damaged_qty'}, returned_qty)
+             VALUES (?, ?, ?, ?, ?, ?, ?)
+             ON CONFLICT(product_id, warehouse_id, unit_of_measure) DO UPDATE SET
+               ${qc === 'quarantine' ? 'quarantine_qty = quarantine_qty + excluded.quarantine_qty' : 'damaged_qty = damaged_qty + excluded.damaged_qty'},
+               returned_qty = returned_qty + excluded.returned_qty,
+               updated_at = datetime('now')`
+          ).run(resRow.product_id, resRow.sku, resRow.warehouse_id, resRow.branch_id, resRow.unit_of_measure, qtyToReturn, qtyToReturn);
+          db.prepare(
+            `INSERT INTO roar_inventory_adjustments (product_id, sku, warehouse_id, branch_id, bucket, delta, unit_of_measure, voucher_ref, reason, actor_email)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          ).run(resRow.product_id, resRow.sku, resRow.warehouse_id, resRow.branch_id, qc, qtyToReturn, resRow.unit_of_measure, params.orderNumber, params.reason || qc, params.actorEmail);
+          quarantineOrDamagedLines++;
         }
+
+        if (params.targetStatus !== 'Partially Returned') {
+          db.prepare("UPDATE roar_inventory_reservations SET status = 'released', updated_at = datetime('now') WHERE id = ?").run(resRow.id);
+        }
+      }
+    }
+
+    // Release B2B credit exposure on full cancellation
+    if (params.targetStatus === 'Cancelled' && lc.paymentPolicy === 'b2b_credit' && lc.b2bCreditAccountId) {
+      const paySum = getOrderPaymentSummary(db, params.orderNumber);
+      if (paySum.balanceDueVnd > 0) {
         db.prepare(
-          "UPDATE roar_inventory_reservations SET status = 'released', updated_at = datetime('now') WHERE id = ?"
-        ).run(resRow.id);
+          "UPDATE roar_b2b_credit_accounts SET used_credit_vnd = MAX(0, used_credit_vnd - ?), updated_at = datetime('now') WHERE id = ?"
+        ).run(paySum.balanceDueVnd, lc.b2bCreditAccountId);
       }
     }
 
     let reversedPoints = 0;
-    if (order.user_id && Number(order.points_awarded || 0) > 0) {
-      const revKey = `reverse:${params.orderNumber}`;
+    if (params.targetStatus !== 'Partially Returned' && order.user_id && Number(order.points_awarded || 0) > 0) {
       const revGuard = db
         .prepare(
           `INSERT OR IGNORE INTO roar_loyalty_order_guards (guard_key, order_number, user_id, action, points)
            VALUES (?, ?, ?, 'reverse', ?)`
         )
-        .run(revKey, params.orderNumber, order.user_id, Number(order.points_awarded));
+        .run(`reverse:${params.orderNumber}`, params.orderNumber, order.user_id, Number(order.points_awarded));
       if (revGuard.changes > 0) {
         reversedPoints = Number(order.points_awarded);
         db.prepare(
@@ -814,44 +1874,50 @@ export function cancelOrReturnOrder(
       }
     }
 
-    const paidNet = Number(
-      (
-        db
-          .prepare(
-            "SELECT COALESCE(SUM(CASE WHEN direction='capture' THEN amount_vnd ELSE -amount_vnd END), 0) AS net FROM roar_payment_ledger WHERE order_number = ?"
-          )
-          .get(params.orderNumber) as { net?: number }
-      )?.net || 0
-    );
     let refundedVnd = 0;
-    if (paidNet > 0) {
-      const refundKey = `refund:${params.orderNumber}`;
-      const refIns = db
-        .prepare(
-          `INSERT OR IGNORE INTO roar_payment_ledger (idempotency_key, order_number, amount_vnd, method, direction, reference_code, actor_email)
-           VALUES (?, ?, ?, 'refund', 'refund', ?, ?)`
-        )
-        .run(refundKey, params.orderNumber, paidNet, params.reason || params.targetStatus, params.actorEmail);
-      if (refIns.changes > 0) refundedVnd = paidNet;
+    if (params.autoRefund !== false && params.targetStatus !== 'Partially Returned') {
+      const paidNet = getOrderPaymentSummary(db, params.orderNumber).netPaidVnd;
+      if (paidNet > 0) {
+        const refIns = db
+          .prepare(
+            `INSERT OR IGNORE INTO roar_payment_ledger (idempotency_key, order_number, amount_vnd, currency, method, direction, reference_code, confirmed_by, actor_email)
+             VALUES (?, ?, ?, 'VND', 'refund', 'refund', ?, ?, ?)`
+          )
+          .run(`refund:${params.orderNumber}`, params.orderNumber, paidNet, params.reason || params.targetStatus, params.actorEmail, params.actorEmail);
+        if (refIns.changes > 0) {
+          refundedVnd = paidNet;
+          db.prepare("UPDATE orders SET payment_status = 'refunded', updated_at = datetime('now') WHERE order_number = ?").run(params.orderNumber);
+        }
+      }
     }
 
     db.prepare(
-      "UPDATE orders SET order_status = ?, payment_status = CASE WHEN ? > 0 THEN 'refunded' ELSE payment_status END, updated_at = datetime('now') WHERE order_number = ?"
-    ).run(params.targetStatus, refundedVnd, params.orderNumber);
+      "UPDATE roar_order_lifecycle SET returned_qty_total = returned_qty_total + ?, refunded_vnd_total = refunded_vnd_total + ?, updated_at = datetime('now') WHERE order_number = ?"
+    ).run(totalReturnedNow, refundedVnd, params.orderNumber);
+
+    transitionOrderLifecycle(db, {
+      orderNumber: params.orderNumber,
+      targetStatus: params.targetStatus,
+      action: params.targetStatus === 'Cancelled' ? 'cancel' : 'return',
+      actorEmail: params.actorEmail,
+      reason: params.reason,
+    });
 
     emitDomainOutboxEvent(db, {
-      eventId: `evt:${params.targetStatus.toLowerCase()}:${params.orderNumber}`,
-      eventType: `order.${params.targetStatus.toLowerCase()}`,
+      eventId: `evt:${params.targetStatus.toLowerCase().replace(/\s+/g, '_')}:${params.orderNumber}:${Date.now()}`,
+      eventType: `order.${params.targetStatus.toLowerCase().replace(/\s+/g, '_')}`,
       aggregateType: 'order',
       aggregateId: params.orderNumber,
-      payload: { restoredLines, releasedReservations, reversedPoints, refundedVnd, reason: params.reason, actorEmail: params.actorEmail },
+      payload: { restoredLines, releasedReservations, quarantineOrDamagedLines, reversedPoints, refundedVnd, qcDisposition: qc },
     });
 
     return {
       orderNumber: params.orderNumber,
       targetStatus: params.targetStatus,
+      qcDisposition: qc,
       restoredLines,
       releasedReservations,
+      quarantineOrDamagedLines,
       reversedPoints,
       refundedVnd,
     };
@@ -860,19 +1926,126 @@ export function cancelOrReturnOrder(
   return run();
 }
 
-export function getLiveReconciliationSummary(db: Database.Database): {
-  totalOrders: number;
-  completedOrders: number;
-  cancelledOrReturnedOrders: number;
-  grossRevenueVnd: number;
-  netCapturedVnd: number;
-  totalRefundedVnd: number;
-  loyaltyNetLiabilityPoints: number;
-  activeReservations: number;
-  outboxPendingCount: number;
-  cogsStatus: 'unknown_not_inferred';
-  generatedAt: string;
-} {
+export function getUnifiedInventoryPositions(
+  db: Database.Database,
+  filter?: { sku?: string; warehouseId?: string; branchId?: string }
+) {
+  ensureAlpha3StableTables(db);
+  const where: string[] = [];
+  const args: unknown[] = [];
+  if (filter?.sku) {
+    where.push('p.sku = ?');
+    args.push(filter.sku);
+  }
+  const products = db
+    .prepare(
+      `SELECT p.id, p.sku, p.name_vi, p.category, p.status, p.inventory AS physical_stock
+       FROM products p ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY p.sku LIMIT 250`
+    )
+    .all(...args) as Array<{ id: number; sku: string; name_vi: string; category: string; status: string; physical_stock: number }>;
+
+  return products.map((p) => {
+    const reservedStock = getReservedQuantityForProduct(db, p.id);
+    const pos = db
+      .prepare(
+        `SELECT COALESCE(SUM(in_transit_qty),0) AS in_transit, COALESCE(SUM(damaged_qty),0) AS damaged,
+                COALESCE(SUM(quarantine_qty),0) AS quarantine, COALESCE(SUM(returned_qty),0) AS returned
+         FROM roar_inventory_positions WHERE product_id = ? ${filter?.warehouseId ? 'AND warehouse_id = ?' : ''}`
+      )
+      .get(...(filter?.warehouseId ? [p.id, filter.warehouseId] : [p.id])) as {
+      in_transit: number;
+      damaged: number;
+      quarantine: number;
+      returned: number;
+    };
+    const physical = Number(p.physical_stock || 0);
+    return {
+      productId: p.id,
+      sku: p.sku,
+      nameVi: p.name_vi,
+      category: p.category,
+      status: p.status,
+      physicalStock: physical,
+      reservedStock,
+      availableStock: Math.max(0, physical - reservedStock),
+      inTransitStock: Number(pos?.in_transit || 0),
+      damagedStock: Number(pos?.damaged || 0),
+      quarantineStock: Number(pos?.quarantine || 0),
+      returnedStock: Number(pos?.returned || 0),
+      unitOfMeasure: 'pack' as CoffeeUnitOfMeasure,
+    };
+  });
+}
+
+export function adjustInventoryPosition(
+  db: Database.Database,
+  input: {
+    sku: string;
+    warehouseId?: string;
+    branchId?: string;
+    bucket: 'physical' | 'in_transit' | 'damaged' | 'quarantine' | 'returned';
+    delta: number;
+    unitOfMeasure?: CoffeeUnitOfMeasure;
+    voucherRef: string;
+    reason: string;
+    actorEmail: string;
+  }
+) {
+  ensureAlpha3StableTables(db);
+  const delta = Math.round(Number(input.delta));
+  if (!Number.isFinite(delta) || delta === 0) throw new Error('Số lượng điều chỉnh phải khác 0.');
+  if (!String(input.voucherRef || '').trim()) throw new Error('Bắt buộc có số chứng từ điều chỉnh kho.');
+
+  const run = db.transaction(() => {
+    const prod = db.prepare('SELECT id, sku, name_vi, inventory FROM products WHERE sku = ?').get(input.sku) as
+      | { id: number; sku: string; name_vi: string; inventory: number }
+      | undefined;
+    if (!prod) throw new Error(`Không tìm thấy SKU "${input.sku}".`);
+    const warehouseId = input.warehouseId || 'wh-main';
+    const branchId = input.branchId || 'branch-hq';
+    const unit = input.unitOfMeasure || 'pack';
+
+    if (input.bucket === 'physical') {
+      const nextQty = Number(prod.inventory || 0) + delta;
+      if (nextQty < 0) throw new Error(`Không cho phép xuất kho âm cho ${prod.sku} (hiện còn ${prod.inventory}).`);
+      db.prepare('UPDATE products SET inventory = ? WHERE id = ?').run(nextQty, prod.id);
+      db.prepare(
+        `INSERT INTO inventory_logs (product_id, sku, product_name, delta, previous_qty, new_qty, reason, note, actor_email)
+         VALUES (?, ?, ?, ?, ?, ?, 'stock_adjustment', ?, ?)`
+      ).run(prod.id, prod.sku, prod.name_vi, delta, prod.inventory, nextQty, `${input.voucherRef}: ${input.reason}`, input.actorEmail);
+    } else {
+      const col =
+        input.bucket === 'in_transit'
+          ? 'in_transit_qty'
+          : input.bucket === 'damaged'
+            ? 'damaged_qty'
+            : input.bucket === 'quarantine'
+              ? 'quarantine_qty'
+              : 'returned_qty';
+      const existing = db
+        .prepare(`SELECT ${col} AS q FROM roar_inventory_positions WHERE product_id = ? AND warehouse_id = ? AND unit_of_measure = ?`)
+        .get(prod.id, warehouseId, unit) as { q?: number } | undefined;
+      const nextQty = Number(existing?.q || 0) + delta;
+      if (nextQty < 0) throw new Error(`Số lượng ${input.bucket} không được âm.`);
+      db.prepare(
+        `INSERT INTO roar_inventory_positions (product_id, sku, warehouse_id, branch_id, unit_of_measure, ${col})
+         VALUES (?, ?, ?, ?, ?, ?)
+         ON CONFLICT(product_id, warehouse_id, unit_of_measure) DO UPDATE SET ${col} = excluded.${col}, updated_at = datetime('now')`
+      ).run(prod.id, prod.sku, warehouseId, branchId, unit, nextQty);
+    }
+
+    db.prepare(
+      `INSERT INTO roar_inventory_adjustments (product_id, sku, warehouse_id, branch_id, bucket, delta, unit_of_measure, voucher_ref, reason, actor_email)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    ).run(prod.id, prod.sku, warehouseId, branchId, input.bucket, delta, unit, input.voucherRef, input.reason, input.actorEmail);
+
+    return { ok: true, sku: prod.sku, bucket: input.bucket, delta, voucherRef: input.voucherRef };
+  });
+
+  return run();
+}
+
+export function getLiveReconciliationSummary(db: Database.Database) {
   ensureAlpha3StableTables(db);
   const orderStats = db
     .prepare(
@@ -880,7 +2053,8 @@ export function getLiveReconciliationSummary(db: Database.Database): {
         COUNT(*) AS totalOrders,
         COALESCE(SUM(CASE WHEN order_status = 'Completed' THEN 1 ELSE 0 END), 0) AS completedOrders,
         COALESCE(SUM(CASE WHEN order_status IN ('Cancelled','Returned') THEN 1 ELSE 0 END), 0) AS cancelledOrReturnedOrders,
-        COALESCE(SUM(CASE WHEN order_status NOT IN ('Cancelled','Returned') THEN total ELSE 0 END), 0) AS grossRevenueVnd
+        COALESCE(SUM(CASE WHEN order_status NOT IN ('Cancelled','Returned') THEN total ELSE 0 END), 0) AS grossOrderValueVnd,
+        COALESCE(SUM(CASE WHEN order_status = 'Completed' THEN total ELSE 0 END), 0) AS recognizedRevenueVnd
        FROM orders`
     )
     .get() as Record<string, number>;
@@ -894,32 +2068,180 @@ export function getLiveReconciliationSummary(db: Database.Database): {
     )
     .get() as { captured?: number; refunded?: number };
 
+  const arVnd = Number(
+    (db.prepare('SELECT COALESCE(SUM(credit_limit_vnd * 0 + used_credit_vnd), 0) AS ar FROM roar_b2b_credit_accounts').get() as { ar?: number })?.ar || 0
+  );
   const loyaltyNetLiabilityPoints = Number(
     (db.prepare('SELECT COALESCE(SUM(points), 0) AS p FROM points_ledger').get() as { p?: number })?.p || 0
   );
   const activeReservations = Number(
-    (
-      db.prepare("SELECT COUNT(*) AS c FROM roar_inventory_reservations WHERE status = 'reserved'").get() as {
-        c?: number;
-      }
-    )?.c || 0
+    (db.prepare("SELECT COUNT(*) AS c FROM roar_inventory_reservations WHERE status = 'reserved'").get() as { c?: number })?.c || 0
   );
   const outboxPendingCount = Number(
-    (db.prepare("SELECT COUNT(*) AS c FROM roar_domain_outbox WHERE status = 'pending'").get() as { c?: number })?.c ||
-      0
+    (db.prepare("SELECT COUNT(*) AS c FROM roar_domain_outbox WHERE status = 'pending'").get() as { c?: number })?.c || 0
+  );
+  const verifiedCogsSkus = Number(
+    (db.prepare('SELECT COUNT(DISTINCT sku) AS c FROM roar_sku_cost_history').get() as { c?: number })?.c || 0
   );
 
   return {
     totalOrders: Number(orderStats?.totalOrders || 0),
     completedOrders: Number(orderStats?.completedOrders || 0),
     cancelledOrReturnedOrders: Number(orderStats?.cancelledOrReturnedOrders || 0),
-    grossRevenueVnd: Number(orderStats?.grossRevenueVnd || 0),
+    grossOrderValueVnd: Number(orderStats?.grossOrderValueVnd || 0),
+    grossRevenueVnd: Number(orderStats?.recognizedRevenueVnd || 0),
+    recognizedRevenueVnd: Number(orderStats?.recognizedRevenueVnd || 0),
     netCapturedVnd: Number(payStats?.captured || 0) - Number(payStats?.refunded || 0),
     totalRefundedVnd: Number(payStats?.refunded || 0),
+    accountsReceivableVnd: arVnd,
     loyaltyNetLiabilityPoints,
     activeReservations,
     outboxPendingCount,
-    cogsStatus: 'unknown_not_inferred',
+    verifiedCogsSkus,
+    cogsStatus: verifiedCogsSkus > 0 ? 'partial_or_verified' : 'unknown_not_inferred',
+    generatedAt: new Date().toISOString(),
+  };
+}
+
+export function getProductionAndCostingSummary(db: Database.Database) {
+  ensureAlpha3StableTables(db);
+  const costRows = db
+    .prepare(
+      `SELECT h.* FROM roar_sku_cost_history h
+       INNER JOIN (SELECT sku, MAX(id) AS max_id FROM roar_sku_cost_history GROUP BY sku) latest
+       ON h.id = latest.max_id`
+    )
+    .all() as Array<Record<string, unknown>>;
+  const costBySku = new Map<string, Record<string, unknown>>();
+  for (const r of costRows) costBySku.set(String(r.sku), r);
+
+  const products = db
+    .prepare("SELECT id, sku, name_vi, category, price_vnd, inventory FROM products WHERE status = 'active' ORDER BY sku LIMIT 200")
+    .all() as Array<{ id: number; sku: string; name_vi: string; category: string; price_vnd: number; inventory: number }>;
+
+  return {
+    batchesCount: safeCount(db, 'erp_roast_batches') + safeCount(db, 'roast_batches'),
+    qcSheetsCount: safeCount(db, 'roast_qc_sheets'),
+    fefoLotsCount: safeCount(db, 'fefo_warehouse_lots'),
+    materialsCount: safeCount(db, 'roar_cafe_materials'),
+    recipesCount: safeCount(db, 'roar_cafe_menu_recipes'),
+    purchaseOrdersCount: safeCount(db, 'purchase_orders'),
+    suppliersCount: safeCount(db, 'suppliers'),
+    skuCosting: products.map((p) => {
+      const c = costBySku.get(p.sku);
+      return {
+        sku: p.sku,
+        nameVi: p.name_vi,
+        category: p.category,
+        retailPriceVnd: Number(p.price_vnd || 0),
+        inventory: Number(p.inventory || 0),
+        verifiedUnitCostVnd: c ? Number(c.unit_cost_vnd) : null,
+        cogsLabel: c ? `${Number(c.unit_cost_vnd).toLocaleString('vi-VN')}₫` : 'Chưa có dữ liệu giá vốn',
+        grossMarginPct:
+          c && Number(p.price_vnd) > 0
+            ? Number((((Number(p.price_vnd) - Number(c.unit_cost_vnd)) / Number(p.price_vnd)) * 100).toFixed(1))
+            : null,
+        batchCode: c ? String(c.batch_code || '') : '',
+        evidenceNote: c ? String(c.evidence_note || '') : '',
+      };
+    }),
+    generatedAt: new Date().toISOString(),
+  };
+}
+
+/**
+ * 10-Group Management Cockpit with STRICT separation between Gross Order Value,
+ * Completed Orders, Recognized Revenue, Cash Collected, Refunded, AR, Verified COGS, Gross Profit,
+ * Operating Expenses, and Net Profit (never fabricates profit when COGS is missing).
+ */
+export function getManagementCockpitSummary(
+  db: Database.Database,
+  filters?: { fromDate?: string; toDate?: string; branchId?: string; warehouseId?: string; channel?: string }
+) {
+  ensureAlpha3StableTables(db);
+  const rec = getLiveReconciliationSummary(db);
+  const prod = getProductionAndCostingSummary(db);
+  const consistency = getMasterDataConsistency(db);
+
+  // Compute Verified COGS ONLY for completed order items that actually have verified cost records
+  const completedItems = db
+    .prepare(
+      `SELECT oi.sku, oi.quantity, oi.line_total_vnd
+       FROM order_items oi
+       INNER JOIN orders o ON o.id = oi.order_id
+       LEFT JOIN roar_order_lifecycle lc ON lc.order_number = o.order_number
+       WHERE o.order_status = 'Completed'
+         ${filters?.channel ? 'AND lc.source_channel = ?' : ''}
+         ${filters?.branchId ? 'AND lc.branch_id = ?' : ''}
+         ${filters?.fromDate ? 'AND o.created_at >= ?' : ''}
+         ${filters?.toDate ? 'AND o.created_at <= ?' : ''}`
+    )
+    .all(
+      ...[
+        ...(filters?.channel ? [filters.channel] : []),
+        ...(filters?.branchId ? [filters.branchId] : []),
+        ...(filters?.fromDate ? [filters.fromDate] : []),
+        ...(filters?.toDate ? [filters.toDate] : []),
+      ]
+    ) as Array<{ sku: string; quantity: number; line_total_vnd: number }>;
+
+  let verifiedCogsVnd = 0;
+  let itemsWithVerifiedCost = 0;
+  for (const it of completedItems) {
+    const unitCost = getLatestVerifiedUnitCostVnd(db, it.sku);
+    if (unitCost !== null) {
+      verifiedCogsVnd += unitCost * Number(it.quantity || 0);
+      itemsWithVerifiedCost++;
+    }
+  }
+  const hasCompleteCogs = completedItems.length > 0 && itemsWithVerifiedCost === completedItems.length;
+  const operatingExpenseVnd = Number(
+    (db.prepare('SELECT COALESCE(SUM(amount_vnd), 0) AS s FROM roar_operating_expenses').get() as { s?: number })?.s || 0
+  );
+
+  return {
+    filters: filters || {},
+    financials: {
+      grossOrderValueVnd: rec.grossOrderValueVnd,
+      completedOrdersCount: rec.completedOrders,
+      recognizedRevenueVnd: rec.recognizedRevenueVnd,
+      cashCollectedNetVnd: rec.netCapturedVnd,
+      refundedVnd: rec.totalRefundedVnd,
+      accountsReceivableVnd: rec.accountsReceivableVnd,
+      verifiedCogsVnd: hasCompleteCogs ? verifiedCogsVnd : null,
+      cogsDisplayLabel: hasCompleteCogs
+        ? `${verifiedCogsVnd.toLocaleString('vi-VN')}₫`
+        : 'Chưa có dữ liệu giá vốn',
+      grossProfitVnd: hasCompleteCogs ? rec.recognizedRevenueVnd - verifiedCogsVnd : null,
+      operatingExpenseVnd,
+      netProfitVnd: hasCompleteCogs ? rec.recognizedRevenueVnd - verifiedCogsVnd - operatingExpenseVnd : null,
+    },
+    groups: {
+      sales: { totalOrders: rec.totalOrders, completedOrders: rec.completedOrders, cancelledOrReturned: rec.cancelledOrReturnedOrders },
+      customers: { totalUsers: safeCount(db, 'users'), loyaltyNetPoints: rec.loyaltyNetLiabilityPoints },
+      marketing: { activePromotions: safeCount(db, 'promotions'), socialflowChannels: safeCount(db, 'socialflow_channels') },
+      inventory: {
+        activeSkus: consistency.activeProductCount,
+        activeReservations: rec.activeReservations,
+        negativeInventory: consistency.negativeInventoryProducts,
+      },
+      production: {
+        roastBatches: prod.batchesCount,
+        qcSheets: prod.qcSheetsCount,
+        fefoLots: prod.fefoLotsCount,
+        verifiedCogsSkus: consistency.verifiedCogsSkuCount,
+      },
+      procurement: { suppliers: prod.suppliersCount, purchaseOrders: prod.purchaseOrdersCount },
+      finance: {
+        recognizedRevenueVnd: rec.recognizedRevenueVnd,
+        netCashCollectedVnd: rec.netCapturedVnd,
+        refundedVnd: rec.totalRefundedVnd,
+        accountsReceivableVnd: rec.accountsReceivableVnd,
+      },
+      hr: { erpStaffAccounts: safeCount(db, 'users') },
+      digitalEcosystem: { journalArticles: safeCount(db, 'journal_posts'), outboxPending: rec.outboxPendingCount },
+      systemHealth: { ok: consistency.ok, duplicateSkus: consistency.duplicateSkuCount, orphanOrderItems: consistency.orphanOrderItems },
+    },
     generatedAt: new Date().toISOString(),
   };
 }

@@ -1,23 +1,23 @@
 {
   "product": "ROAR COFFEE — ROAR DOS",
   "tagline": "ROAR Coffee – Khơi bản lĩnh. Đậm chất riêng.",
-  "version": "4.0.0-alpha.3-stable",
-  "previousVersion": "4.0.0-alpha.2",
-  "stage": "alpha-stable",
-  "codename": "Alpha 3 Stable Operating Release",
-  "updatedAt": "2026-12-21T08:12:00Z",
+  "taglineEn": "Igniting Courage. Defining Character.",
+  "version": "4.0.0-alpha.4-unified",
+  "previousVersion": "4.0.0-alpha.3-stable",
+  "stage": "alpha-unified",
+  "codename": "Alpha 4 Unified Business Operations & Application Integration",
+  "updatedAt": "2026-12-21T10:10:00Z",
   "productionReady": false,
-  "strategy": "functional-first-stability-first-low-cost-deferred-infrastructure",
+  "strategy": "functional-first-stability-first-unified-low-cost-infrastructure-later",
   "packageManager": "bun",
   "lockfile": "bun.lock",
   "gates": {
     "ciWorkflowFix": "pass_local_verified_pending_github_push",
     "betterSqlite3Node22": "pass",
     "typecheck": "pass",
-    "unitAndE2eTests": { "status": "pass", "passed": 23, "total": 23 },
+    "unitAndE2eTests": { "status": "pass", "passed": 24, "total": 24 },
     "firestoreRulesLint": "pass",
     "viteBuild": "pass",
-    "node22StartPathImports": "pass",
     "hardcodedPasswordAudit": { "status": "pass", "matches": 0 },
     "xlsxRemoved": true,
     "dbValidate": { "status": "pass", "integrity": "ok", "foreignKeyViolations": 0, "duplicateSkus": 0 },
@@ -41,19 +41,27 @@
     "totalRows": 1688,
     "sizeBytes": 3604480,
     "masterDataGroupsDocumented": 19,
-    "alpha3StableTables": [
+    "cockpitGroups": 10,
+    "vercelServerlessFiles": 11,
+    "alpha4Tables": [
       "roar_domain_outbox",
       "roar_order_idempotency",
+      "roar_order_lifecycle",
+      "roar_order_events",
       "roar_inventory_reservations",
+      "roar_inventory_positions",
+      "roar_inventory_adjustments",
       "roar_payment_ledger",
-      "roar_loyalty_order_guards"
+      "roar_loyalty_order_guards",
+      "roar_sku_cost_history",
+      "roar_b2b_credit_accounts",
+      "roar_operating_expenses"
     ]
   },
   "requiredOperatorActions": [
     "Sync workspace to GitHub and verify .github/workflows/roar-dos-ci.yml passes on GitHub Actions",
-    "Set AUTH_SECRET (>= 32 random chars) in production environment variables",
-    "Set ROAR_ERP_DISABLE_DEMO_SWITCH=true in production",
-    "Mount persistent disk (ROAR_DATA_DIR) before enabling Operating Mode with real transactions",
-    "Populate verified product COGS before enabling net-profit reporting"
+    "Note that vercel.json only serves static SPA + 11 api/* serverless functions; deploy server.ts on Node 22 with persistent disk (ROAR_DATA_DIR) for live ERP/SQLite operations",
+    "Set AUTH_SECRET (>= 32 random chars) and ROAR_ERP_DISABLE_DEMO_SWITCH=true in production",
+    "Populate verified SKU COGS in roar_sku_cost_history before enabling net-profit reporting"
   ]
 }

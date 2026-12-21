@@ -1,5 +1,27 @@
 # Changelog — ROAR Coffee / ROAR DOS
 
+## [4.0.0-alpha.4-unified] - 2026-12-21 — Alpha 4 Unified Business Operations & Application Integration
+*ROAR Coffee – Khơi bản lĩnh. Đậm chất riêng. / Igniting Courage. Defining Character.*
+
+### Unified Order Engine, Idempotency & State Machine
+- Added canonical order state machine (`Draft → Pending → Confirmed → Reserved → Processing → Shipped → Delivered → Completed`, exceptions `Cancelled`, `Returned`, `Partially Returned`, `Refunded`, `Partially Refunded`) stored in `roar_order_lifecycle` while preserving backward-compatible SQLite CHECK constraint on `orders.order_status`.
+- Added `POST /api/unified/orders`, `GET /api/erp/orders/unified`, and `GET /api/erp/orders/:orderCode/lifecycle` with scoped, conflict-detecting transactional idempotency (`409` on owner/tenant/company/payload mismatch).
+- Hardened `POST /api/orders` idempotency in `server.ts` to verify `owner_scope`, `tenant_id`, `company_id`, `request_hash`, and `response_json` (`409` on conflict, no silent swallow of keyed writes).
+- Fixed duplicate-SKU & mixed `productId`/`sku` cart aggregation before stock verification.
+
+### Unified Payment, Inventory WMS, B2B Credit & Verified Costing
+- Enhanced payment ledger (`cash`, `cod`, `bank_transfer`, `vietqr`, `wallet`, `points`, `b2b_credit`, `mixed`), partial payments, overpayment guard (`409`), full/partial refunds, and blocked payments on cancelled/returned/refunded orders (`409`).
+- Added `roar_inventory_positions` & `roar_inventory_adjustments` (`physical`, `reserved`, `available`, `in_transit`, `damaged`, `quarantine`, `returned`), coffee units (`g|kg|pack|box|carton|gift_set`), and QC disposition (`restock|quarantine|damaged`) on returns.
+- Added `roar_b2b_credit_accounts` with credit limit enforcement and automatic release on cancellation.
+- Added append-only `roar_sku_cost_history` (never infers COGS from retail price; displays `"Chưa có dữ liệu giá vốn"` when absent).
+
+### RBAC Segregation of Duties, Real UI Integration & Vercel Honesty
+- Enforced live SQLite granular SoD RBAC (`confirm_order`, `reserve_inventory`, `issue_inventory`, `record_payment`, `approve_refund`, `complete_order`, `adjust_stock`, `view_financial_reports`) plus company scope check (`403`).
+- Added lazy-loaded `src/components/UnifiedOperationsPanel.tsx` mounted in `AdminCmsPage` and `RoarErpPage` connecting live SQLite APIs (10-group Cockpit, Lifecycle workflow, WMS & Verified COGS, 19-group Master Data & Quote Calculator, B2B Credit).
+- Upgraded `src/components/OperatingModeBadge.tsx` with honest `Offline` and `Unknown` states when backend is unreachable or returns static HTML rewrites (e.g., Vercel).
+- Added `tests/roar-v4-alpha4-unified.test.ts` and updated `tests/roar-v4-alpha3-stable.test.ts` for SoD RBAC & state machine rules.
+- Added `docs/ROAR_V4_FEATURE_INTEGRATION_MATRIX.md`, `docs/ROAR_V4_VERCEL_COMPATIBILITY_MATRIX.md`, and `docs/ROAR_V4_ORDER_STATE_MACHINE.md`.
+
 ## [4.0.0-alpha.3-stable] - 2026-12-20 — Alpha 3 Stable Operating Release
 *ROAR Coffee – Khơi bản lĩnh. Đậm chất riêng.*
 
