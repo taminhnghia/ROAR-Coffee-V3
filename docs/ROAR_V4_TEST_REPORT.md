@@ -10,7 +10,8 @@
 | Vite Production Build | `vite build` (`compile_applet`) | **PASS** |
 | SQLite Validate (read-only) | `bun run db:validate` | **PASS** (`integrity: ok`, `foreignKeyViolations: 0`, `duplicateSkus: 0`) |
 | SQLite Reconcile (read-only) | `bun run db:reconcile` | **PASS** (`negativeStock: 0`, `negativeWallet: 0`, `negativePoints: 0`, `orphanItems: 0`) |
-| Automated Test Suite | `bun run test` | **PASS (24/24 tests, 0 failed)** |
+| Automated Test Suite | `bun run test` | **PASS (25/25 tests, 0 failed)** |
+| Vercel Smoke Test | `bun run smoke:vercel` | **PASS (13 `api/**/*.ts`, `dist/`, `operating-mode`, `health`, ephemeral gift-card honesty)** |
 
 ## 2. Phạm vi bao phủ trong `tests/roar-v4-alpha4-unified.test.ts`
 

@@ -64,6 +64,7 @@ export const UnifiedOperationsPanel: React.FC<UnifiedOperationsPanelProps> = ({ 
   const [notice, setNotice] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
 
   // Data states
+  const [opMode, setOpMode] = useState<any>(null);
   const [health, setHealth] = useState<any>(null);
   const [healthErr, setHealthErr] = useState<string | null>(null);
   const [cockpit, setCockpit] = useState<any>(null);
@@ -105,10 +106,12 @@ export const UnifiedOperationsPanel: React.FC<UnifiedOperationsPanelProps> = ({ 
     setLoading(true);
     setHealthErr(null);
     setCockpitErr(null);
-    const [hRes, cRes] = await Promise.all([
+    const [mRes, hRes, cRes] = await Promise.all([
+      fetchJsonSafe('/api/system/operating-mode'),
       fetchJsonSafe('/api/system/health-deep'),
       fetchJsonSafe('/api/erp/cockpit/summary'),
     ]);
+    if (mRes.ok) setOpMode(mRes.data);
     if (hRes.ok) setHealth(hRes.data);
     else setHealthErr(hRes.error || 'Không tải được trạng thái hệ thống.');
     if (cRes.ok) setCockpit(cRes.data);
@@ -384,6 +387,20 @@ export const UnifiedOperationsPanel: React.FC<UnifiedOperationsPanelProps> = ({ 
             </button>
           ))}
         </div>
+
+        {/* Safety Notice for Vercel First / Preview / Demo modes */}
+        {opMode && opMode.commercialTransactionsAllowed !== true && (
+          <div className="mx-4 mt-3 flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 dark:border-amber-700/60 dark:bg-amber-950/40 px-3 py-2 text-[11px] leading-relaxed text-amber-950 dark:text-amber-200">
+            <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5 text-amber-700 dark:text-amber-400" />
+            <div>
+              <strong>{opMode.labelVi || 'Preview / Demo Mode'}:</strong>{' '}
+              Không ghi nhận giao dịch thương mại thật vào filesystem tạm, mock database hoặc localStorage.
+              {opMode.deploymentPlatform === 'vercel'
+                ? ' Các endpoint ERP/SQLite cần backend Node.js có ổ đĩa bền vững khi chuyển sang Commercial Production.'
+                : ' Vui lòng xác minh ổ đĩa bền vững, AUTH_SECRET và khóa demo switch trước khi vận hành thật.'}
+            </div>
+          </div>
+        )}
 
         {/* Notice banner */}
         {notice && (

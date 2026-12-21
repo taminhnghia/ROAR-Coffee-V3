@@ -14,7 +14,8 @@
     "db:inspect": "tsx scripts/roar-db-cli.ts inspect",
     "db:validate": "tsx scripts/roar-db-cli.ts validate",
     "db:reconcile": "tsx scripts/roar-db-cli.ts reconcile",
-    "db:backup": "tsx scripts/roar-db-cli.ts backup"
+    "db:backup": "tsx scripts/roar-db-cli.ts backup",
+    "smoke:vercel": "tsx scripts/vercel-smoke-test.ts"
   },
   "dependencies": {
     "@google/genai": "^3.7.0",

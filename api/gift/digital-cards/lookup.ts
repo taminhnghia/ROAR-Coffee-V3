@@ -61,5 +61,11 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
     return;
   }
 
-  sendJson(res, 200, { ok: true, card });
+  sendJson(res, 200, {
+    ok: true,
+    card,
+    previewMode: true,
+    persistent: false,
+    noticeVi: 'Dữ liệu thẻ quà tặng đang ở chế độ Preview/Demo tạm thời trên bộ nhớ serverless.',
+  });
 }

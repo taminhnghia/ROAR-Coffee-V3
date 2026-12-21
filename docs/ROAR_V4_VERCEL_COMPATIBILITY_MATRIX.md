@@ -1,41 +1,31 @@
 # ROAR DOS 4.0 — Ma trận tương thích Vercel (`4.0.0-alpha.4-unified`)
 
-> **ROAR Coffee – Khơi bản lĩnh. Đậm chất riêng.** · *Igniting Courage. Defining Character.*
+> **ROAR Coffee – Khơi bản lĩnh. Đậm chất riêng.** · *Igniting Courage. Defining Character.*  
+> **Official Website:** `https://roarcoffee.vn/` · **Chiến lược:** *Vercel First – Commercial Production Later*
 
-## 1. Kiến trúc triển khai thực tế của `vercel.json`
+## 1. Danh sách 13 Serverless Functions trong `api/` trên Vercel
 
-`vercel.json` đóng gói SPA tĩnh (`dist/`) và **chỉ chạy 11 serverless functions** nằm trong thư mục `api/`. **Các route Express trong `server.ts` (bao gồm SQLite, `/api/orders`, `/api/unified/*`, `/api/erp/*`, `/api/master-data/*`, `/api/pricing/*`) KHÔNG chạy trên Vercel static/serverless rewrite.**
-
-Mọi đường dẫn không khớp `/api/` file thực tế (hoặc không có serverless handler) trên Vercel:
-- Không trả về dữ liệu SQLite.
-- Đối với đường dẫn giao diện sẽ rewrite về `/index.html`.
-- `OperatingModeBadge` phát hiện phản hồi không phải JSON hợp lệ (hoặc mất kết nối) và hiển thị trung thực trạng thái **`Unknown`** hoặc **`Offline`** thay vì giả vờ kết nối backend.
-
-## 2. Danh sách 11 Serverless Functions có mặt trên Vercel (`api/`)
-
-| File Serverless | Mục đích | Phụ thuộc chính |
+| File Serverless | Chức năng | Trạng thái lưu trữ trên Vercel |
 |---|---|---|
-| `api/ai/chat.ts` | Chatbot / tư vấn AI | `GEMINI_API_KEY` |
-| `api/barista-vision.ts` | Phân tích ảnh Barista | `GEMINI_API_KEY` |
-| `api/erp-ai-scan.ts` | Quét chứng từ ERP bằng AI | `GEMINI_API_KEY` |
-| `api/exchange-rate/vietcombank.ts` | Tỷ giá Vietcombank | External HTTP |
-| `api/gift/digital-cards/issue.ts` | Phát hành thẻ quà tặng số | Config/Firebase |
-| `api/gift/digital-cards/lookup.ts` | Tra cứu thẻ quà tặng số | Config/Firebase |
-| `api/market-prices.ts` | Giá cà phê thị trường | Snapshot / External |
-| `api/notify.ts` | Gửi thông báo | Channel webhook |
-| `api/og.ts` | OpenGraph social card động | URL params |
-| `api/tts.ts` | Text-to-Speech | AI/TTS key |
-| `api/webhooks/vietqr.ts` | Webhook VietQR | Secret verify |
+| `api/health.ts` *(Mới)* | Liveness probe JSON không lộ secret | Read-only (`commercialTransactionsAllowed: false`) |
+| `api/system/operating-mode.ts` *(Mới)* | Báo cáo trung thực `mode: "preview"`, `deploymentPlatform: "vercel"` | Read-only (`serverlessEphemeralWarning: true`) |
+| `api/ai/chat.ts` | Tư vấn AI | Không ghi DB giao dịch (`GEMINI_API_KEY`) |
+| `api/barista-vision.ts` | Phân tích ảnh Barista | Không ghi DB giao dịch (`GEMINI_API_KEY`) |
+| `api/erp-ai-scan.ts` | Quét chứng từ ERP bằng AI | Không ghi DB giao dịch (`GEMINI_API_KEY`) |
+| `api/exchange-rate/vietcombank.ts` | Tỷ giá Vietcombank | External HTTP read |
+| `api/gift/digital-cards/issue.ts` | Phát hành thẻ quà tặng số (Preview) | **Bộ nhớ tạm serverless** (`previewMode: true, persistent: false, commercialTransaction: false`) |
+| `api/gift/digital-cards/lookup.ts` | Tra cứu thẻ quà tặng số (Preview) | **Bộ nhớ tạm serverless** (`previewMode: true, persistent: false`) |
+| `api/market-prices.ts` | Giá cà phê thị trường | Snapshot / External read |
+| `api/notify.ts` | Gửi thông báo quản trị (nếu có env) | Outbound webhook / Resend (tùy chọn, không bắt buộc) |
+| `api/og.ts` | OpenGraph social share động cho `roarcoffee.vn` | Read-only |
+| `api/tts.ts` | Text-to-Speech | Stateless |
+| `api/webhooks/vietqr.ts` | Xác thực secret VietQR & gửi thông báo | Không ghi DB giao dịch trên temp FS |
 
-## 3. Phân nhóm vận hành theo hạ tầng
+## 2. Phân tách rõ Vercel Preview vs Node Express (SQLite / Commercial)
 
-| Nhóm tính năng | Vercel Static + 11 `api/*` | Node.js 22 Express + Disk (`server.ts`) |
+| Nhóm module | Vercel First (`dist/` + 13 `api/*` + Firestore) | Node.js 22 Express + Disk (`server.ts` + SQLite) |
 |---|---|---|
-| Storefront, Journal, Coffee Lab, Games, Tools | Chạy đầy đủ (snapshot fallback) | Chạy đầy đủ (dữ liệu trực tiếp SQLite) |
-| 11 API tiện ích / AI / OG / VietQR | Chạy qua Vercel Functions | Chạy qua Express server |
-| Checkout hợp nhất, Idempotency SQLite, Kho WMS, Công nợ B2B, Cockpit 10 nhóm, RBAC SoD | **Không chạy trên Vercel** (chỉ hiển thị Offline/Unknown) | **Chạy đầy đủ & bền vững khi gắn `ROAR_DATA_DIR`** |
-
-## 4. Khuyến nghị triển khai chi phí thấp
-
-- Giai đoạn Alpha / Staging / Preview: Giữ Vercel phục vụ frontend preview tĩnh + 11 serverless endpoints; dùng Node.js 22 + Express + SQLite trên máy chủ có ổ đĩa bền vững cho vận hành ERP/đơn hàng thật.
-- Chỉ nâng cấp sang PostgreSQL / Redis / Managed Worker khi lưu lượng giao dịch thực tế vượt khả năng của một node SQLite (xem `docs/ROAR_V4_DEFERRED_SERVICES.md`).
+| Web Storefront, Journal, Coffee Lab, Games, Tools, Nutrition 360, World Menu | Chạy ổn định (snapshot + Firestore khi phù hợp) | Chạy đầy đủ (SQLite trực tiếp) |
+| Operating Mode Badge & Safety Notice | Hiển thị **`Vercel Preview`** rõ ràng | Hiển thị `Preview Mode` / `Demo Mode` / `Operating` |
+| ERP, CRM, POS, WMS, Manufacturing, Accounting, HRM, Marketing, Loyalty, B2B | Preview / Demo an toàn — **không ghi đơn thật vào temp FS hoặc `localStorage`** | Vận hành đầy đủ khi gắn `ROAR_DATA_DIR`, `AUTH_SECRET`, và khóa demo switch |
+| Kiểm thử tự động | `bun run smoke:vercel` | `bun run test` + `db:validate` + `db:reconcile` |

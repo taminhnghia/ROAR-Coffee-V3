@@ -1,21 +1,41 @@
-# ROAR DOS 4.0 — Deferred Infrastructure Services
+# ROAR DOS 4.0 — Deferred Services & Vercel First Policy
 
-> **ROAR Coffee – Khơi bản lĩnh. Đậm chất riêng.**  
-> Chiến lược phiên bản `4.0.0-alpha.4-unified`: **Hoàn thiện vận hành hợp nhất trước, mở rộng hạ tầng sau** (*Functional First, Stability First, Unified Operations, Low Cost, No Breaking Changes*).
+> **ROAR Coffee – Khơi bản lĩnh. Đậm chất riêng.** · *Igniting Courage. Defining Character.*  
+> **Official Website:** `https://roarcoffee.vn/`  
+> **Chiến lược:** **Vercel First – Commercial Production Later** (`4.0.0-alpha.4-unified`)
 
-Tất cả các dịch vụ dưới đây **chưa được provision và không bắt buộc cấu hình** ở giai đoạn hiện tại. Hệ sinh thái đang chạy ổn định trên **SQLite (single-file) + Firebase/Firestore + Gemini AI + Vercel + GitHub**.
+## 1. Hạ tầng đang dùng hiện tại (Không phát sinh chi phí mới)
 
-| # | Dịch vụ | Mục đích | Điều kiện kích hoạt | Phụ thuộc | Chi phí dự kiến (tham khảo) | Hướng triển khai khi kích hoạt |
-|---|---|---|---|---|---|---|
-| 1 | **PostgreSQL** | CSDL quan hệ đa kết nối, RLS & backup PITR cho tải đồng thời cao | > 50–100 nhân viên ghi đồng thời, multi-region hoặc tách khỏi single-node SQLite | Migration script & connection pool (`pg`), ổ đĩa bền vững | $0–$25/tháng (managed starter) | Chuyển dữ liệu bằng schema `db/migrations/postgresql/0001_roar_dos_v4_core.sql`, giữ adapter đọc/ghi song song trong giai đoạn cutover. |
-| 2 | **Supabase** | Managed Postgres + Auth + Storage trọn gói | Muốn quản trị Postgres/Storage/Auth qua dashboard duy nhất | Đồng bộ với quyết định chọn Postgres | $0 (free tier) / $25+/tháng (Pro) | Dùng làm host PostgreSQL thay vì tự vận hành; giữ nguyên schema chuẩn ROAR DOS. |
-| 3 | **Redis** | Distributed cache, rate-limit đa instance, SSE pub/sub | Chạy > 1 backend instance (horizontal scaling) | Load balancer / multi-container runtime | $0–$10/tháng (serverless/starter) | Thay in-memory cache/rate-limit bằng Redis adapter, giữ nguyên TTL và khóa idempotency. |
-| 4 | **Railway / Render** | Host backend Express + persistent volume cho SQLite | Cần chạy server Express liên tục ngoài môi trường dev / thay serverless | `AUTH_SECRET`, `ROAR_DATA_DIR` volume bền vững | $5–$15/tháng (service + disk) | Đẩy repo GitHub, gắn disk bền vững vào `/var/data/roarcoffee`, đặt `ROAR_DATA_DIR` và chạy `npm start`. |
-| 5 | **Cloud Run** | Container serverless tự scale với IAM GCP | Khi muốn chuẩn hóa trên Google Cloud cùng Firebase/Gemini | Dockerfile, persistent DB (Postgres/Cloud SQL) | Theo lưu lượng (free tier thấp + pay-per-use) | Không dùng SQLite cục bộ trên Cloud Run; chỉ kích hoạt sau khi chuyển sang Postgres/Cloud SQL. |
-| 6 | **Cloudflare R2 / AWS S3** | Object storage bền vững cho ảnh, PDF, export, backup | Media/uploads > 1–2 GB hoặc chuyển sang multi-instance | Bucket credentials giữ ở server `process.env` | $0 (R2 free 10 GB) / thấp theo dung lượng | Thêm adapter upload S3-compatible cho `/api/uploads` và backup SQLite định kỳ. |
-| 7 | **Sentry** | Theo dõi lỗi frontend/backend, stacktrace & cảnh báo SLA | Bắt đầu nhận đơn thật 24/7 trên Operating Mode | DSN server/client, policy lọc PII | $0 (Developer tier) / $26+/tháng | Gắn SDK với scrubbing token/password/cookie trước khi gửi sự kiện. |
-| 8 | **Resend** | Email giao dịch ổn định (xác nhận đơn, đặt lại mật khẩu, B2B) | Go-live nhận đơn thật qua domain `roarcoffee.vn` | `RESEND_API_KEY`, DNS SPF/DKIM/DMARC | $0 (3.000 email/tháng) / $20+/tháng | Đặt `RESEND_API_KEY` + `EMAIL_FROM=orders@roarcoffee.vn` trong server env; code gửi mail đã sẵn cấu trúc. |
-| 9 | **Payment Gateway (VietQR/Casso/SePay/VNPay)** | Đối soát thanh toán tự động & webhook xác nhận giao dịch | Doanh lượng đơn chuyển khoản cao cần tự động hóa đối soát | Webhook secret HMAC, SSL, idempotency ledger (`roar_payment_ledger`) | Theo phí giao dịch / gói nhà cung cấp | Gắn webhook vào `recordOrderPayment()` có `idempotencyKey` từ mã giao dịch ngân hàng để chống ghi trùng. |
-| 10 | **n8n** | Tự động hóa workflow marketing/Zalo/Sheets/CRM ngoài app | Cần kết nối nhiều SaaS bên thứ 3 không muốn code thêm | Self-host VPS hoặc n8n Cloud, webhook secret | $0 (self-host) / $20+/tháng | Dùng `roar_domain_outbox` làm nguồn phát sự kiện an toàn (signed webhook) sang n8n. |
-| 11 | **External NEXO ERP Integration** | Đồng bộ 2 chiều với hệ NEXO ERP độc lập bên ngoài | Doanh nghiệp vận hành song song bản NEXO thương mại ngoài | API contract, mapping SKU/khách hàng, token xoay vòng | Theo hợp đồng dịch vụ bên thứ 3 | Đọc/ghi qua lớp tích hợp REST/outbox, giữ SQLite ROAR DOS làm master Web/POS đến khi hoàn tất đối soát. |
-| 12 | **External VinaOffice Integration** | Tích hợp văn phòng điện tử / nhân sự / văn thư ngoài | Khi quy mô tổ chức yêu cầu chữ ký số & luồng phê duyệt ngoài | API credentials chính thức của VinaOffice | Theo hợp đồng nhà cung cấp | Kết nối qua webhook/API riêng theo đúng ma trận RBAC, không chia sẻ trực tiếp DB. |
+- **Vercel** (`vercel.json`): Phục vụ storefront/SPA (`dist/`), tên miền `roarcoffee.vn` (giữ nguyên DNS), static snapshots (`roar-snapshot.json`, `roar-market-snapshot.json`), và **13 serverless functions** trong `api/`.
+- **Firebase / Firestore** (đã tích hợp sẵn): Lưu trữ bền vững phù hợp cho dữ liệu cloud preview / inbox / social sync / realtime PvP / traffic analytics theo `firestore.rules`.
+- **SQLite** (`data/roar_coffee.db`): Dùng cho phát triển cục bộ, kiểm thử tự động và backend Node.js có ổ đĩa bền vững.
+- **GitHub + Bun**: CI/CD theo lockfile duy nhất `bun.lock`.
+
+## 2. Quy tắc an toàn bắt buộc trên Vercel First
+
+- Không ghi nhận giao dịch thương mại thật vào filesystem tạm, mock database, in-memory `Map`, hoặc `localStorage`.
+- `GET /api/system/operating-mode` trên Vercel luôn trả `mode: "preview"`, `deploymentPlatform: "vercel"`, `commercialTransactionsAllowed: false`.
+- `POST /api/gift/digital-cards/issue` & `lookup` trên Vercel trả rõ `previewMode: true`, `persistent: false`, `commercialTransaction: false`.
+- Không tự động kích hoạt thanh toán thật hoặc dịch vụ có phí khi chưa có phê duyệt của chủ dự án.
+
+## 3. Danh sách dịch vụ hoãn triển khai (Deferred Until Commercial Production)
+
+Tất cả các dịch vụ dưới đây **không bắt buộc** ở giai đoạn Vercel First:
+
+| # | Dịch vụ | Trạng thái | Mục đích khi thương mại hóa | Điều kiện kích hoạt | Chi phí tham khảo |
+|---|---|---|---|---|---|
+| 1 | **PostgreSQL** | ⏸ Deferred | CSDL quan hệ đa kết nối, giao dịch ERP/OMS thương mại | Chuyển sang vận hành giao dịch thật tải cao | $0–$25/tháng |
+| 2 | **Supabase** | ⏸ Deferred | Managed Postgres + Auth + Storage | Khi chọn Supabase thay self-managed Postgres | $0–$25+/tháng |
+| 3 | **Redis** | ⏸ Deferred | Cache phân tán, rate-limit đa instance, SSE pub/sub | Chạy > 1 backend instance | $0–$10/tháng |
+| 4 | **Railway / Render** | ⏸ Deferred | Host Node.js Express + persistent volume cho SQLite | Khi bật Operating Mode bằng `server.ts` | $5–$15/tháng |
+| 5 | **Cloud Run** | ⏸ Deferred | Container serverless trên GCP | Sau khi đã chuyển DB sang Postgres/Cloud SQL | Theo lưu lượng |
+| 6 | **Cloudflare R2 / S3** | ⏸ Deferred | Object storage media, PDF, backup SQLite | Dung lượng media/backup > 1–2 GB | $0–thấp |
+| 7 | **Sentry** | ⏸ Deferred | Giám sát lỗi frontend/backend & cảnh báo SLA | Nhận giao dịch thật 24/7 | $0–$26+/tháng |
+| 8 | **Resend** | ⏸ Deferred | Email giao dịch qua domain `roarcoffee.vn` | Chủ dự án phê duyệt gửi mail thật + DNS SPF/DKIM | $0–$20+/tháng |
+| 9 | **Payment Gateway thật (VietQR/SePay/Casso/VNPay)** | ⏸ Deferred | Đối soát thanh toán tự động (webhook secret HMAC) | Phê duyệt chủ dự án + kho lưu trữ giao dịch bền vững | Theo phí GD |
+| 10 | **n8n** | ⏸ Deferred | Tự động hóa workflow ngoài ứng dụng | Khi cần tích hợp đa SaaS bên thứ 3 | $0–$20+/tháng |
+| 11 | **External NEXO ERP / VinaOffice** | ⏸ Deferred | Đồng bộ bên thứ 3 | Có hợp đồng & API credentials chính thức | Theo hợp đồng |
+
+## 4. Khả năng nâng cấp không cần viết lại
+
+Toàn bộ domain services (`server/services/roarDomainServices.ts`), state machine đơn hàng, scoped idempotency, payment ledger, WMS, costing append-only, SoD RBAC và schema PostgreSQL đích (`db/migrations/postgresql/0001_roar_dos_v4_core.sql`) đã tách lớp rõ ràng để nâng cấp sang Commercial Production mà không phải xây dựng lại frontend hay nghiệp vụ.

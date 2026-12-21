@@ -159,6 +159,7 @@ export function assertOrderTransition(from: CanonicalOrderStatus, to: CanonicalO
 
 export interface OperatingModeStatus {
   mode: OperatingMode;
+  deploymentPlatform: 'node_express' | 'vercel';
   labelVi: string;
   descriptionVi: string;
   isProductionEnv: boolean;
@@ -166,8 +167,9 @@ export interface OperatingModeStatus {
   demoSwitchDisabled: boolean;
   persistentStorageConfigured: boolean;
   storageVerifiedWritable: boolean;
-  storageEngine: 'sqlite_single_file';
+  storageEngine: 'sqlite_single_file' | 'firestore_and_static_snapshot';
   serverlessEphemeralWarning: boolean;
+  commercialTransactionsAllowed: boolean;
   deferredServicesActive: false;
   backendReachable: true;
   checkedAt: string;
@@ -218,6 +220,7 @@ export function getOperatingModeStatus(options?: {
 
   return {
     mode,
+    deploymentPlatform: isVercelServerless ? 'vercel' : 'node_express',
     labelVi,
     descriptionVi,
     isProductionEnv: isProd,
@@ -225,8 +228,9 @@ export function getOperatingModeStatus(options?: {
     demoSwitchDisabled,
     persistentStorageConfigured: externalDir && !isVercelServerless,
     storageVerifiedWritable: storageWritable,
-    storageEngine: 'sqlite_single_file',
+    storageEngine: isVercelServerless ? 'firestore_and_static_snapshot' : 'sqlite_single_file',
     serverlessEphemeralWarning: isVercelServerless || (!storageWritable && isProd),
+    commercialTransactionsAllowed: mode === 'operating' && storageWritable && !isVercelServerless,
     deferredServicesActive: false,
     backendReachable: true,
     checkedAt: new Date().toISOString(),

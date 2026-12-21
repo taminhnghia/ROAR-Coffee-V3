@@ -153,5 +153,10 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
     ok: true,
     card,
     linkedGiftId: `GIFT-${partA}${partB}`,
+    previewMode: true,
+    persistent: false,
+    commercialTransaction: false,
+    noticeVi:
+      'Chế độ Preview/Demo trên Vercel: thẻ quà tặng số lưu tạm trong bộ nhớ serverless và sẽ mất khi instance khởi động lại. Không dùng cho giao dịch thương mại thật.',
   });
 }

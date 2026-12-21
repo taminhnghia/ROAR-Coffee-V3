@@ -3,10 +3,12 @@ import { ShieldAlert, ShieldCheck, FlaskConical, WifiOff, HelpCircle } from 'luc
 
 interface OperatingModeData {
   mode: 'preview' | 'demo' | 'operating';
+  deploymentPlatform?: 'node_express' | 'vercel';
   labelVi: string;
   descriptionVi: string;
   serverlessEphemeralWarning: boolean;
   storageVerifiedWritable?: boolean;
+  commercialTransactionsAllowed?: boolean;
   backendReachable?: boolean;
 }
 
@@ -106,6 +108,14 @@ export const OperatingModeBadge: React.FC<{ className?: string }> = ({ className
 
   const Icon = isOperating ? ShieldCheck : isDemo ? FlaskConical : ShieldAlert;
 
+  const displayLabel = isOperating
+    ? 'Operating'
+    : isDemo
+      ? 'Demo Mode'
+      : info.deploymentPlatform === 'vercel'
+        ? 'Vercel Preview'
+        : 'Preview Mode';
+
   return (
     <span
       title={info.descriptionVi}
@@ -113,7 +123,7 @@ export const OperatingModeBadge: React.FC<{ className?: string }> = ({ className
       className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-medium whitespace-nowrap ${toneClasses} ${className}`}
     >
       <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-      <span>{isOperating ? 'Operating' : isDemo ? 'Demo Mode' : 'Preview Mode'}</span>
+      <span>{displayLabel}</span>
     </span>
   );
 };

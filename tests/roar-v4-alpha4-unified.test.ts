@@ -437,3 +437,43 @@ test('Alpha 4 Unified Operations: real HTTP end-to-end matrix (idempotency 409, 
     cleanup(dir, db);
   }
 });
+
+test('Vercel First policy: serverless operating-mode, health, and gift-card APIs stay honest and leak no secrets', async () => {
+  const healthMod = await import('../api/health.ts');
+  const modeMod = await import('../api/system/operating-mode.ts');
+  const giftMod = await import('../api/gift/digital-cards/issue.ts');
+
+  const call = async (fn: (req: any, res: any) => unknown, method: string, url: string, body?: unknown) => {
+    let out = '';
+    const res = {
+      statusCode: 200,
+      setHeader() {},
+      end(chunk?: string | Buffer) {
+        if (chunk) out += chunk.toString();
+      },
+    };
+    await fn({ method, url, headers: { host: 'roarcoffee.vn' }, body, on() {} }, res);
+    return { status: res.statusCode, json: JSON.parse(out) as Record<string, unknown> };
+  };
+
+  const health = await call(healthMod.default, 'GET', '/api/health');
+  assert.equal(health.status, 200);
+  assert.equal(health.json.commercialTransactionsAllowed, false);
+
+  const mode = await call(modeMod.default, 'GET', '/api/system/operating-mode');
+  assert.equal(mode.status, 200);
+  assert.equal(mode.json.mode, 'preview');
+  assert.equal(mode.json.deploymentPlatform, 'vercel');
+  assert.equal(mode.json.serverlessEphemeralWarning, true);
+  assert.equal(mode.json.commercialTransactionsAllowed, false);
+  assert.equal(mode.json.AUTH_SECRET, undefined);
+
+  const gift = await call(giftMod.default, 'POST', '/api/gift/digital-cards/issue', {
+    recipientName: 'Khách Preview',
+    amountVnd: 200000,
+  });
+  assert.equal(gift.status, 201);
+  assert.equal(gift.json.previewMode, true);
+  assert.equal(gift.json.persistent, false);
+  assert.equal(gift.json.commercialTransaction, false);
+});
