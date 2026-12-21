@@ -22,22 +22,15 @@ import espressoGoldBrightImg from '../assets/images/roar_espresso_gold_bright_17
 import robustaS18BrightImg from '../assets/images/roar_robusta_s18_bright_1797855964554.jpg';
 import arabicaS18BrightImg from '../assets/images/roar_arabica_s18_bright_1797855964319.jpg';
 import culiS18BrightImg from '../assets/images/roar_culi_s18_bright_1797855965881.jpg';
-import roastedDamBoldPack from '../assets/images/roasted_dam_bold_1795226924527.jpg';
-import roastedDamAltPack from '../assets/images/roar_dam_bold_1795227141759.jpg';
-import roastedPhinPack from '../assets/images/roasted_phin_heritage_1795226925085.jpg';
 import espressoNakedShotImg from '../assets/images/handbook_naked_portafilter_shot_1796750871692.jpg';
-import roastedEspressoPack from '../assets/images/roasted_espresso_1795226924761.jpg';
-import roastedEspressoGoldPack from '../assets/images/roasted_espresso_gold_1795226925054.jpg';
-import beanRobustaS18Pack from '../assets/images/roar_bean_robusta_s18_1795227141410.jpg';
-import beanArabicaS18Pack from '../assets/images/roar_bean_arabica_s18_1795227140958.jpg';
-import beanCuliS18Pack from '../assets/images/roar_bean_culi_s18_1795227141088.jpg';
 import { type Product, type ProductVariant, useStore } from '../context/StoreContext';
 import { useI18n } from '../i18n/I18nContext';
+import { resolveMediaUrl } from '../lib/media';
 import { fetchProductsWithFallback } from '../lib/staticFallback';
 import { formatVndNumber } from '../lib/currencyFormat';
 import { resolveVolumeTier, type VolumePriceTier } from '../lib/pricing';
 
-type CoffeeGroupFilter = 'all' | 'ground' | 'espresso' | 'beans_s18';
+type CoffeeGroupFilter = 'all' | 'ground' | 'espresso' | 'beans_s18' | 'washed_cbu';
 type ProgramTierKey = 'retail' | 'member' | 'combo' | 'horeca';
 
 interface FeaturedLineSpec {
@@ -57,8 +50,8 @@ interface FeaturedLineSpec {
   screenVi: string;
   brewVi: string;
   notesVi: string;
-  heroImg: string;
-  packImg: string;
+  catalogImageKey: string;
+  lifestyleImg: string;
   fallbackPriceVnd: number;
   fallbackPriceUsd: number;
   fallbackVariants: ProductVariant[];
@@ -94,8 +87,8 @@ const FEATURED_LINES: FeaturedLineSpec[] = [
     screenVi: 'S16/S18',
     brewVi: 'Phin · Cà phê sữa đá',
     notesVi: 'Ca cao đen · Caramel nướng · Khói gỗ nhẹ',
-    heroImg: roastedDamBoldPack,
-    packImg: roastedDamAltPack,
+    catalogImageKey: '/assets/roasted-ground/roar-dam-bold.jpg',
+    lifestyleImg: damPhinBrightImg,
     fallbackPriceVnd: 195000,
     fallbackPriceUsd: 7.9,
     fallbackVariants: [
@@ -125,8 +118,8 @@ const FEATURED_LINES: FeaturedLineSpec[] = [
     screenVi: 'S16/S18',
     brewVi: 'Phin nhôm · Phin gốm · Đá/Nóng',
     notesVi: 'Sô-cô-la sữa · Hạt dẻ rang · Ngọt bùi hậu vị',
-    heroImg: damPhinBrightImg,
-    packImg: roastedPhinPack,
+    catalogImageKey: '/assets/roasted-ground/roar-phin-heritage.jpg',
+    lifestyleImg: damPhinBrightImg,
     fallbackPriceVnd: 210000,
     fallbackPriceUsd: 8.5,
     fallbackVariants: [
@@ -155,8 +148,8 @@ const FEATURED_LINES: FeaturedLineSpec[] = [
     screenVi: 'S16/S18',
     brewVi: 'Máy Espresso 18g → 36g · Moka Pot',
     notesVi: 'Crema vằn hổ · Cacao · Đường nâu · Cân bằng',
-    heroImg: espressoNakedShotImg,
-    packImg: roastedEspressoPack,
+    catalogImageKey: '/assets/roasted-ground/roar-espresso.jpg',
+    lifestyleImg: espressoNakedShotImg,
     fallbackPriceVnd: 195000,
     fallbackPriceUsd: 7.9,
     fallbackVariants: [
@@ -187,8 +180,8 @@ const FEATURED_LINES: FeaturedLineSpec[] = [
     screenVi: 'S18 tuyển chọn',
     brewVi: 'Espresso 90–94°C · Milk-based Drinks',
     notesVi: 'Mật ong · Hạt phỉ · Cam caramel · Hậu mượt',
-    heroImg: espressoGoldBrightImg,
-    packImg: roastedEspressoGoldPack,
+    catalogImageKey: '/assets/roasted-ground/roar-espresso-gold.jpg',
+    lifestyleImg: espressoGoldBrightImg,
     fallbackPriceVnd: 235000,
     fallbackPriceUsd: 9.5,
     fallbackVariants: [
@@ -218,8 +211,8 @@ const FEATURED_LINES: FeaturedLineSpec[] = [
     screenVi: 'S18 (7.1mm)',
     brewVi: 'Xay pha Phin · Espresso · Phối trộn',
     notesVi: 'Sô-cô-la đen · Hạt dẻ rang · Đường thắng',
-    heroImg: robustaS18BrightImg,
-    packImg: beanRobustaS18Pack,
+    catalogImageKey: '/assets/roasted-beans/robusta-s18.jpg',
+    lifestyleImg: robustaS18BrightImg,
     fallbackPriceVnd: 240000,
     fallbackPriceUsd: 9.26,
     fallbackVariants: [
@@ -259,8 +252,8 @@ const FEATURED_LINES: FeaturedLineSpec[] = [
     screenVi: 'S18 (7.1mm+)',
     brewVi: 'Pour-Over V60 · Espresso · Cold Brew',
     notesVi: 'Hoa nhài · Cam chín · Sô-cô-la sữa · Ngọt thanh',
-    heroImg: arabicaS18BrightImg,
-    packImg: beanArabicaS18Pack,
+    catalogImageKey: '/assets/roasted-beans/arabica-s18.jpg',
+    lifestyleImg: arabicaS18BrightImg,
     fallbackPriceVnd: 360000,
     fallbackPriceUsd: 13.88,
     fallbackVariants: [
@@ -300,8 +293,8 @@ const FEATURED_LINES: FeaturedLineSpec[] = [
     screenVi: 'S18 Peaberry',
     brewVi: 'Phin · Espresso blend · Đen đá nguyên bản',
     notesVi: 'Ca cao đắng · Gỗ tuyết tùng · Mạch nha đậm',
-    heroImg: culiS18BrightImg,
-    packImg: beanCuliS18Pack,
+    catalogImageKey: '/assets/roasted-beans/culi-s18.jpg',
+    lifestyleImg: culiS18BrightImg,
     fallbackPriceVnd: 275000,
     fallbackPriceUsd: 10.61,
     fallbackVariants: [
@@ -323,6 +316,79 @@ const FEATURED_LINES: FeaturedLineSpec[] = [
     isBeanKg: true,
     sensory: { body: 98, aroma: 82, crema: 90, acidity: 20, caffeine: 98 },
     bestForVi: 'Người sành cà phê đậm sâu hoặc nhà rang/quán muốn nâng cấp chiều sâu hậu vị.',
+  },
+  {
+    id: 'robusta-s18-cbu',
+    slug: 'roasted-beans-robusta-s18-cbu',
+    fallbackProductId: 41,
+    sku: 'RC-RBN-ROS18CBU',
+    category: 'roasted_beans',
+    groups: ['all', 'beans_s18', 'washed_cbu', 'espresso'],
+    codeLabel: '08',
+    nameVi: 'Cà phê hạt rang Robusta S18 CBU',
+    nameEn: 'ROAR Roasted Robusta S18 Washed',
+    subtitleVi: 'Chế biến ướt (Full Washed) · Crema mịn dày không gắt',
+    subtitleEn: 'Full Washed Fine Robusta · Smooth velvety crema',
+    originVi: 'Đắk Lắk & Lâm Đồng',
+    roastVi: 'Medium · Agtron ~52 · CBU',
+    screenVi: 'S18 (7.1mm)',
+    brewVi: 'Espresso · Phin · Milk-based Drinks',
+    notesVi: 'Sô-cô-la sữa · Hạnh nhân bùi · Mật mía êm dịu',
+    catalogImageKey: '/assets/roasted-beans/robusta-s18-cbu.jpg',
+    lifestyleImg: robustaS18BrightImg,
+    fallbackPriceVnd: 265000,
+    fallbackPriceUsd: 10.22,
+    fallbackVariants: [
+      { label: '1 kg', sku: 'RC-RBN-ROS18CBU-1KG', priceVnd: 265000, priceUsd: 10.22 },
+      { label: '5–19 kg', sku: 'RC-RBN-ROS18CBU-5-19KG', priceVnd: 248000, priceUsd: 9.56 },
+      { label: '20–49 kg', sku: 'RC-RBN-ROS18CBU-20-49KG', priceVnd: 232000, priceUsd: 8.95 },
+      { label: '50–99 kg', sku: 'RC-RBN-ROS18CBU-50-99KG', priceVnd: 218000, priceUsd: 8.41 },
+      { label: 'Sỉ: ≥100 kg', sku: 'RC-RBN-ROS18CBU-100KG', priceVnd: 202000, priceUsd: 7.79 },
+    ],
+    fallbackTiers: [
+      { minKg: 1, maxKg: 4, labelVi: '1 kg', labelEn: '1 kg', priceVnd: 265000, priceUsd: 10.22 },
+      { minKg: 5, maxKg: 19, labelVi: '5–19 kg', labelEn: '5–19 kg', priceVnd: 248000, priceUsd: 9.56 },
+      { minKg: 20, maxKg: 49, labelVi: '20–49 kg', labelEn: '20–49 kg', priceVnd: 232000, priceUsd: 8.95 },
+      { minKg: 50, maxKg: 99, labelVi: '50–99 kg', labelEn: '50–99 kg', priceVnd: 218000, priceUsd: 8.41 },
+      { minKg: 100, maxKg: null, labelVi: 'Sỉ: ≥100 kg', labelEn: 'Wholesale: ≥100 kg', priceVnd: 202000, priceUsd: 7.79 },
+    ],
+    maxPromoPct: 35,
+    promoLabelVi: 'Bậc sỉ -24% · Hợp đồng tới -35%',
+    isBeanKg: true,
+    sensory: { body: 90, aroma: 84, crema: 96, acidity: 34, caffeine: 90 },
+    bestForVi: 'Fine Robusta chế biến ướt sạch vị, lý tưởng cho quán Espresso chuộng crema mượt hậu ngọt.',
+  },
+  {
+    id: 'culi-s18-cbu',
+    slug: 'green-cu-s18-cbu',
+    fallbackProductId: 36,
+    sku: 'CU-S18-CBU',
+    category: 'green_bean',
+    groups: ['all', 'washed_cbu'],
+    codeLabel: '09',
+    nameVi: 'Culi S18 Chế biến ướt (CBU)',
+    nameEn: 'ROAR Culi Peaberry S18 Washed (Green)',
+    subtitleVi: 'Nhân xanh chưa rang · Chọn lọc hạt tròn đơn',
+    subtitleEn: 'Unroasted green peaberry · Wet-processed clean cup',
+    originVi: 'Tây Nguyên (Chọn lọc)',
+    roastVi: 'Nhân xanh · Chế biến ướt (CBU)',
+    screenVi: 'S18 Peaberry',
+    brewVi: 'Nguyên liệu rang · Mẫu cupping 1kg',
+    notesVi: 'Nhân sạch đồng đều · Sẵn mẫu 1kg & bao 30–69kg',
+    catalogImageKey: '/assets/green-beans/culi-cbu.jpg',
+    lifestyleImg: culiS18BrightImg,
+    fallbackPriceVnd: 172000,
+    fallbackPriceUsd: 6.88,
+    fallbackVariants: [
+      { label: 'Sample 1kg', sku: 'CU-S18-CBU-SMP-1KG', priceVnd: 344000, priceUsd: 13.76 },
+      { label: 'Bao 30kg (đ/kg)', sku: 'CU-S18-CBU-BAG-30KG', priceVnd: 172000, priceUsd: 6.88 },
+      { label: 'Bao 60kg (đ/kg)', sku: 'CU-S18-CBU-BAG-60KG', priceVnd: 172000, priceUsd: 6.88 },
+      { label: 'Bao 69kg XK', sku: 'CU-S18-CBU-BAG-69KG', priceVnd: 172000, priceUsd: 6.88 },
+    ],
+    maxPromoPct: 35,
+    promoLabelVi: 'Báo giá lô sỉ B2B tới -35%',
+    sensory: { body: 94, aroma: 86, crema: 88, acidity: 38, caffeine: 95 },
+    bestForVi: 'Xưởng rang & đối tác B2B tìm nguồn Culi S18 chế biến ướt sạch vị, đồng đều theo lô.',
   },
 ];
 
@@ -419,7 +485,7 @@ const FAQ_ITEMS = [
   },
   {
     q: 'Cà phê có được rang mới trước khi giao không?',
-    a: 'Toàn bộ 7 dòng cà phê đều rang mộc 100% nguyên chất theo từng mẻ tại xưởng rang ROAR, đóng túi van 1 chiều giữ hương thơm và giao toàn quốc (miễn phí vận chuyển cho đơn từ 500.000₫).',
+    a: '8 dòng rang xay & hạt rang đều rang mộc 100% nguyên chất theo từng mẻ tại xưởng ROAR, đóng túi van 1 chiều giữ hương tươi; riêng Culi S18 CBU cung ứng dạng nhân xanh chưa rang cho xưởng rang và đánh giá mẫu 1kg. Miễn phí vận chuyển toàn quốc cho đơn từ 500.000₫.',
   },
 ];
 
@@ -520,7 +586,7 @@ export function RoastedCollectionLandingPage() {
 
   const [catalogProducts, setCatalogProducts] = useState<Product[]>([]);
   const [groupFilter, setGroupFilter] = useState<CoffeeGroupFilter>('all');
-  const [viewModeMap, setViewModeMap] = useState<Record<string, 'brew' | 'pack'>>({});
+  const [viewModeMap, setViewModeMap] = useState<Record<string, 'catalog' | 'lifestyle'>>({});
   const [selectedVariantMap, setSelectedVariantMap] = useState<Record<string, number>>({});
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
   const [activeCompareId, setActiveCompareId] = useState<string>('espresso-gold');
@@ -588,7 +654,8 @@ export function RoastedCollectionLandingPage() {
         origin: live?.origin_region || spec.originVi,
         roast: live?.roast_profile_vi || spec.roastVi,
         screen: live?.screen_size || spec.screenVi,
-        imageKeyForCart: live?.image_key || spec.heroImg,
+        catalogImg: resolveMediaUrl(live?.image_key || spec.catalogImageKey),
+        imageKeyForCart: live?.image_key || spec.catalogImageKey,
       };
     });
   }, [productBySlug]);
@@ -769,8 +836,8 @@ export function RoastedCollectionLandingPage() {
               </h1>
 
               <p className="text-[15.5px] sm:text-base leading-[1.7] text-[#3E3A33] dark:text-[#D8D3C8] max-w-[54ch]">
-                Khơi bản lĩnh. Đậm chất riêng. Đầy đủ 7 tuyệt phẩm: Đậm, Phin, Espresso, Espresso Gold
-                và bộ ba nguyên hạt Robusta S18 · Arabica S18 · Culi S18 rang tươi mỗi tuần.
+                Khơi bản lĩnh. Đậm chất riêng. Trọn bộ 9 sản phẩm: Đậm, Phin, Espresso, Espresso Gold,
+                Robusta S18, Arabica S18, Culi S18 cùng Robusta &amp; Culi chế biến ướt (CBU).
               </p>
 
               <div className="flex flex-wrap items-center gap-x-5 gap-y-2 pt-1 text-xs font-medium tracking-[0.04em] text-[#5B5447] dark:text-[#BDB6A8]">
@@ -860,31 +927,32 @@ export function RoastedCollectionLandingPage() {
         </div>
       </section>
 
-      {/* SECTION 2: ALL 7 SIGNATURE COFFEE LINES SHOWCASE */}
-      <section id="bo-suu-tap" className="max-w-[1320px] mx-auto px-4 sm:px-6 lg:px-8 py-16 lg:py-24">
-        <RevealBlock className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 mb-10 lg:mb-12">
-          <div className="space-y-3 max-w-[640px]">
+      {/* SECTION 2: ALL 9 SIGNATURE COFFEE LINES SHOWCASE (BALANCED 3×3 GRID) */}
+      <section id="bo-suu-tap" className="max-w-[1320px] mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-16">
+        <RevealBlock className="flex flex-col lg:flex-row lg:items-end justify-between gap-5 mb-8 lg:mb-10">
+          <div className="space-y-2 max-w-[600px]">
             <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-[#00552B] dark:text-[#D9BF84]">
-              Danh mục tuyển chọn · 07 dòng chủ lực
+              Danh mục tuyển chọn · 09 sản phẩm cân đối
             </p>
             <h2
               style={{ textWrap: 'balance' }}
-              className="text-[clamp(1.75rem,3vw,2.65rem)] font-bold tracking-[-0.02em] text-[#10261C] dark:text-[#FAF7F0]"
+              className="text-[clamp(1.65rem,2.8vw,2.4rem)] font-bold tracking-[-0.02em] text-[#10261C] dark:text-[#FAF7F0]"
             >
-              Từ ly Phin đậm đà đến Espresso Gold &amp; hạt S18
+              Đậm · Phin · Espresso · S18 &amp; Chế biến ướt
             </h2>
-            <p className="text-sm sm:text-[15px] text-[#554F43] dark:text-[#C5BEAF] leading-relaxed">
-              Chọn nhanh quy cách rang xay hoặc nguyên hạt. Chuyển đổi góc nhìn để xem cả ảnh pha chế lẫn bao bì chính hãng ROAR Coffee.
+            <p className="text-sm text-[#554F43] dark:text-[#C5BEAF] leading-relaxed">
+              Hiển thị đúng ảnh sản phẩm danh mục chính hãng. Chuyển góc nhìn nhanh để xem thêm phối cảnh thưởng thức.
             </p>
           </div>
 
           {/* Interactive Filter Buttons */}
-          <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="Lọc dòng cà phê">
+          <div className="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Lọc dòng cà phê">
             {[
-              { id: 'all', label: 'Tất cả (7)' },
-              { id: 'ground', label: 'Rang xay' },
-              { id: 'espresso', label: 'Espresso' },
-              { id: 'beans_s18', label: 'Hạt rang S18' },
+              { id: 'all', label: 'Tất cả (9)' },
+              { id: 'ground', label: 'Rang xay (4)' },
+              { id: 'espresso', label: 'Espresso (4)' },
+              { id: 'beans_s18', label: 'Hạt rang S18 (4)' },
+              { id: 'washed_cbu', label: 'Chế biến ướt (2)' },
             ].map((tab) => {
               const active = groupFilter === tab.id;
               return (
@@ -894,7 +962,7 @@ export function RoastedCollectionLandingPage() {
                   role="tab"
                   aria-selected={active}
                   onClick={() => setGroupFilter(tab.id as CoffeeGroupFilter)}
-                  className={`px-4 py-2 rounded-full text-xs sm:text-[13px] font-semibold transition-[background-color,color,border-color,transform] duration-200 cursor-pointer ${
+                  className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition-[background-color,color,border-color,transform] duration-200 cursor-pointer ${
                     active
                       ? 'bg-[#003D25] text-[#FAF7F0] dark:bg-[#C6A667] dark:text-[#0E1813]'
                       : 'bg-white dark:bg-[#14201A] text-[#3B362E] dark:text-[#D5CFC2] border border-[#DFD6C6] dark:border-[#C6A667]/25 hover:border-[#003D25] dark:hover:border-[#C6A667]'
@@ -907,116 +975,117 @@ export function RoastedCollectionLandingPage() {
           </div>
         </RevealBlock>
 
-        {/* Product Grid — Identical Aspect Ratio & Baseline Alignment */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-7 lg:gap-8">
+        {/* Product Grid — Balanced Compact 3×3 Symmetrical Grid */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 lg:gap-6">
           {filteredLines.map((line, index) => {
-            const viewMode = viewModeMap[line.spec.id] || 'brew';
+            const viewMode = viewModeMap[line.spec.id] || 'catalog';
             const activeVarIdx = selectedVariantMap[line.spec.id] ?? 0;
             const currentVariant = line.variants[activeVarIdx] || line.variants[0];
             const displayPriceVnd = currentVariant?.priceVnd ?? line.basePriceVnd;
             const displayPriceUsd = currentVariant?.priceUsd ?? line.basePriceUsd;
 
             return (
-              <RevealBlock key={line.spec.id} delayMs={(index % 3) * 80} className="h-full">
-                <article className="group h-full flex flex-col rounded-2xl bg-white dark:bg-[#14201A] border border-[#E8E0D2] dark:border-[#C6A667]/20 overflow-hidden transition-[transform,box-shadow,border-color] duration-300 hover:-translate-y-1 hover:border-[#C6A667] hover:shadow-[0_24px_50px_-24px_rgba(20,18,12,0.16)]">
-                  {/* Image Canvas 4:3 */}
-                  <div className="relative aspect-[4/3] overflow-hidden bg-[#F2ECE0] dark:bg-[#1B2A22]">
+              <RevealBlock key={line.spec.id} delayMs={(index % 3) * 65} className="h-full">
+                <article className="group h-full flex flex-col rounded-2xl bg-white dark:bg-[#14201A] border border-[#E8E0D2] dark:border-[#C6A667]/20 overflow-hidden transition-[transform,box-shadow,border-color] duration-300 hover:-translate-y-1 hover:border-[#C6A667] hover:shadow-[0_20px_44px_-22px_rgba(20,18,12,0.16)]">
+                  {/* Compact 4:5 Image Canvas aligned with ShopPage & 896×1200 catalog assets */}
+                  <div className="relative aspect-[4/5] overflow-hidden bg-[#F2ECE0] dark:bg-[#1B2A22]">
                     <LuxuryCoffeeImage
-                      src={viewMode === 'brew' ? line.spec.heroImg : line.spec.packImg}
-                      alt={`${line.nameVi} — ${viewMode === 'brew' ? 'Cận cảnh thưởng thức' : 'Bao bì chính hãng'}`}
-                      className="w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.045]"
+                      src={viewMode === 'catalog' ? line.catalogImg : line.spec.lifestyleImg}
+                      alt={`${line.nameVi} — ${viewMode === 'catalog' ? 'Ảnh sản phẩm chính hãng' : 'Phối cảnh thưởng thức'}`}
+                      className="w-full h-full object-cover object-center transition-transform duration-700 ease-out group-hover:scale-[1.03]"
                     />
-                    {/* Subtle toggle button (interactive control only) */}
                     <button
                       type="button"
                       onClick={() =>
                         setViewModeMap((prev) => ({
                           ...prev,
-                          [line.spec.id]: viewMode === 'brew' ? 'pack' : 'brew',
+                          [line.spec.id]: viewMode === 'catalog' ? 'lifestyle' : 'catalog',
                         }))
                       }
-                      className="absolute bottom-3.5 right-3.5 px-3 py-1.5 rounded-full bg-white/90 dark:bg-[#0E1813]/85 backdrop-blur-md text-[11px] font-semibold text-[#182B21] dark:text-[#F4F1EA] border border-[#E3D9C5]/80 dark:border-[#C6A667]/30 hover:bg-[#003D25] hover:text-white hover:border-[#003D25] transition-colors cursor-pointer"
+                      className="absolute bottom-3 right-3 px-2.5 py-1 rounded-full bg-white/90 dark:bg-[#0E1813]/85 backdrop-blur-md text-[10.5px] font-semibold text-[#182B21] dark:text-[#F4F1EA] border border-[#E3D9C5]/80 dark:border-[#C6A667]/30 hover:bg-[#003D25] hover:text-white hover:border-[#003D25] transition-colors cursor-pointer"
                     >
-                      {viewMode === 'brew' ? 'Xem bao bì' : 'Xem nghệ thuật'}
+                      {viewMode === 'catalog' ? 'Xem phối cảnh' : 'Xem sản phẩm'}
                     </button>
                   </div>
 
-                  {/* Body — Zero-pill clean editorial metadata */}
-                  <div className="flex-1 flex flex-col p-6">
-                    <div className="flex items-baseline justify-between gap-2 text-[11px] uppercase tracking-[0.16em] text-[#786D5A] dark:text-[#B9B09E] font-medium">
-                      <span>
+                  {/* Compact Editorial Body */}
+                  <div className="flex-1 flex flex-col p-4 sm:p-5">
+                    <div className="flex items-baseline justify-between gap-2 text-[10.5px] uppercase tracking-[0.14em] text-[#786D5A] dark:text-[#B9B09E] font-medium">
+                      <span className="truncate">
                         {line.spec.codeLabel} · {line.origin}
                       </span>
-                      <span className="text-[#9E7B34] dark:text-[#E5C989] font-semibold tabular-nums">
+                      <span className="text-[#9E7B34] dark:text-[#E5C989] font-semibold tabular-nums shrink-0">
                         Tới −{line.spec.maxPromoPct}%
                       </span>
                     </div>
 
-                    <Link to={localePath(`/product/${line.spec.slug}`)} className="mt-2.5 block">
-                      <h3 className="text-[19px] font-bold tracking-[-0.015em] text-[#11261C] dark:text-[#FAF7F0] group-hover:text-[#00552B] dark:group-hover:text-[#DFC180] transition-colors">
+                    <Link to={localePath(`/product/${line.spec.slug}`)} className="mt-1.5 block">
+                      <h3 className="text-[16.5px] sm:text-[17px] font-bold tracking-[-0.015em] leading-snug text-[#11261C] dark:text-[#FAF7F0] group-hover:text-[#00552B] dark:group-hover:text-[#DFC180] transition-colors line-clamp-1">
                         {line.spec.nameVi}
                       </h3>
                     </Link>
 
-                    <p className="mt-1.5 text-[13.5px] text-[#585144] dark:text-[#C5BEAF] leading-relaxed">
+                    <p className="mt-1 text-[12.5px] text-[#585144] dark:text-[#C5BEAF] line-clamp-1">
                       {line.spec.notesVi}
                     </p>
 
-                    <p className="mt-2 text-xs text-[#7B7261] dark:text-[#9E9789]">
+                    <p className="mt-1 text-[11.5px] text-[#7B7261] dark:text-[#9E9789] line-clamp-1">
                       {line.roast} · {line.screen}
                     </p>
 
-                    {/* Subtle Intensity Hairline */}
-                    <div className="mt-4 pt-3 border-t border-[#F0EAE0] dark:border-[#C6A667]/15 flex items-center justify-between gap-3">
-                      <span className="text-[11px] uppercase tracking-[0.12em] text-[#6E6556] dark:text-[#ACA496]">
-                        Độ đậm vị
+                    {/* Compact Intensity Hairline */}
+                    <div className="mt-3 pt-2.5 border-t border-[#F0EAE0] dark:border-[#C6A667]/15 flex items-center justify-between gap-2.5">
+                      <span className="text-[10.5px] uppercase tracking-[0.1em] text-[#6E6556] dark:text-[#ACA496] shrink-0">
+                        Độ đậm
                       </span>
-                      <div className="flex-1 max-w-[140px] h-[3px] rounded-full bg-[#ECE5D8] dark:bg-[#24362C] overflow-hidden">
+                      <div className="flex-1 max-w-[130px] h-[3px] rounded-full bg-[#ECE5D8] dark:bg-[#24362C] overflow-hidden">
                         <div
                           className="h-full rounded-full bg-gradient-to-r from-[#00552B] to-[#C6A667] transition-[width] duration-700"
                           style={{ width: `${line.spec.sensory.body}%` }}
                         />
                       </div>
-                      <span className="text-[11px] font-semibold tabular-nums text-[#1A3126] dark:text-[#E5D2A4]">
+                      <span className="text-[10.5px] font-semibold tabular-nums text-[#1A3126] dark:text-[#E5D2A4]">
                         {Math.round(line.spec.sensory.body / 10)}/10
                       </span>
                     </div>
 
-                    {/* Variant Selector */}
-                    <div className="mt-4">
-                      <div className="flex flex-wrap gap-1.5">
-                        {line.variants.slice(0, 4).map((v, vIdx) => {
-                          const selected = vIdx === activeVarIdx;
-                          return (
-                            <button
-                              key={`${line.spec.id}-${v.label}`}
-                              type="button"
-                              onClick={() =>
-                                setSelectedVariantMap((prev) => ({
-                                  ...prev,
-                                  [line.spec.id]: vIdx,
-                                }))
-                              }
-                              className={`px-2.5 py-1 rounded-md text-[11.5px] font-medium transition-colors cursor-pointer ${
-                                selected
-                                  ? 'bg-[#003D25] text-white dark:bg-[#C6A667] dark:text-[#0E1813]'
-                                  : 'bg-[#F6F2EA] dark:bg-[#1B2B23] text-[#453F35] dark:text-[#CBC4B5] hover:bg-[#EAE3D5] dark:hover:bg-[#253B30]'
-                              }`}
-                            >
-                              {v.label}
-                            </button>
-                          );
-                        })}
-                      </div>
+                    {/* Compact Variant Selector */}
+                    <div className="mt-3 flex flex-wrap gap-1">
+                      {line.variants.slice(0, 4).map((v, vIdx) => {
+                        const selected = vIdx === activeVarIdx;
+                        return (
+                          <button
+                            key={`${line.spec.id}-${v.label}`}
+                            type="button"
+                            onClick={() =>
+                              setSelectedVariantMap((prev) => ({
+                                ...prev,
+                                [line.spec.id]: vIdx,
+                              }))
+                            }
+                            className={`px-2 py-0.5 rounded-md text-[11px] font-medium transition-colors cursor-pointer ${
+                              selected
+                                ? 'bg-[#003D25] text-white dark:bg-[#C6A667] dark:text-[#0E1813]'
+                                : 'bg-[#F6F2EA] dark:bg-[#1B2B23] text-[#453F35] dark:text-[#CBC4B5] hover:bg-[#EAE3D5] dark:hover:bg-[#253B30]'
+                            }`}
+                          >
+                            {v.label}
+                          </button>
+                        );
+                      })}
                     </div>
 
-                    {/* Price & Add to Cart Footer pinned to baseline */}
-                    <div className="mt-auto pt-5 flex items-end justify-between gap-4 border-t border-[#F0EAE0] dark:border-[#C6A667]/15">
+                    {/* Pinned Price & Add to Cart Footer */}
+                    <div className="mt-auto pt-3.5 flex items-end justify-between gap-3 border-t border-[#F0EAE0] dark:border-[#C6A667]/15">
                       <div>
-                        <span className="text-[11px] text-[#7D7464] dark:text-[#A9A294] block">
-                          {line.spec.isBeanKg ? 'Đơn giá niêm yết / kg' : 'Giá niêm yết'}
+                        <span className="text-[10.5px] text-[#7D7464] dark:text-[#A9A294] block">
+                          {line.spec.category === 'green_bean'
+                            ? 'Giá nhân xanh'
+                            : line.spec.isBeanKg
+                            ? 'Đơn giá / kg'
+                            : 'Giá niêm yết'}
                         </span>
-                        <span className="text-xl font-bold tabular-nums text-[#0E2419] dark:text-[#F4E3B8]">
+                        <span className="text-lg font-bold tabular-nums text-[#0E2419] dark:text-[#F4E3B8]">
                           {formatPrice(displayPriceVnd, displayPriceUsd)}
                         </span>
                       </div>
@@ -1024,7 +1093,7 @@ export function RoastedCollectionLandingPage() {
                       <button
                         type="button"
                         onClick={() => handleAddLineToCart(line)}
-                        className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-[#003D25] hover:bg-[#00552B] text-white text-xs font-semibold transition-[transform,background-color] duration-200 hover:-translate-y-0.5 cursor-pointer shrink-0"
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[#003D25] hover:bg-[#00552B] text-white text-xs font-semibold transition-[transform,background-color] duration-200 hover:-translate-y-0.5 cursor-pointer shrink-0"
                       >
                         <ShoppingBag className="w-3.5 h-3.5" />
                         Thêm giỏ
@@ -1041,7 +1110,7 @@ export function RoastedCollectionLandingPage() {
       {/* SECTION 3: INTERACTIVE PROMO TIERS & SAVINGS ESTIMATOR (UP TO 35%) */}
       <section
         id="bang-chiet-khau"
-        className="bg-[#F4EEE2] dark:bg-[#121D18] border-y border-[#E6DCCA] dark:border-[#C6A667]/20 py-16 lg:py-24"
+        className="bg-[#F4EEE2] dark:bg-[#121D18] border-y border-[#E6DCCA] dark:border-[#C6A667]/20 py-12 lg:py-16"
       >
         <div className="max-w-[1320px] mx-auto px-4 sm:px-6 lg:px-8">
           <RevealBlock className="max-w-[700px] mb-12">
@@ -1123,7 +1192,7 @@ export function RoastedCollectionLandingPage() {
                     <label className="block text-xs font-semibold uppercase tracking-[0.12em] text-[#665E4F] dark:text-[#B8B0A0] mb-2">
                       1. Chọn dòng cà phê
                     </label>
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                       {enrichedLines.map((line) => {
                         const selected = line.spec.id === calcLineId;
                         return (
@@ -1131,7 +1200,7 @@ export function RoastedCollectionLandingPage() {
                             key={line.spec.id}
                             type="button"
                             onClick={() => setCalcLineId(line.spec.id)}
-                            className={`px-3 py-2 rounded-lg text-xs font-semibold text-left transition-colors cursor-pointer ${
+                            className={`px-3 py-2 rounded-lg text-xs font-semibold text-left transition-colors cursor-pointer truncate ${
                               selected
                                 ? 'bg-[#003D25] text-white dark:bg-[#C6A667] dark:text-[#0E1813]'
                                 : 'bg-[#F8F5EF] dark:bg-[#1B2B23] text-[#3E3930] dark:text-[#D0C9BA] hover:bg-[#EDE6D8] dark:hover:bg-[#24392E]'
@@ -1140,7 +1209,8 @@ export function RoastedCollectionLandingPage() {
                             {line.spec.nameVi
                               .replace('Cà phê rang xay / hạt ', '')
                               .replace('Cà phê rang xay ', '')
-                              .replace('Cà phê hạt rang ', '')}
+                              .replace('Cà phê hạt rang ', '')
+                              .replace(' (CBU)', ' CBU')}
                           </button>
                         );
                       })}
@@ -1280,7 +1350,7 @@ export function RoastedCollectionLandingPage() {
       </section>
 
       {/* SECTION 4: CURATED COMBOS + ACTIVE VOUCHER STRIP */}
-      <section className="max-w-[1320px] mx-auto px-4 sm:px-6 lg:px-8 py-16 lg:py-24 space-y-16">
+      <section className="max-w-[1320px] mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-16 space-y-12">
         {/* Curated Combos */}
         <div>
           <RevealBlock className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-10">
@@ -1304,12 +1374,26 @@ export function RoastedCollectionLandingPage() {
             {CURATED_COMBOS.map((combo, idx) => (
               <RevealBlock key={combo.id} delayMs={idx * 90} className="h-full">
                 <div className="group h-full flex flex-col rounded-2xl bg-white dark:bg-[#14201A] border border-[#E8E0D2] dark:border-[#C6A667]/25 overflow-hidden hover:border-[#C6A667] transition-[border-color,transform,box-shadow] duration-300 hover:-translate-y-1 hover:shadow-[0_22px_48px_-24px_rgba(20,18,12,0.16)]">
-                  <div className="aspect-[16/10] overflow-hidden bg-[#F2ECE0] dark:bg-[#1B2A22]">
-                    <LuxuryCoffeeImage
-                      src={combo.img}
-                      alt={combo.titleVi}
-                      className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-[1.05]"
-                    />
+                  <div
+                    className={`grid gap-1 bg-[#EAE2D3] dark:bg-[#1B2A22] overflow-hidden ${
+                      combo.items.length === 2
+                        ? 'grid-cols-2 aspect-[3/2]'
+                        : 'grid-cols-2 grid-rows-2 aspect-[3/2]'
+                    }`}
+                  >
+                    {combo.items.map((cItem) => {
+                      const matched = enrichedLines.find((l) => l.spec.slug === cItem.slug);
+                      const imgSrc = matched?.catalogImg || resolveMediaUrl(productBySlug.get(cItem.slug)?.image_key);
+                      return (
+                        <div key={`${combo.id}-${cItem.slug}`} className="relative overflow-hidden bg-[#F5F0E6] dark:bg-[#16221C]">
+                          <LuxuryCoffeeImage
+                            src={imgSrc}
+                            alt={matched?.nameVi || combo.titleVi}
+                            className="w-full h-full object-cover object-center transition-transform duration-700 group-hover:scale-[1.04]"
+                          />
+                        </div>
+                      );
+                    })}
                   </div>
                   <div className="flex-1 flex flex-col p-6">
                     <div className="flex items-center justify-between text-[11px] uppercase tracking-[0.16em] text-[#7D725F] dark:text-[#B4AA98]">
@@ -1401,7 +1485,7 @@ export function RoastedCollectionLandingPage() {
       </section>
 
       {/* SECTION 5: INTERACTIVE SENSORY & BREW COMPARATOR */}
-      <section className="bg-white dark:bg-[#111C17] border-y border-[#EAE2D3] dark:border-[#C6A667]/20 py-16 lg:py-24">
+      <section className="bg-white dark:bg-[#111C17] border-y border-[#EAE2D3] dark:border-[#C6A667]/20 py-12 lg:py-16">
         <div className="max-w-[1320px] mx-auto px-4 sm:px-6 lg:px-8">
           <RevealBlock className="max-w-[660px] mb-10">
             <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-[#00552B] dark:text-[#D9BF84]">
@@ -1438,11 +1522,11 @@ export function RoastedCollectionLandingPage() {
             </div>
 
             <div className="lg:col-span-7 rounded-2xl bg-[#FAF7F1] dark:bg-[#16231C] border border-[#E6DEC9] dark:border-[#C6A667]/25 overflow-hidden grid grid-cols-1 sm:grid-cols-12">
-              <div className="sm:col-span-5 aspect-[4/3] sm:aspect-auto overflow-hidden bg-[#EDE6D8] dark:bg-[#1D2D24]">
+              <div className="sm:col-span-5 aspect-[3/4] sm:aspect-auto overflow-hidden bg-[#EDE6D8] dark:bg-[#1D2D24]">
                 <LuxuryCoffeeImage
-                  src={activeCompare.spec.heroImg}
-                  alt={activeCompare.spec.nameVi}
-                  className="w-full h-full object-cover transition-transform duration-700"
+                  src={activeCompare.catalogImg}
+                  alt={activeCompare.nameVi}
+                  className="w-full h-full object-cover object-center transition-transform duration-700"
                 />
               </div>
               <div className="sm:col-span-7 p-6 sm:p-8 flex flex-col justify-between gap-6">
@@ -1513,7 +1597,7 @@ export function RoastedCollectionLandingPage() {
       </section>
 
       {/* SECTION 6: FAQ & QUALITY PROMISE + FINAL INVITATION */}
-      <section className="max-w-[1000px] mx-auto px-4 sm:px-6 lg:px-8 py-16 lg:py-24">
+      <section className="max-w-[1000px] mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-16">
         <RevealBlock className="text-center mb-10">
           <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-[#00552B] dark:text-[#D9BF84]">
             Giải đáp nhanh
