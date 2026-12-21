@@ -8,11 +8,13 @@ import {
   CheckCircle2,
   Database,
   DollarSign,
+  HeartPulse,
   Layers,
   Loader2,
   RefreshCw,
   ShieldAlert,
   ShieldCheck,
+  Sparkles,
   X,
 } from 'lucide-react';
 
@@ -21,7 +23,7 @@ interface UnifiedOperationsPanelProps {
   onClose: () => void;
 }
 
-type TabId = 'cockpit' | 'orders' | 'inventory' | 'master' | 'b2b';
+type TabId = 'cockpit' | 'orders' | 'inventory' | 'master' | 'b2b' | 'health' | 'copilot';
 
 function formatVnd(value: number | null | undefined): string {
   if (typeof value !== 'number' || !Number.isFinite(value)) return '—';
@@ -102,6 +104,15 @@ export const UnifiedOperationsPanel: React.FC<UnifiedOperationsPanelProps> = ({ 
   const [b2bErr, setB2bErr] = useState<string | null>(null);
   const [b2bForm, setB2bForm] = useState({ companyName: '', taxId: '', creditLimitVnd: '50000000', paymentTermsDays: '30' });
 
+  const [healthCenter, setHealthCenter] = useState<any>(null);
+  const [healthCenterErr, setHealthCenterErr] = useState<string | null>(null);
+
+  const [intelligence, setIntelligence] = useState<any>(null);
+  const [intelErr, setIntelErr] = useState<string | null>(null);
+  const [copilotQuestion, setCopilotQuestion] = useState('');
+  const [copilotReply, setCopilotReply] = useState<any>(null);
+  const [copilotBusy, setCopilotBusy] = useState(false);
+
   const loadCockpit = useCallback(async () => {
     setLoading(true);
     setHealthErr(null);
@@ -179,6 +190,24 @@ export const UnifiedOperationsPanel: React.FC<UnifiedOperationsPanelProps> = ({ 
     setLoading(false);
   }, []);
 
+  const loadHealthCenter = useCallback(async () => {
+    setLoading(true);
+    setHealthCenterErr(null);
+    const res = await fetchJsonSafe('/api/system/health-center');
+    if (res.ok) setHealthCenter(res.data);
+    else setHealthCenterErr(res.error || 'Không tải được trung tâm sức khỏe hệ thống.');
+    setLoading(false);
+  }, []);
+
+  const loadIntelligence = useCallback(async () => {
+    setLoading(true);
+    setIntelErr(null);
+    const res = await fetchJsonSafe('/api/erp/intelligence/summary');
+    if (res.ok) setIntelligence(res.data);
+    else setIntelErr(res.error || 'Không tải được dữ liệu trí tuệ điều hành.');
+    setLoading(false);
+  }, []);
+
   useEffect(() => {
     if (!open) return;
     setNotice(null);
@@ -187,7 +216,9 @@ export const UnifiedOperationsPanel: React.FC<UnifiedOperationsPanelProps> = ({ 
     else if (tab === 'inventory') void loadInventoryAndCosting();
     else if (tab === 'master') void loadMasterData();
     else if (tab === 'b2b') void loadB2b();
-  }, [open, tab, loadCockpit, loadOrders, loadInventoryAndCosting, loadMasterData, loadB2b]);
+    else if (tab === 'health') void loadHealthCenter();
+    else if (tab === 'copilot') void loadIntelligence();
+  }, [open, tab, loadCockpit, loadOrders, loadInventoryAndCosting, loadMasterData, loadB2b, loadHealthCenter, loadIntelligence]);
 
   useEffect(() => {
     if (open && tab === 'orders' && selectedOrderCode) {
@@ -206,6 +237,22 @@ export const UnifiedOperationsPanel: React.FC<UnifiedOperationsPanelProps> = ({ 
     } else if (tab === 'inventory') void loadInventoryAndCosting();
     else if (tab === 'master') void loadMasterData();
     else if (tab === 'b2b') void loadB2b();
+    else if (tab === 'health') void loadHealthCenter();
+    else if (tab === 'copilot') void loadIntelligence();
+  };
+
+  const askCopilot = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!copilotQuestion.trim()) return;
+    setCopilotBusy(true);
+    setCopilotReply(null);
+    const res = await fetchJsonSafe('/api/erp/intelligence/copilot', {
+      method: 'POST',
+      body: JSON.stringify({ question: copilotQuestion.trim() }),
+    });
+    setCopilotBusy(false);
+    if (res.ok) setCopilotReply(res.data);
+    else setNotice({ kind: 'err', text: `[HTTP ${res.status}] ${res.error}` });
   };
 
   const runWorkflowAction = async (action: string) => {
@@ -322,11 +369,13 @@ export const UnifiedOperationsPanel: React.FC<UnifiedOperationsPanelProps> = ({ 
   };
 
   const tabs: Array<{ id: TabId; label: string; icon: React.ReactNode }> = [
-    { id: 'cockpit', label: 'Cockpit & Sức khỏe', icon: <Activity className="w-3.5 h-3.5" /> },
+    { id: 'cockpit', label: 'Cockpit & Tài chính', icon: <Activity className="w-3.5 h-3.5" /> },
     { id: 'orders', label: 'Đơn hàng & State Machine', icon: <Layers className="w-3.5 h-3.5" /> },
     { id: 'inventory', label: 'Kho WMS & Giá vốn', icon: <Boxes className="w-3.5 h-3.5" /> },
     { id: 'master', label: 'Master Data & Báo giá', icon: <Database className="w-3.5 h-3.5" /> },
     { id: 'b2b', label: 'Công nợ B2B', icon: <Building2 className="w-3.5 h-3.5" /> },
+    { id: 'health', label: 'Sức khỏe hệ thống', icon: <HeartPulse className="w-3.5 h-3.5" /> },
+    { id: 'copilot', label: 'ROAR AI Copilot', icon: <Sparkles className="w-3.5 h-3.5" /> },
   ];
 
   const fin = cockpit?.financials;
@@ -340,7 +389,7 @@ export const UnifiedOperationsPanel: React.FC<UnifiedOperationsPanelProps> = ({ 
           <div className="min-w-0">
             <h2 className="text-sm sm:text-base font-bold truncate flex items-center gap-2">
               <ShieldCheck className="w-4 h-4 text-[#C6A667] shrink-0" />
-              <span>Trung tâm Vận hành Hợp nhất — ROAR DOS 4.0 Alpha 4</span>
+              <span>Trung tâm Vận hành Hợp nhất — ROAR DOS 4.0 Beta 1 Pilot</span>
             </h2>
             <p className="text-[11px] text-emerald-100/80 truncate">
               Dữ liệu SQLite thời gian thực · Tách bạch nhiệm vụ RBAC · Không suy diễn giá vốn
@@ -852,8 +901,8 @@ export const UnifiedOperationsPanel: React.FC<UnifiedOperationsPanelProps> = ({ 
                   <select value={quoteChannel} onChange={(e) => setQuoteChannel(e.target.value)} className="rounded border border-slate-300 dark:border-[#304A3F] bg-white dark:bg-[#14221C] px-2 py-1.5 text-xs">
                     <option value="web_shop">web_shop</option>
                     <option value="pos">pos</option>
-                    <option value="b2b">b2b (-5%)</option>
-                    <option value="distributor">distributor (-10%)</option>
+                    <option value="b2b">b2b (theo bảng giá/chính sách đã duyệt)</option>
+                    <option value="distributor">distributor (theo chính sách đã duyệt)</option>
                   </select>
                   <input placeholder="Mã voucher (tùy chọn)" value={quoteVoucher} onChange={(e) => setQuoteVoucher(e.target.value)} className="rounded border border-slate-300 dark:border-[#304A3F] bg-transparent px-2 py-1.5 text-xs" />
                   <button type="submit" className="rounded-lg bg-[#00552B] text-white px-3 py-1.5 text-xs font-semibold cursor-pointer">
@@ -867,6 +916,7 @@ export const UnifiedOperationsPanel: React.FC<UnifiedOperationsPanelProps> = ({ 
                     <span>Giảm giá: <strong>-{formatVnd(quoteResult.discountVnd)}</strong></span>
                     <span>Phí ship: <strong>{formatVnd(quoteResult.shippingFeeVnd)}</strong></span>
                     <span>Tổng thanh toán: <strong className="text-[#00552B] dark:text-[#C6A667]">{formatVnd(quoteResult.totalVnd)}</strong></span>
+                    <span>Nguồn giá: <strong>{quoteResult.pricingSource || 'base_catalog'}</strong></span>
                   </div>
                 )}
               </form>
@@ -960,6 +1010,138 @@ export const UnifiedOperationsPanel: React.FC<UnifiedOperationsPanelProps> = ({ 
                   </table>
                 </div>
               )}
+            </div>
+          )}
+
+          {/* TAB 6: SYSTEM HEALTH CENTER (C06) */}
+          {tab === 'health' && (
+            <div className="space-y-4">
+              {healthCenterErr ? (
+                <div className="rounded-xl border border-rose-300 bg-rose-50 dark:bg-rose-950/40 p-3 text-xs text-rose-900 dark:text-rose-200">
+                  {healthCenterErr}
+                </div>
+              ) : !healthCenter ? (
+                <div className="p-8 text-center text-xs text-slate-500">Đang kiểm tra sức khỏe hệ thống...</div>
+              ) : (
+                <>
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+                    <div className="rounded-xl border border-slate-200 dark:border-[#243830] bg-white dark:bg-[#14221C] p-3.5">
+                      <div className="text-[11px] font-semibold uppercase text-slate-500">Phiên bản & Nền tảng</div>
+                      <div className="mt-1 text-sm font-bold text-[#00552B] dark:text-[#C6A667]">{healthCenter.version}</div>
+                      <div className="mt-1 text-slate-500">Platform: {healthCenter.platform} · Chế độ: {healthCenter.dataMode}</div>
+                    </div>
+                    <div className="rounded-xl border border-slate-200 dark:border-[#243830] bg-white dark:bg-[#14221C] p-3.5">
+                      <div className="text-[11px] font-semibold uppercase text-slate-500">Giao dịch thương mại</div>
+                      <div className="mt-1 text-sm font-bold">{healthCenter.commercialTransactionsAllowed ? 'Đã mở khóa' : 'Đã khóa (Preview/Demo)'}</div>
+                      <div className="mt-1 text-slate-500">Bản sao lưu DB tìm thấy: {healthCenter.backupStatus?.backupFilesFound ?? 0}</div>
+                    </div>
+                    <div className="rounded-xl border border-slate-200 dark:border-[#243830] bg-white dark:bg-[#14221C] p-3.5">
+                      <div className="text-[11px] font-semibold uppercase text-slate-500">Trạng thái thành phần</div>
+                      <div className="mt-1 space-y-0.5 text-[11px]">
+                        <div>SQLite: <strong>{String(healthCenter.statusMatrix?.sqliteIntegrity).toUpperCase()}</strong> ({healthCenter.statusMatrix?.sqliteTables} bảng)</div>
+                        <div>Firebase: <strong>{healthCenter.statusMatrix?.firebaseConfigured ? 'Đã cấu hình' : 'Chưa cấu hình biến môi trường'}</strong></div>
+                        <div>Gemini AI: <strong>{healthCenter.statusMatrix?.aiGeminiConfigured ? 'Đã cấu hình (Read/Propose)' : 'Chưa có key (Fallback)'}</strong></div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {Array.isArray(healthCenter.missingConfig) && healthCenter.missingConfig.length > 0 && (
+                    <div className="rounded-xl border border-amber-300 bg-amber-50 dark:bg-amber-950/40 p-3.5 text-xs text-amber-950 dark:text-amber-200">
+                      <div className="font-bold mb-1">Cấu hình còn thiếu trước khi vận hành thương mại:</div>
+                      <ul className="list-disc pl-5 space-y-0.5">
+                        {healthCenter.missingConfig.map((m: string) => <li key={m}>{m}</li>)}
+                      </ul>
+                    </div>
+                  )}
+
+                  <div className="rounded-xl border border-slate-200 dark:border-[#243830] bg-white dark:bg-[#14221C] p-3.5 text-xs">
+                    <div className="font-bold mb-2">Khả năng tính năng theo môi trường hiện tại</div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      {Object.entries(healthCenter.featureAvailability || {}).map(([k, v]) => (
+                        <div key={k} className="flex justify-between rounded bg-slate-50 dark:bg-[#0F1915] px-2.5 py-1.5">
+                          <span className="font-mono text-[11px]">{k}</span>
+                          <span className="font-semibold text-[#00552B] dark:text-[#C6A667]">{String(v)}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </>
+              )}
+            </div>
+          )}
+
+          {/* TAB 7: ROAR AI COPILOT & INTELLIGENCE (D01–D04) */}
+          {tab === 'copilot' && (
+            <div className="space-y-4">
+              {intelErr ? (
+                <div className="rounded-xl border border-rose-300 bg-rose-50 dark:bg-rose-950/40 p-3 text-xs text-rose-900 dark:text-rose-200">
+                  {intelErr}
+                </div>
+              ) : intelligence ? (
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+                  <div className="rounded-xl border border-slate-200 dark:border-[#243830] bg-white dark:bg-[#14221C] p-3.5 space-y-1">
+                    <div className="font-bold text-[#00552B] dark:text-[#C6A667]">Executive AOP ({intelligence.periodMonth})</div>
+                    {intelligence.executive?.access === 'granted' ? (
+                      <>
+                        <div>Trạng thái: <strong>{intelligence.executive.aopStatusLabel}</strong></div>
+                        <div>Doanh thu thực tế: <strong>{formatVnd(intelligence.executive.actualRecognizedRevenueVnd)}</strong></div>
+                        <div>Giá vốn (COGS): <strong>{intelligence.executive.cogsLabel}</strong></div>
+                        <div className="text-[10px] text-slate-500">{intelligence.executive.forecastNote}</div>
+                      </>
+                    ) : (
+                      <div className="text-slate-500">{intelligence.executive?.note}</div>
+                    )}
+                  </div>
+                  <div className="rounded-xl border border-slate-200 dark:border-[#243830] bg-white dark:bg-[#14221C] p-3.5 space-y-1">
+                    <div className="font-bold text-[#00552B] dark:text-[#C6A667]">Coffee Intelligence</div>
+                    <div>Mẻ rang: <strong>{intelligence.coffeeIntelligence?.roastBatchesCount}</strong> · Phiếu QC: <strong>{intelligence.coffeeIntelligence?.qcSheetsCount}</strong></div>
+                    <div>Lô FEFO: <strong>{intelligence.coffeeIntelligence?.fefoLotsCount}</strong> · BOM/Công thức: <strong>{intelligence.coffeeIntelligence?.recipesAndBomCount}</strong></div>
+                    <div className="text-[10px] text-slate-500">{intelligence.coffeeIntelligence?.greenBeanForecastNote}</div>
+                  </div>
+                  <div className="rounded-xl border border-slate-200 dark:border-[#243830] bg-white dark:bg-[#14221C] p-3.5 space-y-1">
+                    <div className="font-bold text-[#00552B] dark:text-[#C6A667]">Marketing Intelligence</div>
+                    <div>Khuyến mãi: <strong>{intelligence.marketingIntelligence?.promotionsCount}</strong> · Bài Journal: <strong>{intelligence.marketingIntelligence?.journalArticlesCount}</strong></div>
+                    <div>Tự động đăng bài: <strong>Tắt</strong> · Chạy quảng cáo trả phí: <strong>Tắt</strong></div>
+                    <div className="text-[10px] text-slate-500">{intelligence.marketingIntelligence?.policyNote}</div>
+                  </div>
+                </div>
+              ) : null}
+
+              <form onSubmit={askCopilot} className="rounded-xl border border-slate-200 dark:border-[#243830] bg-white dark:bg-[#14221C] p-4 space-y-3">
+                <div className="text-xs font-bold flex items-center gap-1.5">
+                  <Sparkles className="w-4 h-4 text-[#C6A667]" />
+                  <span>ROAR AI Copilot (Chế độ Chỉ đọc &amp; Đề xuất — không tự ghi dữ liệu)</span>
+                </div>
+                <div className="flex gap-2">
+                  <input
+                    required
+                    value={copilotQuestion}
+                    onChange={(e) => setCopilotQuestion(e.target.value)}
+                    placeholder="Hỏi về tình hình vận hành, dữ liệu còn thiếu, hoặc đề xuất tối ưu..."
+                    className="flex-1 rounded-lg border border-slate-300 dark:border-[#304A3F] bg-transparent px-3 py-2 text-xs"
+                  />
+                  <button
+                    type="submit"
+                    disabled={copilotBusy}
+                    className="rounded-lg bg-[#00552B] text-white px-4 py-2 text-xs font-semibold cursor-pointer disabled:opacity-50"
+                  >
+                    {copilotBusy ? 'Đang hỏi...' : 'Hỏi Copilot'}
+                  </button>
+                </div>
+                {copilotReply && (
+                  <div className="rounded-lg border border-slate-200 dark:border-[#2B4339] bg-slate-50 dark:bg-[#0F1915] p-3 text-xs space-y-2">
+                    <div className="font-semibold text-[#00552B] dark:text-[#C6A667]">
+                      {copilotReply.aiConfigured ? 'Phản hồi Gemini AI (Read/Propose Only)' : 'Thông báo cấu hình AI (Không giả lập)'}
+                    </div>
+                    <p className="whitespace-pre-wrap leading-relaxed">{copilotReply.answer}</p>
+                    {Array.isArray(copilotReply.proposals) && copilotReply.proposals.length > 0 && (
+                      <ul className="list-disc pl-5 text-[11px] text-slate-600 dark:text-slate-300 space-y-0.5">
+                        {copilotReply.proposals.map((p: string) => <li key={p}>{p}</li>)}
+                      </ul>
+                    )}
+                  </div>
+                )}
+              </form>
             </div>
           )}
         </div>

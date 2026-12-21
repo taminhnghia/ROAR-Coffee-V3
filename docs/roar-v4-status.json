@@ -2,11 +2,17 @@
   "product": "ROAR COFFEE — ROAR DOS",
   "tagline": "ROAR Coffee – Khơi bản lĩnh. Đậm chất riêng.",
   "taglineEn": "Igniting Courage. Defining Character.",
-  "version": "4.0.0-alpha.4-unified",
-  "previousVersion": "4.0.0-alpha.3-stable",
-  "stage": "alpha-unified",
-  "codename": "Alpha 4 Unified Business Operations & Application Integration",
-  "updatedAt": "2026-12-21T10:10:00Z",
+  "version": "4.0.0-beta.1-pilot",
+  "previousVersion": "4.0.0-alpha.4-unified",
+  "milestonesCompletedInRelease": [
+    "4.0.0-alpha.5-integrity",
+    "4.0.0-alpha.6-vercel-stable",
+    "4.0.0-alpha.7-intelligence",
+    "4.0.0-beta.1-pilot"
+  ],
+  "stage": "beta-pilot",
+  "codename": "Beta 1 Business Pilot (Integrity + Vercel Stable + Intelligence)",
+  "updatedAt": "2026-12-21T11:20:00Z",
   "productionReady": false,
   "strategy": "vercel-first-commercial-production-later",
   "vercelFirstPolicy": true,
@@ -16,11 +22,12 @@
     "ciWorkflowFix": "pass_local_verified_pending_github_push",
     "betterSqlite3Node22": "pass",
     "typecheck": "pass",
-    "unitAndE2eTests": { "status": "pass", "passed": 25, "total": 25 },
+    "unitAndE2eTests": { "status": "pass", "passed": 27, "total": 27 },
     "firestoreRulesLint": "pass",
     "viteBuild": "pass",
     "vercelSmokeTest": "pass",
     "hardcodedPasswordAudit": { "status": "pass", "matches": 0 },
+    "hardcodedB2bDiscountRemoved": true,
     "xlsxRemoved": true,
     "dbValidate": { "status": "pass", "integrity": "ok", "foreignKeyViolations": 0, "duplicateSkus": 0 },
     "dbReconcile": { "status": "pass", "negativeStock": 0, "negativeWallet": 0, "negativePoints": 0, "orphanItems": 0 },
@@ -35,35 +42,31 @@
       "note": "Direct vulnerable dependency xlsx@0.18.5 removed; remaining advisories are transitive (cross-spawn Windows-only, firebase grpc/ws, exceljs unzipper/uuid/glob/minimatch)."
     },
     "deferredInfrastructure": true,
-    "gitBranchPush": "blocked_no_git_repo_in_sandbox"
+    "gitBranchPush": "blocked_no_git_repo_in_sandbox",
+    "liveVercelDeployVerified": false,
+    "liveDomainRoarcoffeeVnVerified": false
   },
   "dataSnapshot": {
     "sqliteDb": "data/roar_coffee.db",
-    "tables": 214,
+    "tables": 219,
     "totalRows": 1688,
-    "sizeBytes": 3604480,
     "masterDataGroupsDocumented": 19,
     "cockpitGroups": 10,
     "vercelServerlessFiles": 13,
-    "alpha4Tables": [
-      "roar_domain_outbox",
-      "roar_order_idempotency",
-      "roar_order_lifecycle",
-      "roar_order_events",
-      "roar_inventory_reservations",
-      "roar_inventory_positions",
-      "roar_inventory_adjustments",
-      "roar_payment_ledger",
-      "roar_loyalty_order_guards",
-      "roar_sku_cost_history",
-      "roar_b2b_credit_accounts",
-      "roar_operating_expenses"
+    "vercelHobbyFunctionLimitNote": "Vercel Hobby limit is 12 serverless functions per deployment; repo currently has 13 files in api/ (documented in ROAR_V4_VERCEL_COMPATIBILITY_MATRIX.md).",
+    "newIntegrityAndIntelligenceTables": [
+      "roar_price_lists",
+      "roar_price_list_items",
+      "roar_trade_policies",
+      "roar_credit_notes",
+      "roar_aop_targets"
     ]
   },
   "requiredOperatorActions": [
     "Sync workspace to GitHub and verify .github/workflows/roar-dos-ci.yml passes on GitHub Actions",
-    "Note that vercel.json only serves static SPA + 11 api/* serverless functions; deploy server.ts on Node 22 with persistent disk (ROAR_DATA_DIR) for live ERP/SQLite operations",
-    "Set AUTH_SECRET (>= 32 random chars) and ROAR_ERP_DISABLE_DEMO_SWITCH=true in production",
-    "Populate verified SKU COGS in roar_sku_cost_history before enabling net-profit reporting"
+    "Note Vercel Hobby 12-function limit vs 13 files in api/ before deploying to a Hobby plan",
+    "Deploy server.ts on Node 22 with persistent disk (ROAR_DATA_DIR) before enabling commercial transactions",
+    "Set AUTH_SECRET (>= 32 random chars), ROAR_ERP_DISABLE_DEMO_SWITCH=true, and optionally GEMINI_API_KEY in production",
+    "Populate approved Price Lists, Trade Policies, AOP Targets, and verified SKU COGS before live commercial operation"
   ]
 }

@@ -25,3 +25,12 @@
 - `tests/roar-v4-alpha2.test.ts`: `resolveEffectiveAdminPermissions` & `hasScopedPermission` invariants.
 - `tests/roar-v4-alpha3-stable.test.ts`: `order_manager` denied `403` on `record_payment` & `/api/erp/reconciliation/live`; `finance_manager` succeeds `200`.
 - `tests/roar-v4-alpha4-unified.test.ts`: `order_manager` denied `403` on `/api/erp/cockpit/summary`, `/api/erp/inventory/adjust`, and cross-company `X-Company-Id`.
+
+
+## Cập nhật `4.0.0-beta.1-pilot` (B02 Split SoD Permissions)
+Các quyền nhạy cảm đã được tách độc lập (không còn ngầm cấp kèm `view_financial_reports` hoặc `adjust_stock`):
+- `approve_credit_limit` — Tạo/duyệt hạn mức công nợ B2B, khóa/mở Credit Hold, phát hành Credit Note.
+- `approve_sku_cost` — Phê duyệt & ghi lịch sử giá vốn SKU (`roar_sku_cost_history`).
+- `manage_price_list` — Tạo & phê duyệt Bảng giá phiên bản (`roar_price_lists`) và Chính sách thương mại (`roar_trade_policies`).
+- `approve_promotion` — Quyền phê duyệt khuyến mãi tách biệt.
+- Mọi thao tác đọc/ghi ERP (`orders`, `lifecycle`, `b2b/credit-accounts`, `price-lists`, `trade-policies`) đều kiểm tra cô lập `tenant_id` / `company_id` ở máy chủ (ngoại trừ `super_admin`).

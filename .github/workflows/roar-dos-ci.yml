@@ -68,6 +68,9 @@ jobs:
       - name: Production Vite build
         run: bun run build
 
+      - name: Vercel First compatibility smoke test
+        run: bun run smoke:vercel
+
       - name: Verify Node 22 production server module graph loads cleanly
         run: |
           node -e "Promise.all([import('./server/auth.ts'), import('./server/services/roarDomainServices.ts'), import('./server/services/registerAlpha3StableRoutes.ts')]).then(() => console.log('Node 22 start-path imports OK'))"

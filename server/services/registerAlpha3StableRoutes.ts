@@ -21,17 +21,24 @@ import {
   resolveEffectiveAdminPermissions,
   SCOPED_PERMISSION_REGISTRY,
 } from '../auth.ts';
+import { GoogleGenAI } from '@google/genai';
+import { APP_VERSION } from '../../src/lib/appVersion.ts';
 import {
   adjustInventoryPosition,
   approveOrderRefund,
+  approvePriceList,
   calculateAuthoritativeOrderQuote,
   cancelOrReturnOrder,
   completeOrderIfEligible,
   ConflictError,
+  createAndOptionallyApproveTradePolicy,
+  createPriceListDraft,
   createUnifiedOrder,
   emitDomainOutboxEvent,
   ensureAlpha3StableTables,
   ForbiddenScopeError,
+  getB2bCreditAgingAndStatement,
+  getExecutiveIntelligenceSummary,
   getLiveReconciliationSummary,
   getManagementCockpitSummary,
   getMasterDataConsistency,
@@ -43,11 +50,13 @@ import {
   getUnifiedInventoryPositions,
   GRANULAR_OPERATIONS_PERMISSIONS,
   type GranularOperationsPermission,
+  issueB2bCreditNote,
   issueOrderInventory,
   ORDER_TRANSITIONS,
   recordOrderPayment,
   recordVerifiedSkuCost,
   reserveOrderInventory,
+  setB2bCreditHold,
   transitionOrderLifecycle,
 } from './roarDomainServices.ts';
 
@@ -136,9 +145,38 @@ function hasGranularPermission(
       return perms.has('adjust_stock') || perms.has('inventory.adjustment.approve.company');
     case 'view_financial_reports':
       return perms.has('view_financial_reports') || perms.has('finance.period.close.company');
+    case 'approve_credit_limit':
+      return perms.has('approve_credit_limit');
+    case 'approve_sku_cost':
+      return perms.has('approve_sku_cost');
+    case 'manage_price_list':
+      return perms.has('manage_price_list');
+    case 'approve_promotion':
+      return perms.has('approve_promotion');
     default:
       return false;
   }
+}
+
+function getCallerScope(db: Database.Database, req: AuthedRequest): {
+  tenantId: string;
+  companyId: string;
+  isSuperAdmin: boolean;
+  effective: { adminRole: string; adminPermissions: string[] };
+} {
+  const user = req.authUser;
+  const userRow = user
+    ? (db
+        .prepare('SELECT id, role, admin_role, admin_permissions_json FROM users WHERE id = ?')
+        .get(user.userId) as Record<string, unknown> | undefined)
+    : undefined;
+  const effective = resolveLiveOperationsPermissions(userRow);
+  return {
+    tenantId: user?.tenantId || 'roar_default',
+    companyId: user?.companyId || 'roar-hq',
+    isSuperAdmin: effective.adminRole === 'super_admin',
+    effective,
+  };
 }
 
 function requireGranularPermission(
@@ -194,14 +232,34 @@ export function registerAlpha3StableRoutes(app: express.Express, deps: RegisterA
     );
   });
 
-  // Public unified pricing service (never exposes COGS)
-  app.post('/api/pricing/calculate', (req, res) => {
+  // Public unified pricing service (never exposes COGS, uses ONLY approved price lists & policies)
+  app.post('/api/pricing/calculate', (req: AuthedRequest, res) => {
     try {
+      let customerRole: 'customer' | 'b2b_partner' | 'distributor' | 'horeca' = 'customer';
+      let tenantId = 'roar_default';
+      let companyId = 'roar-hq';
+      if (req.authUser) {
+        tenantId = req.authUser.tenantId || 'roar_default';
+        companyId = req.authUser.companyId || 'roar-hq';
+        const uRow = db.prepare('SELECT role, b2b_verified, admin_role, admin_permissions_json FROM users WHERE id = ?').get(req.authUser.userId) as Record<string, unknown> | undefined;
+        const eff = resolveLiveOperationsPermissions(uRow);
+        const isAllowedAdmin = eff.adminRole === 'super_admin' || hasGranularPermission(eff, 'orders') || hasGranularPermission(eff, 'manage_price_list');
+        if (isAllowedAdmin && req.body?.customerRole) {
+          const reqRole = String(req.body.customerRole);
+          if (['customer', 'b2b_partner', 'distributor', 'horeca'].includes(reqRole)) {
+            customerRole = reqRole as typeof customerRole;
+          }
+        } else if (Number(uRow?.b2b_verified || 0) === 1) {
+          customerRole = 'b2b_partner';
+        }
+      }
       const quote = calculateAuthoritativeOrderQuote(db, {
         items: req.body?.items,
         voucherCode: req.body?.voucherCode,
         channel: req.body?.channel,
-        customerRole: req.body?.customerRole,
+        customerRole,
+        tenantId,
+        companyId,
       });
       res.status(200).json({ ok: true, quote });
     } catch (err) {
@@ -209,7 +267,7 @@ export function registerAlpha3StableRoutes(app: express.Express, deps: RegisterA
     }
   });
 
-  // Unified Checkout API (used by Shop, POS, B2B, Gift Studio, Sales Exec, Distributor, Affiliate, Excel Import, API)
+  // Unified Checkout API — B02 hardened: never trusts spoofed customerRole/tenantId/companyId for non-admin callers
   app.post('/api/unified/orders', (req: AuthedRequest, res) => {
     try {
       const headerKey = String(req.headers['idempotency-key'] || req.headers['x-idempotency-key'] || '').trim();
@@ -218,25 +276,66 @@ export function registerAlpha3StableRoutes(app: express.Express, deps: RegisterA
       const guestSession = String(req.headers['x-session-id'] || req.body?.sessionId || req.body?.customerEmail || '').trim().toLowerCase();
       const ownerScope = req.authUser ? `user:${req.authUser.userId}` : `guest:${guestSession}`;
 
+      let isAuthorizedAdmin = false;
+      let resolvedTenantId = 'roar_default';
+      let resolvedCompanyId = 'roar-hq';
+      let resolvedCustomerRole: 'customer' | 'b2b_partner' | 'distributor' | 'horeca' = 'customer';
+      let resolvedChannel = req.body?.channel || 'web_shop';
+
+      if (req.authUser) {
+        const uRow = db
+          .prepare('SELECT id, role, admin_role, admin_permissions_json FROM users WHERE id = ?')
+          .get(req.authUser.userId) as Record<string, unknown> | undefined;
+        const eff = resolveLiveOperationsPermissions(uRow);
+        isAuthorizedAdmin = eff.adminRole === 'super_admin' || hasGranularPermission(eff, 'orders');
+
+        resolvedTenantId = isAuthorizedAdmin && req.body?.tenantId
+          ? String(req.body.tenantId)
+          : req.authUser.tenantId || 'roar_default';
+        resolvedCompanyId = isAuthorizedAdmin && req.body?.companyId
+          ? String(req.body.companyId)
+          : req.authUser.companyId || 'roar-hq';
+
+        // Never allow non-admin customer to spoof privileged customerRole (e.g. distributor/horeca)
+        if (isAuthorizedAdmin && req.body?.customerRole && ['customer', 'b2b_partner', 'distributor', 'horeca'].includes(String(req.body.customerRole))) {
+          resolvedCustomerRole = String(req.body.customerRole) as typeof resolvedCustomerRole;
+        }
+        // Check if caller has an approved B2B credit account owned by them (for legitimate B2B self-checkout)
+        if (!isAuthorizedAdmin && req.body?.paymentMethod === 'b2b_credit' && req.body?.b2bCreditAccountId) {
+          const ownAcc = db
+            .prepare('SELECT customer_user_id FROM roar_b2b_credit_accounts WHERE id = ?')
+            .get(Number(req.body.b2bCreditAccountId)) as { customer_user_id?: number | null } | undefined;
+          if (ownAcc && ownAcc.customer_user_id && Number(ownAcc.customer_user_id) === Number(req.authUser.userId)) {
+            resolvedCustomerRole = 'b2b_partner';
+          }
+        }
+      } else {
+        // Guest checkout cannot spoof privileged roles, tenants, companies, or B2B channels
+        resolvedChannel = ['web_shop', 'gift_studio', 'affiliate'].includes(String(req.body?.channel))
+          ? String(req.body.channel)
+          : 'web_shop';
+      }
+
       const result = createUnifiedOrder(db, {
         idempotencyKey,
         ownerScope,
-        tenantId: req.body?.tenantId || req.authUser?.tenantId || 'roar_default',
-        companyId: req.body?.companyId || req.authUser?.companyId || 'roar-hq',
-        branchId: req.body?.branchId || 'branch-hq',
-        warehouseId: req.body?.warehouseId || 'wh-main',
-        channel: req.body?.channel || 'web_shop',
+        tenantId: resolvedTenantId,
+        companyId: resolvedCompanyId,
+        branchId: isAuthorizedAdmin ? String(req.body?.branchId || 'branch-hq') : 'branch-hq',
+        warehouseId: isAuthorizedAdmin ? String(req.body?.warehouseId || 'wh-main') : 'wh-main',
+        channel: resolvedChannel,
         userId: req.authUser?.userId || null,
         customerName: String(req.body?.customerName || ''),
         customerEmail: String(req.body?.customerEmail || ''),
         customerPhone: String(req.body?.customerPhone || ''),
         shippingAddress: String(req.body?.shippingAddress || ''),
-        customerRole: req.body?.customerRole,
+        customerRole: resolvedCustomerRole,
         items: req.body?.items,
         voucherCode: req.body?.voucherCode,
         paymentMethod: req.body?.paymentMethod || 'cod',
         b2bCreditAccountId: req.body?.b2bCreditAccountId ? Number(req.body.b2bCreditAccountId) : undefined,
         reserveImmediately: Boolean(req.body?.reserveImmediately),
+        isAuthorizedAdmin,
         notes: req.body?.notes,
         actorEmail: req.authUser?.email || String(req.body?.customerEmail || ''),
       });
@@ -283,20 +382,107 @@ export function registerAlpha3StableRoutes(app: express.Express, deps: RegisterA
     res.status(200).json(getMasterDataConsistency(db));
   });
 
-  // Admin Orders list & Lifecycle detail
-  app.get('/api/erp/orders/unified', requireGranularPermission(db, 'orders'), (_req: AuthedRequest, res) => {
-    const rows = db
-      .prepare(
-        `SELECT o.order_number, o.customer_name, o.customer_email, o.total, o.payment_method, o.payment_status, o.order_status, o.created_at,
-                COALESCE(lc.canonical_status, o.order_status) AS canonical_status,
-                COALESCE(lc.source_channel, 'web_shop') AS source_channel,
-                COALESCE(lc.branch_id, 'branch-hq') AS branch_id,
-                COALESCE(lc.warehouse_id, 'wh-main') AS warehouse_id
-         FROM orders o
-         LEFT JOIN roar_order_lifecycle lc ON lc.order_number = o.order_number
-         ORDER BY o.id DESC LIMIT 50`
-      )
-      .all();
+  // C06: Zero-secret System Health Center (accessible to overview admins)
+  app.get('/api/system/health-center', requireGranularPermission(db, 'overview'), (_req: AuthedRequest, res) => {
+    try {
+      const integrity = db.pragma('integrity_check', { simple: true });
+      const consistency = getMasterDataConsistency(db);
+      const mode = getOperatingModeStatus({
+        isExternalDataDir,
+        isAuthSecretConfigured,
+        storageVerifiedWritable: checkStorageActuallyWritable(db, isExternalDataDir),
+      });
+      const tableCount = Number(
+        (db.prepare("SELECT COUNT(*) AS c FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").get() as { c?: number })?.c || 0
+      );
+      const missingConfig: string[] = [];
+      if (!isAuthSecretConfigured) missingConfig.push('AUTH_SECRET (>= 32 ký tự)');
+      if (!mode.demoSwitchDisabled) missingConfig.push('ROAR_ERP_DISABLE_DEMO_SWITCH=true');
+      if (!mode.persistentStorageConfigured) missingConfig.push('ROAR_DATA_DIR (ổ đĩa bền vững ngoài serverless)');
+      if (!String(process.env.GEMINI_API_KEY || '').trim()) missingConfig.push('GEMINI_API_KEY (tùy chọn cho AI Copilot)');
+
+      const backupDir = path.resolve(process.env.ROAR_BACKUP_DIR || path.join(path.dirname(path.resolve('data/roar_coffee.db')), 'backups'));
+      let backupCount = 0;
+      try {
+        if (fs.existsSync(backupDir)) {
+          backupCount = fs.readdirSync(backupDir).filter((f) => f.endsWith('.db')).length;
+        }
+      } catch {
+        backupCount = 0;
+      }
+
+      res.status(200).json({
+        ok: integrity === 'ok' && consistency.ok,
+        version: APP_VERSION,
+        platform: mode.deploymentPlatform,
+        dataMode: mode.storageEngine,
+        operatingMode: mode,
+        statusMatrix: {
+          frontendSpa: 'active',
+          expressBackend: 'active',
+          sqliteIntegrity: integrity,
+          sqliteTables: tableCount,
+          firebaseConfigured: Boolean(String(process.env.VITE_FIREBASE_PROJECT_ID || '').trim()),
+          aiGeminiConfigured: Boolean(String(process.env.GEMINI_API_KEY || '').trim()),
+        },
+        commercialTransactionsAllowed: mode.commercialTransactionsAllowed,
+        backupStatus: {
+          backupFilesFound: backupCount,
+          lastCheckedAt: new Date().toISOString(),
+        },
+        consistency,
+        missingConfig,
+        featureAvailability: {
+          staticContentAndCatalog: 'full_on_vercel_and_node',
+          sqliteErpAndTransactions: mode.deploymentPlatform === 'vercel' ? 'node_persistent_required' : 'active_preview',
+          digitalGiftCards: 'preview_ephemeral_only',
+          aiCopilot: String(process.env.GEMINI_API_KEY || '').trim() ? 'enabled_read_propose_only' : 'fallback_no_key',
+          realPaymentsAndTax: 'disabled_deferred',
+        },
+        dependencyAuditSummary: {
+          directVulnerableXlsxRemoved: true,
+          note: 'Xem docs/ROAR_V4_PRODUCTION_READINESS.md để biết chi tiết cảnh báo transitive dependencies.',
+        },
+        checkedAt: new Date().toISOString(),
+      });
+    } catch (err) {
+      res.status(500).json({ ok: false, error: err instanceof Error ? err.message : 'Lỗi kiểm tra trung tâm sức khỏe.' });
+    }
+  });
+
+  // Admin Orders list & Lifecycle detail (tenant/company scoped!)
+  app.get('/api/erp/orders/unified', requireGranularPermission(db, 'orders'), (req: AuthedRequest, res) => {
+    const scope = getCallerScope(db, req);
+    const rows = scope.isSuperAdmin
+      ? db
+          .prepare(
+            `SELECT o.order_number, o.customer_name, o.customer_email, o.total, o.payment_method, o.payment_status, o.order_status, o.created_at,
+                    COALESCE(lc.canonical_status, o.order_status) AS canonical_status,
+                    COALESCE(lc.source_channel, 'web_shop') AS source_channel,
+                    COALESCE(lc.tenant_id, 'roar_default') AS tenant_id,
+                    COALESCE(lc.company_id, 'roar-hq') AS company_id,
+                    COALESCE(lc.branch_id, 'branch-hq') AS branch_id,
+                    COALESCE(lc.warehouse_id, 'wh-main') AS warehouse_id
+             FROM orders o
+             LEFT JOIN roar_order_lifecycle lc ON lc.order_number = o.order_number
+             ORDER BY o.id DESC LIMIT 50`
+          )
+          .all()
+      : db
+          .prepare(
+            `SELECT o.order_number, o.customer_name, o.customer_email, o.total, o.payment_method, o.payment_status, o.order_status, o.created_at,
+                    COALESCE(lc.canonical_status, o.order_status) AS canonical_status,
+                    COALESCE(lc.source_channel, 'web_shop') AS source_channel,
+                    COALESCE(lc.tenant_id, 'roar_default') AS tenant_id,
+                    COALESCE(lc.company_id, 'roar-hq') AS company_id,
+                    COALESCE(lc.branch_id, 'branch-hq') AS branch_id,
+                    COALESCE(lc.warehouse_id, 'wh-main') AS warehouse_id
+             FROM orders o
+             LEFT JOIN roar_order_lifecycle lc ON lc.order_number = o.order_number
+             WHERE COALESCE(lc.tenant_id, 'roar_default') = ? AND COALESCE(lc.company_id, 'roar-hq') = ?
+             ORDER BY o.id DESC LIMIT 50`
+          )
+          .all(scope.tenantId, scope.companyId);
     res.status(200).json({ ok: true, orders: rows });
   });
 
@@ -304,6 +490,10 @@ export function registerAlpha3StableRoutes(app: express.Express, deps: RegisterA
     try {
       const orderNumber = String(req.params.orderCode || '').trim();
       const lifecycle = getOrCreateOrderLifecycle(db, orderNumber);
+      const scope = getCallerScope(db, req);
+      if (!scope.isSuperAdmin && (lifecycle.tenantId !== scope.tenantId && lifecycle.tenantId !== 'roar-vn' || lifecycle.companyId !== scope.companyId)) {
+        throw new ForbiddenScopeError('Không được phép xem đơn hàng thuộc tenant/công ty khác.');
+      }
       const payment = getOrderPaymentSummary(db, orderNumber);
       const events = db
         .prepare('SELECT * FROM roar_order_events WHERE order_number = ? ORDER BY id DESC LIMIT 50')
@@ -370,7 +560,7 @@ export function registerAlpha3StableRoutes(app: express.Express, deps: RegisterA
     res.status(200).json({ ok: true, ...getProductionAndCostingSummary(db) });
   });
 
-  app.post('/api/erp/costing/skus', requireGranularPermission(db, 'adjust_stock'), (req: AuthedRequest, res) => {
+  app.post('/api/erp/costing/skus', requireGranularPermission(db, 'approve_sku_cost'), (req: AuthedRequest, res) => {
     try {
       const saved = recordVerifiedSkuCost(db, {
         sku: String(req.body?.sku || ''),
@@ -390,14 +580,95 @@ export function registerAlpha3StableRoutes(app: express.Express, deps: RegisterA
     }
   });
 
-  // B2B Credit Accounts Management
-  app.get('/api/erp/b2b/credit-accounts', requireGranularPermission(db, 'b2b'), (_req: AuthedRequest, res) => {
-    const accounts = db.prepare('SELECT * FROM roar_b2b_credit_accounts ORDER BY id DESC').all();
+  // B03: Approved & Versioned Price Lists and Trade Policies (requires manage_price_list)
+  app.get('/api/erp/price-lists', requireGranularPermission(db, 'manage_price_list'), (req: AuthedRequest, res) => {
+    const scope = getCallerScope(db, req);
+    const lists = scope.isSuperAdmin
+      ? db.prepare('SELECT * FROM roar_price_lists ORDER BY id DESC').all()
+      : db.prepare('SELECT * FROM roar_price_lists WHERE tenant_id = ? AND company_id = ? ORDER BY id DESC').all(scope.tenantId, scope.companyId);
+    const items = db.prepare('SELECT * FROM roar_price_list_items ORDER BY price_list_id DESC, min_qty ASC').all();
+    res.status(200).json({ ok: true, priceLists: lists, items });
+  });
+
+  app.post('/api/erp/price-lists', requireGranularPermission(db, 'manage_price_list'), (req: AuthedRequest, res) => {
+    try {
+      const scope = getCallerScope(db, req);
+      const created = createPriceListDraft(db, {
+        code: String(req.body?.code || ''),
+        name: String(req.body?.name || ''),
+        channel: req.body?.channel,
+        customerGroup: req.body?.customerGroup,
+        tenantId: scope.isSuperAdmin && req.body?.tenantId ? String(req.body.tenantId) : scope.tenantId,
+        companyId: scope.isSuperAdmin && req.body?.companyId ? String(req.body.companyId) : scope.companyId,
+        effectiveFrom: req.body?.effectiveFrom,
+        effectiveTo: req.body?.effectiveTo,
+        items: req.body?.items || [],
+        actorEmail: req.authUser?.email || 'admin',
+      });
+      res.status(201).json({ ok: true, priceList: created });
+    } catch (err) {
+      handleDomainError(res, err, 'Không thể tạo bảng giá.');
+    }
+  });
+
+  app.post('/api/erp/price-lists/:id/approve', requireGranularPermission(db, 'manage_price_list'), (req: AuthedRequest, res) => {
+    try {
+      const scope = getCallerScope(db, req);
+      const approved = approvePriceList(db, {
+        priceListId: Number(req.params.id),
+        tenantId: scope.tenantId,
+        companyId: scope.companyId,
+        isSuperAdmin: scope.isSuperAdmin,
+        actorEmail: req.authUser?.email || 'admin',
+      });
+      res.status(200).json({ ok: true, priceList: approved });
+    } catch (err) {
+      handleDomainError(res, err, 'Không thể phê duyệt bảng giá.');
+    }
+  });
+
+  app.get('/api/erp/trade-policies', requireGranularPermission(db, 'manage_price_list'), (req: AuthedRequest, res) => {
+    const scope = getCallerScope(db, req);
+    const policies = scope.isSuperAdmin
+      ? db.prepare('SELECT * FROM roar_trade_policies ORDER BY id DESC').all()
+      : db.prepare('SELECT * FROM roar_trade_policies WHERE tenant_id = ? AND company_id = ? ORDER BY id DESC').all(scope.tenantId, scope.companyId);
+    res.status(200).json({ ok: true, policies });
+  });
+
+  app.post('/api/erp/trade-policies', requireGranularPermission(db, 'manage_price_list'), (req: AuthedRequest, res) => {
+    try {
+      const scope = getCallerScope(db, req);
+      const created = createAndOptionallyApproveTradePolicy(db, {
+        code: String(req.body?.code || ''),
+        name: String(req.body?.name || ''),
+        customerGroup: String(req.body?.customerGroup || 'b2b_partner'),
+        channel: req.body?.channel,
+        discountPct: Number(req.body?.discountPct || 0),
+        effectiveFrom: req.body?.effectiveFrom,
+        effectiveTo: req.body?.effectiveTo,
+        tenantId: scope.isSuperAdmin && req.body?.tenantId ? String(req.body.tenantId) : scope.tenantId,
+        companyId: scope.isSuperAdmin && req.body?.companyId ? String(req.body.companyId) : scope.companyId,
+        approveNow: Boolean(req.body?.approveNow),
+        actorEmail: req.authUser?.email || 'admin',
+      });
+      res.status(201).json({ ok: true, policy: created });
+    } catch (err) {
+      handleDomainError(res, err, 'Không thể tạo chính sách thương mại.');
+    }
+  });
+
+  // B2B Credit Accounts Management (tenant scoped; mutations strictly require approve_credit_limit!)
+  app.get('/api/erp/b2b/credit-accounts', requireGranularPermission(db, 'b2b'), (req: AuthedRequest, res) => {
+    const scope = getCallerScope(db, req);
+    const accounts = scope.isSuperAdmin
+      ? db.prepare('SELECT * FROM roar_b2b_credit_accounts ORDER BY id DESC').all()
+      : db.prepare('SELECT * FROM roar_b2b_credit_accounts WHERE tenant_id = ? AND company_id = ? ORDER BY id DESC').all(scope.tenantId, scope.companyId);
     res.status(200).json({ ok: true, accounts });
   });
 
-  app.post('/api/erp/b2b/credit-accounts', requireGranularPermission(db, 'view_financial_reports'), (req: AuthedRequest, res) => {
+  app.post('/api/erp/b2b/credit-accounts', requireGranularPermission(db, 'approve_credit_limit'), (req: AuthedRequest, res) => {
     try {
+      const scope = getCallerScope(db, req);
       const companyName = String(req.body?.companyName || '').trim();
       const creditLimitVnd = Math.round(Number(req.body?.creditLimitVnd || 0));
       if (!companyName || creditLimitVnd < 0) {
@@ -410,11 +681,11 @@ export function registerAlpha3StableRoutes(app: express.Express, deps: RegisterA
            VALUES (?, ?, ?, ?, ?, ?, ?, 'approved', ?)`
         )
         .run(
-          req.body?.customerUserId || null,
+          req.body?.customerUserId ? Number(req.body.customerUserId) : null,
           companyName,
           String(req.body?.taxId || ''),
-          String(req.body?.tenantId || req.authUser?.tenantId || 'roar_default'),
-          String(req.body?.companyId || req.authUser?.companyId || 'roar-hq'),
+          scope.isSuperAdmin && req.body?.tenantId ? String(req.body.tenantId) : scope.tenantId,
+          scope.isSuperAdmin && req.body?.companyId ? String(req.body.companyId) : scope.companyId,
           creditLimitVnd,
           Math.max(0, Number(req.body?.paymentTermsDays || 30)),
           req.authUser?.email || 'admin'
@@ -422,6 +693,132 @@ export function registerAlpha3StableRoutes(app: express.Express, deps: RegisterA
       res.status(201).json({ ok: true, id: Number(info.lastInsertRowid) });
     } catch (err) {
       handleDomainError(res, err, 'Không thể tạo tài khoản công nợ B2B.');
+    }
+  });
+
+  app.get('/api/erp/b2b/credit-accounts/:id/statement', requireGranularPermission(db, 'b2b'), (req: AuthedRequest, res) => {
+    try {
+      const scope = getCallerScope(db, req);
+      const data = getB2bCreditAgingAndStatement(db, {
+        accountId: Number(req.params.id),
+        tenantId: scope.tenantId,
+        companyId: scope.companyId,
+        isSuperAdmin: scope.isSuperAdmin,
+      });
+      res.status(200).json({ ok: true, ...data });
+    } catch (err) {
+      handleDomainError(res, err, 'Không thể lấy sao kê công nợ B2B.');
+    }
+  });
+
+  app.post('/api/erp/b2b/credit-accounts/:id/hold', requireGranularPermission(db, 'approve_credit_limit'), (req: AuthedRequest, res) => {
+    try {
+      const scope = getCallerScope(db, req);
+      const result = setB2bCreditHold(db, {
+        accountId: Number(req.params.id),
+        hold: Boolean(req.body?.hold),
+        reason: String(req.body?.reason || ''),
+        tenantId: scope.tenantId,
+        companyId: scope.companyId,
+        isSuperAdmin: scope.isSuperAdmin,
+        actorEmail: req.authUser?.email || 'admin',
+      });
+      res.status(200).json({ ok: true, ...result });
+    } catch (err) {
+      handleDomainError(res, err, 'Không thể cập nhật trạng thái tạm khóa công nợ.');
+    }
+  });
+
+  app.post('/api/erp/b2b/credit-notes', requireGranularPermission(db, 'approve_credit_limit'), (req: AuthedRequest, res) => {
+    try {
+      const scope = getCallerScope(db, req);
+      const note = issueB2bCreditNote(db, {
+        accountId: Number(req.body?.accountId || 0),
+        orderNumber: req.body?.orderNumber ? String(req.body.orderNumber) : undefined,
+        amountVnd: Number(req.body?.amountVnd || 0),
+        reason: String(req.body?.reason || ''),
+        tenantId: scope.tenantId,
+        companyId: scope.companyId,
+        isSuperAdmin: scope.isSuperAdmin,
+        actorEmail: req.authUser?.email || 'admin',
+      });
+      res.status(201).json({ ok: true, creditNote: note });
+    } catch (err) {
+      handleDomainError(res, err, 'Không thể phát hành Credit Note.');
+    }
+  });
+
+  // D01–D04: Role-scoped Intelligence Summary & Read/Propose-Only AI Copilot
+  app.get('/api/erp/intelligence/summary', requireGranularPermission(db, 'overview'), (req: AuthedRequest, res) => {
+    const scope = getCallerScope(db, req);
+    const hasFinanceAccess = scope.isSuperAdmin || hasGranularPermission(scope.effective, 'view_financial_reports');
+    const hasCogsAccess = scope.isSuperAdmin || hasGranularPermission(scope.effective, 'view_financial_reports') || hasGranularPermission(scope.effective, 'approve_sku_cost');
+    res.status(200).json({
+      ok: true,
+      ...getExecutiveIntelligenceSummary(db, { hasFinanceAccess, hasCogsAccess }),
+    });
+  });
+
+  app.post('/api/erp/intelligence/copilot', requireGranularPermission(db, 'overview'), async (req: AuthedRequest, res) => {
+    const question = String(req.body?.question || '').trim().slice(0, 1200);
+    if (!question) {
+      res.status(400).json({ ok: false, error: 'Vui lòng nhập câu hỏi cho ROAR AI Copilot.' });
+      return;
+    }
+    const scope = getCallerScope(db, req);
+    const hasFinanceAccess = scope.isSuperAdmin || hasGranularPermission(scope.effective, 'view_financial_reports');
+    const hasCogsAccess = scope.isSuperAdmin || hasGranularPermission(scope.effective, 'approve_sku_cost');
+    const summary = getExecutiveIntelligenceSummary(db, { hasFinanceAccess, hasCogsAccess });
+    const apiKey = String(process.env.GEMINI_API_KEY || '').trim();
+
+    if (!apiKey) {
+      res.status(200).json({
+        ok: true,
+        mode: 'read_and_propose_only',
+        aiConfigured: false,
+        answer:
+          'ROAR AI Copilot hiện chưa được cấu hình GEMINI_API_KEY ở máy chủ. Hệ thống không tự sinh phân tích giả lập; bạn có thể xem trực tiếp các số liệu thực tế đã được phân quyền ở bên dưới.',
+        proposals: [
+          'Thiết lập GEMINI_API_KEY trong biến môi trường máy chủ để bật phân tích Gemini AI (chỉ đọc & đề xuất, không tự ghi dữ liệu).',
+          'Kiểm tra mục Master Data & Báo giá để cập nhật Bảng giá và Chính sách thương mại đã duyệt.',
+        ],
+        contextSummary: summary,
+      });
+      return;
+    }
+
+    try {
+      const ai = new GoogleGenAI({ apiKey });
+      const prompt = `Bạn là ROAR DOS Executive Copilot (chế độ READ & PROPOSE ONLY — không bao giờ tự thay đổi dữ liệu, không bịa KPI, phân biệt rõ số thực tế và giả định).
+Ngữ cảnh đã phân quyền cho vai trò hiện tại (${scope.effective.adminRole}):
+${JSON.stringify(summary)}
+
+Câu hỏi người dùng: ${question}
+
+Hãy trả lời ngắn gọn, trung thực bằng tiếng Việt, nêu rõ khi dữ liệu còn thiếu (vd AOP hoặc COGS chưa có). Không bao giờ tự bịa doanh thu hoặc lợi nhuận.`;
+      const resp = await ai.models.generateContent({
+        model: 'gemini-2.5-flash',
+        contents: prompt,
+      });
+      res.status(200).json({
+        ok: true,
+        mode: 'read_and_propose_only',
+        aiConfigured: true,
+        answer: String(resp.text || '').trim() || 'Không nhận được phản hồi từ Gemini AI.',
+        proposals: [],
+        contextSummary: summary,
+      });
+    } catch {
+      res.status(200).json({
+        ok: true,
+        mode: 'read_and_propose_only',
+        aiConfigured: true,
+        aiTemporaryError: true,
+        answer:
+          'Không kết nối được Gemini AI ở thời điểm hiện tại. Hệ thống trả về số liệu thực tế theo phân quyền để bạn chủ động kiểm tra.',
+        proposals: [],
+        contextSummary: summary,
+      });
     }
   });
 
@@ -477,9 +874,15 @@ export function registerAlpha3StableRoutes(app: express.Express, deps: RegisterA
         return;
       }
       const lc = getOrCreateOrderLifecycle(db, orderNumber);
+      const callerScope = getCallerScope(db, req);
       const reqCompany = req.headers['x-company-id'] || req.body?.companyId;
-      if (effective.adminRole !== 'super_admin' && reqCompany && String(reqCompany) !== lc.companyId) {
-        throw new ForbiddenScopeError('Không được phép thao tác đơn hàng thuộc công ty khác.');
+      if (!callerScope.isSuperAdmin) {
+        if (callerScope.companyId && lc.companyId !== callerScope.companyId) {
+          throw new ForbiddenScopeError('Không được phép thao tác đơn hàng thuộc công ty khác.');
+        }
+        if (reqCompany && String(reqCompany) !== lc.companyId) {
+          throw new ForbiddenScopeError('Không được phép thao tác đơn hàng thuộc công ty khác.');
+        }
       }
 
       if (action === 'confirm') {

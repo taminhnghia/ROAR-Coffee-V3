@@ -91,6 +91,8 @@ test('Alpha 4 Unified Operations: real HTTP end-to-end matrix (idempotency 409, 
       'approve_refund',
       'view_financial_reports',
       'adjust_stock',
+      'approve_credit_limit',
+      'approve_sku_cost',
       'b2b',
     ]);
     const superAdmin = makeUser('SA', 'admin', 'super_admin', ['overview']);
@@ -335,7 +337,13 @@ test('Alpha 4 Unified Operations: real HTTP end-to-end matrix (idempotency 409, 
       const creditCreate = await fetch(`${baseUrl}/api/erp/b2b/credit-accounts`, {
         method: 'POST',
         headers: financeMgr.headers,
-        body: JSON.stringify({ companyName: 'Roastery Partner Co.', taxId: '0319998887', creditLimitVnd: j1.order.totalVnd + 100_000, paymentTermsDays: 30 }),
+        body: JSON.stringify({
+          customerUserId: custA.id,
+          companyName: 'Roastery Partner Co.',
+          taxId: '0319998887',
+          creditLimitVnd: j1.order.totalVnd + 100_000,
+          paymentTermsDays: 30,
+        }),
       });
       assert.equal(creditCreate.status, 201);
       const creditId = ((await creditCreate.json()) as { id: number }).id;

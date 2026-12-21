@@ -29,3 +29,10 @@
 | Operating Mode Badge & Safety Notice | Hiển thị **`Vercel Preview`** rõ ràng | Hiển thị `Preview Mode` / `Demo Mode` / `Operating` |
 | ERP, CRM, POS, WMS, Manufacturing, Accounting, HRM, Marketing, Loyalty, B2B | Preview / Demo an toàn — **không ghi đơn thật vào temp FS hoặc `localStorage`** | Vận hành đầy đủ khi gắn `ROAR_DATA_DIR`, `AUTH_SECRET`, và khóa demo switch |
 | Kiểm thử tự động | `bun run smoke:vercel` | `bun run test` + `db:validate` + `db:reconcile` |
+
+
+## Cập nhật `4.0.0-beta.1-pilot` (Alpha 6 Vercel Stable)
+- **Cloud Preview Data Adapter (`src/lib/dataAccessLayer.ts`)**: Phân tách rõ 4 chế độ dữ liệu: `sqlite` | `firebase_preview` | `static_snapshot` | `demo_isolated`.
+- **Digital Gift Card Privacy (C04)**: `api/gift/digital-cards/lookup.ts` đã ẩn `recipient_email`, `recipient_contact`, `voice_note_data` khi chưa xác minh thông tin người nhận; thêm rate limiting trên cả `issue.ts` và `lookup.ts`. Firestore tiếp tục giữ nguyên `default-deny`.
+- **System Health Center (C06)**: Thêm `GET /api/system/health-center` (zero-secret) và tab UI **Sức khỏe hệ thống**.
+- **Lưu ý giới hạn Vercel Hobby Plan**: Repo hiện có **13** serverless function trong `api/`. Gói Vercel Hobby giới hạn **12 functions/deployment** — cần gộp ít nhất 1 function nếu triển khai trên gói Hobby.

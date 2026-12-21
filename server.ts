@@ -34,6 +34,7 @@ import { registerVisitAnalyticsRoutes } from './server/analyticsVisits.ts';
 import { registerBaristaLensRoutes } from './server/baristaLensRoutes.ts';
 import { registerRecoveryEngineRoutes } from './server/recoveryEngineRoutes.ts';
 import { registerAlpha3StableRoutes } from './server/services/registerAlpha3StableRoutes.ts';
+import { registerOrderInCanonicalLifecycle } from './server/services/roarDomainServices.ts';
 import { registerLogisticsZnsRoutes, type LogisticsZnsController } from './server/logisticsZnsRoutes.ts';
 import { registerMultiBranchRoutes } from './server/multiBranchRoutes.ts';
 import { registerRoarCafeChainRoutes } from './server/roarCafeChainRoutes.ts';
@@ -4683,6 +4684,21 @@ app.post('/api/orders', (req: AuthedRequest, res) => {
     const freshUserRow = db.prepare('SELECT wallet_balance_vnd FROM users WHERE id = ?').get(effectiveUserId) as any;
     const freshPoints = getPointsSummary(effectiveUserId);
     const freshWalletBalanceVnd = Number(freshUserRow?.wallet_balance_vnd || 0);
+
+    // B01 Parity: Register every Website / Checkout order into canonical lifecycle, event log & outbox inside the SAME transaction
+    const qtySumRow = db.prepare('SELECT COALESCE(SUM(quantity), 0) AS q FROM order_items WHERE order_id = ?').get(orderId) as { q?: number } | undefined;
+    registerOrderInCanonicalLifecycle(db, {
+      orderNumber,
+      initialStatus: initialOrderStatus,
+      sourceChannel: req.body?.ambassadorCode ? 'affiliate' : 'web_shop',
+      tenantId: req.authUser?.tenantId || 'roar_default',
+      companyId: req.authUser?.companyId || 'roar-hq',
+      orderedQtyTotal: Number(qtySumRow?.q || 0),
+      totalVnd: Number(total || 0),
+      paymentMethod: String(paymentMethod || 'cod'),
+      actorEmail: String(customerEmail).trim().toLowerCase(),
+      eventMetadata: { orderId, paymentStatus: initialPaymentStatus },
+    });
 
     return {
       order: {

@@ -78,6 +78,10 @@ export const GRANULAR_OPERATIONS_PERMISSIONS = [
   'complete_order',
   'adjust_stock',
   'view_financial_reports',
+  'approve_credit_limit',
+  'approve_sku_cost',
+  'manage_price_list',
+  'approve_promotion',
 ] as const;
 
 export type GranularOperationsPermission = (typeof GRANULAR_OPERATIONS_PERMISSIONS)[number];
@@ -432,9 +436,88 @@ export function ensureAlpha3StableTables(db: Database.Database): void {
       actor_email TEXT NOT NULL,
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
+
+    CREATE TABLE IF NOT EXISTS roar_price_lists (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      code TEXT NOT NULL UNIQUE,
+      name TEXT NOT NULL,
+      channel TEXT NOT NULL DEFAULT 'all',
+      customer_group TEXT NOT NULL DEFAULT 'customer',
+      tenant_id TEXT NOT NULL DEFAULT 'roar_default',
+      company_id TEXT NOT NULL DEFAULT 'roar-hq',
+      currency TEXT NOT NULL DEFAULT 'VND',
+      status TEXT NOT NULL DEFAULT 'draft' CHECK(status IN ('draft', 'approved', 'archived')),
+      effective_from TEXT NOT NULL DEFAULT '',
+      effective_to TEXT NOT NULL DEFAULT '',
+      version INTEGER NOT NULL DEFAULT 1,
+      approved_by TEXT NOT NULL DEFAULT '',
+      approved_at TEXT NOT NULL DEFAULT '',
+      created_by TEXT NOT NULL DEFAULT 'system',
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS roar_price_list_items (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      price_list_id INTEGER NOT NULL REFERENCES roar_price_lists(id),
+      sku TEXT NOT NULL,
+      min_qty INTEGER NOT NULL DEFAULT 1 CHECK(min_qty >= 1),
+      max_qty INTEGER,
+      unit_price_vnd INTEGER CHECK(unit_price_vnd IS NULL OR unit_price_vnd >= 0),
+      discount_pct REAL NOT NULL DEFAULT 0 CHECK(discount_pct >= 0 AND discount_pct <= 100),
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_roar_pli_lookup ON roar_price_list_items(price_list_id, sku, min_qty);
+
+    CREATE TABLE IF NOT EXISTS roar_trade_policies (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      code TEXT NOT NULL UNIQUE,
+      name TEXT NOT NULL,
+      customer_group TEXT NOT NULL,
+      channel TEXT NOT NULL DEFAULT 'all',
+      tenant_id TEXT NOT NULL DEFAULT 'roar_default',
+      company_id TEXT NOT NULL DEFAULT 'roar-hq',
+      discount_pct REAL NOT NULL DEFAULT 0 CHECK(discount_pct >= 0 AND discount_pct <= 100),
+      status TEXT NOT NULL DEFAULT 'draft' CHECK(status IN ('draft', 'approved', 'suspended')),
+      effective_from TEXT NOT NULL DEFAULT '',
+      effective_to TEXT NOT NULL DEFAULT '',
+      approved_by TEXT NOT NULL DEFAULT '',
+      approved_at TEXT NOT NULL DEFAULT '',
+      created_by TEXT NOT NULL DEFAULT 'system',
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS roar_credit_notes (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      credit_note_number TEXT NOT NULL UNIQUE,
+      b2b_credit_account_id INTEGER NOT NULL REFERENCES roar_b2b_credit_accounts(id),
+      order_number TEXT NOT NULL DEFAULT '',
+      amount_vnd INTEGER NOT NULL CHECK(amount_vnd > 0),
+      reason TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'issued' CHECK(status IN ('issued', 'applied', 'voided')),
+      tenant_id TEXT NOT NULL DEFAULT 'roar_default',
+      company_id TEXT NOT NULL DEFAULT 'roar-hq',
+      actor_email TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS roar_aop_targets (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      period_month TEXT NOT NULL,
+      branch_id TEXT NOT NULL DEFAULT 'branch-hq',
+      channel TEXT NOT NULL DEFAULT 'all',
+      revenue_target_vnd INTEGER NOT NULL CHECK(revenue_target_vnd >= 0),
+      gross_margin_target_pct REAL,
+      opex_budget_vnd INTEGER NOT NULL DEFAULT 0 CHECK(opex_budget_vnd >= 0),
+      actor_email TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+      UNIQUE(period_month, branch_id, channel)
+    );
   `);
 
-  // Non-destructive column upgrades for pre-existing Alpha 3 Stable tables
+  // Non-destructive column upgrades for pre-existing Alpha 3 Stable / Alpha 4 tables
   const ensureColumn = (table: string, col: string, defSql: string) => {
     const cols = db.prepare(`PRAGMA table_info("${table}")`).all() as Array<{ name: string }>;
     if (!cols.some((c) => c.name === col)) {
@@ -442,7 +525,7 @@ export function ensureAlpha3StableTables(db: Database.Database): void {
     }
   };
   ensureColumn('roar_order_idempotency', 'owner_scope', "TEXT NOT NULL DEFAULT ''");
-  ensureColumn('roar_order_idempotency', 'tenant_id', "TEXT NOT NULL DEFAULT 'roar-vn'");
+  ensureColumn('roar_order_idempotency', 'tenant_id', "TEXT NOT NULL DEFAULT 'roar_default'");
   ensureColumn('roar_order_idempotency', 'company_id', "TEXT NOT NULL DEFAULT 'roar-hq'");
   ensureColumn('roar_order_idempotency', 'channel', "TEXT NOT NULL DEFAULT 'web_shop'");
   ensureColumn('roar_order_idempotency', 'request_hash', "TEXT NOT NULL DEFAULT ''");
@@ -454,6 +537,12 @@ export function ensureAlpha3StableTables(db: Database.Database): void {
 
   ensureColumn('roar_payment_ledger', 'currency', "TEXT NOT NULL DEFAULT 'VND'");
   ensureColumn('roar_payment_ledger', 'confirmed_by', "TEXT NOT NULL DEFAULT ''");
+
+  ensureColumn('roar_b2b_credit_accounts', 'credit_hold', 'INTEGER NOT NULL DEFAULT 0');
+  ensureColumn('roar_b2b_credit_accounts', 'credit_hold_reason', "TEXT NOT NULL DEFAULT ''");
+  ensureColumn('roar_b2b_credit_accounts', 'updated_by', "TEXT NOT NULL DEFAULT ''");
+
+  ensureColumn('roar_order_lifecycle', 'due_date', "TEXT NOT NULL DEFAULT ''");
 }
 
 function tableExists(db: Database.Database, name: string): boolean {
@@ -821,6 +910,8 @@ export function calculateAuthoritativeOrderQuote(
     voucherCode?: string;
     channel?: OrderSourceChannel;
     customerRole?: 'customer' | 'b2b_partner' | 'distributor' | 'horeca';
+    tenantId?: string;
+    companyId?: string;
     freeShippingThresholdVnd?: number;
     defaultShippingFeeVnd?: number;
   }
@@ -835,8 +926,10 @@ export function calculateAuthoritativeOrderQuote(
     variantLabel: string;
     unit: CoffeeUnitOfMeasure;
     unitPriceVnd: number;
+    baseUnitPriceVnd: number;
     quantity: number;
     lineTotalVnd: number;
+    priceSource: string;
     physicalStock: number;
     reservedStock: number;
     availableStock: number;
@@ -848,6 +941,9 @@ export function calculateAuthoritativeOrderQuote(
   shippingFeeVnd: number;
   totalVnd: number;
   appliedVoucher: string | null;
+  appliedPolicyCode: string | null;
+  appliedPriceListCode: string | null;
+  pricingSource: 'base_catalog' | 'approved_price_list' | 'approved_trade_policy' | 'approved_price_list_and_policy';
   cogsStatus: 'unknown_not_inferred';
 } {
   ensureAlpha3StableTables(db);
@@ -878,6 +974,31 @@ export function calculateAuthoritativeOrderQuote(
     }
   }
 
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const tenantId = String(input.tenantId || 'roar_default').trim();
+  const companyId = String(input.companyId || 'roar-hq').trim();
+  const customerGroup = input.customerRole || 'customer';
+
+  // Lookup active, approved, date-valid Price List (never uses hardcoded discount percentages!)
+  const approvedPriceList = db
+    .prepare(
+      `SELECT id, code FROM roar_price_lists
+       WHERE status = 'approved'
+         AND tenant_id = ? AND company_id = ?
+         AND (channel = ? OR channel = 'all')
+         AND (customer_group = ? OR customer_group = 'all')
+         AND (effective_from = '' OR effective_from <= ?)
+         AND (effective_to = '' OR effective_to >= ?)
+       ORDER BY
+         CASE WHEN channel = ? THEN 0 ELSE 1 END,
+         CASE WHEN customer_group = ? THEN 0 ELSE 1 END,
+         version DESC, id DESC
+       LIMIT 1`
+    )
+    .get(tenantId, companyId, channel, customerGroup, todayIso, todayIso, channel, customerGroup) as
+    | { id: number; code: string }
+    | undefined;
+
   const items: Array<{
     productId: number;
     sku: string;
@@ -886,14 +1007,17 @@ export function calculateAuthoritativeOrderQuote(
     variantLabel: string;
     unit: CoffeeUnitOfMeasure;
     unitPriceVnd: number;
+    baseUnitPriceVnd: number;
     quantity: number;
     lineTotalVnd: number;
+    priceSource: string;
     physicalStock: number;
     reservedStock: number;
     availableStock: number;
   }> = [];
 
   let subtotalVnd = 0;
+  let usedApprovedPriceList = false;
   for (const agg of aggregated.values()) {
     const product = (
       agg.productId
@@ -911,10 +1035,35 @@ export function calculateAuthoritativeOrderQuote(
     if (product.status === 'draft' || product.status === 'out_of_stock') {
       throw new Error(`Sản phẩm ${product.sku} hiện không mở bán (${product.status}).`);
     }
-    const unitPriceVnd = Number(product.price_vnd || 0);
-    if (!Number.isFinite(unitPriceVnd) || unitPriceVnd < 0) {
+    const baseUnitPriceVnd = Number(product.price_vnd || 0);
+    if (!Number.isFinite(baseUnitPriceVnd) || baseUnitPriceVnd < 0) {
       throw new Error(`Sản phẩm ${product.sku} chưa có giá bán hợp lệ.`);
     }
+
+    let unitPriceVnd = baseUnitPriceVnd;
+    let priceSource = 'base_catalog';
+    if (approvedPriceList) {
+      const tier = db
+        .prepare(
+          `SELECT unit_price_vnd, discount_pct FROM roar_price_list_items
+           WHERE price_list_id = ? AND sku = ? AND min_qty <= ?
+             AND (max_qty IS NULL OR max_qty >= ?)
+           ORDER BY min_qty DESC, id DESC LIMIT 1`
+        )
+        .get(approvedPriceList.id, product.sku, agg.quantity, agg.quantity) as
+        | { unit_price_vnd: number | null; discount_pct: number }
+        | undefined;
+      if (tier) {
+        if (typeof tier.unit_price_vnd === 'number' && Number.isFinite(tier.unit_price_vnd)) {
+          unitPriceVnd = Math.round(tier.unit_price_vnd);
+        } else if (Number(tier.discount_pct || 0) > 0) {
+          unitPriceVnd = Math.round(baseUnitPriceVnd * (1 - Number(tier.discount_pct) / 100));
+        }
+        priceSource = `price_list:${approvedPriceList.code}`;
+        usedApprovedPriceList = true;
+      }
+    }
+
     const physicalStock = Number(product.inventory || 0);
     const reservedStock = getReservedQuantityForProduct(db, product.id);
     const availableStock = Math.max(0, physicalStock - reservedStock);
@@ -928,20 +1077,40 @@ export function calculateAuthoritativeOrderQuote(
       variantLabel: agg.variantLabel,
       unit: agg.unit,
       unitPriceVnd,
+      baseUnitPriceVnd,
       quantity: agg.quantity,
       lineTotalVnd,
+      priceSource,
       physicalStock,
       reservedStock,
       availableStock,
     });
   }
 
-  // Channel / customer policy discount (never alters stored product base price)
-  let channelDiscountRate = 0;
-  if (input.customerRole === 'distributor' || channel === 'distributor') channelDiscountRate = 0.1;
-  else if (input.customerRole === 'b2b_partner' || channel === 'b2b') channelDiscountRate = 0.05;
-  else if (input.customerRole === 'horeca') channelDiscountRate = 0.07;
+  // Approved, versioned Trade Policy discount ONLY (zero hardcoded 10%/5%/7% discounts!)
+  const approvedPolicy = db
+    .prepare(
+      `SELECT code, discount_pct FROM roar_trade_policies
+       WHERE status = 'approved'
+         AND tenant_id = ? AND company_id = ?
+         AND (customer_group = ? OR customer_group = 'all')
+         AND (channel = ? OR channel = 'all')
+         AND (effective_from = '' OR effective_from <= ?)
+         AND (effective_to = '' OR effective_to >= ?)
+       ORDER BY
+         CASE WHEN channel = ? THEN 0 ELSE 1 END,
+         CASE WHEN customer_group = ? THEN 0 ELSE 1 END,
+         id DESC
+       LIMIT 1`
+    )
+    .get(tenantId, companyId, customerGroup, channel, todayIso, todayIso, channel, customerGroup) as
+    | { code: string; discount_pct: number }
+    | undefined;
+
+  const channelDiscountRate = approvedPolicy ? Math.min(1, Math.max(0, Number(approvedPolicy.discount_pct || 0) / 100)) : 0;
   const channelDiscountVnd = Math.round(subtotalVnd * channelDiscountRate);
+  const appliedPolicyCode = approvedPolicy && channelDiscountVnd > 0 ? approvedPolicy.code : null;
+  const appliedPriceListCode = usedApprovedPriceList && approvedPriceList ? approvedPriceList.code : null;
 
   let voucherDiscountVnd = 0;
   let appliedVoucher: string | null = null;
@@ -965,7 +1134,6 @@ export function calculateAuthoritativeOrderQuote(
           combinable: number;
         }
       | undefined;
-    const todayIso = new Date().toISOString().slice(0, 10);
     const inDateWindow =
       (!promo?.start_date || promo.start_date.slice(0, 10) <= todayIso) &&
       (!promo?.end_date || promo.end_date.slice(0, 10) >= todayIso);
@@ -992,6 +1160,15 @@ export function calculateAuthoritativeOrderQuote(
   const shippingFeeVnd = channel === 'pos' || freeShip || netAfterDiscount >= freeThreshold ? 0 : baseShippingFee;
   const totalVnd = netAfterDiscount + shippingFeeVnd;
 
+  const pricingSource =
+    appliedPriceListCode && appliedPolicyCode
+      ? 'approved_price_list_and_policy'
+      : appliedPriceListCode
+        ? 'approved_price_list'
+        : appliedPolicyCode
+          ? 'approved_trade_policy'
+          : 'base_catalog';
+
   return {
     currency: 'VND',
     channel,
@@ -1003,6 +1180,9 @@ export function calculateAuthoritativeOrderQuote(
     shippingFeeVnd,
     totalVnd,
     appliedVoucher,
+    appliedPolicyCode,
+    appliedPriceListCode,
+    pricingSource,
     cogsStatus: 'unknown_not_inferred',
   };
 }
@@ -1032,6 +1212,7 @@ export function createUnifiedOrder(
     paymentMethod: UnifiedPaymentMethod;
     b2bCreditAccountId?: number;
     reserveImmediately?: boolean;
+    isAuthorizedAdmin?: boolean;
     notes?: string;
     actorEmail?: string;
   }
@@ -1060,7 +1241,7 @@ export function createUnifiedOrder(
     throw new Error('Thiếu thông tin khách hàng hoặc địa chỉ giao hàng.');
   }
 
-  const tenantId = String(input.tenantId || 'roar-vn').trim();
+  const tenantId = String(input.tenantId || 'roar_default').trim();
   const companyId = String(input.companyId || 'roar-hq').trim();
   const branchId = String(input.branchId || 'branch-hq').trim();
   const warehouseId = String(input.warehouseId || 'wh-main').trim();
@@ -1110,6 +1291,8 @@ export function createUnifiedOrder(
       voucherCode: input.voucherCode,
       channel,
       customerRole: input.customerRole,
+      tenantId,
+      companyId,
     });
 
     // Validate stock across aggregated productId quantities BEFORE inserting order
@@ -1127,9 +1310,10 @@ export function createUnifiedOrder(
       }
     }
 
-    // Validate B2B credit limit if paymentMethod === 'b2b_credit'
+    // Validate B2B credit ownership, hold, status & limit if paymentMethod === 'b2b_credit'
     let paymentPolicy: 'prepaid' | 'cod' | 'b2b_credit' =
       input.paymentMethod === 'cod' ? 'cod' : input.paymentMethod === 'b2b_credit' ? 'b2b_credit' : 'prepaid';
+    let b2bDueDate = '';
     if (paymentPolicy === 'b2b_credit') {
       if (!input.b2bCreditAccountId) {
         throw new Error('Đơn B2B công nợ bắt buộc chọn tài khoản hạn mức tín dụng đã duyệt.');
@@ -1137,15 +1321,36 @@ export function createUnifiedOrder(
       const creditAcc = db
         .prepare('SELECT * FROM roar_b2b_credit_accounts WHERE id = ? AND tenant_id = ? AND company_id = ?')
         .get(input.b2bCreditAccountId, tenantId, companyId) as
-        | { id: number; status: string; credit_limit_vnd: number; used_credit_vnd: number }
+        | {
+            id: number;
+            customer_user_id: number | null;
+            status: string;
+            credit_hold: number;
+            credit_hold_reason: string;
+            credit_limit_vnd: number;
+            used_credit_vnd: number;
+            payment_terms_days: number;
+          }
         | undefined;
       if (!creditAcc || creditAcc.status !== 'approved') {
         throw new Error('Tài khoản công nợ B2B không tồn tại hoặc chưa được phê duyệt.');
+      }
+      if (!input.isAuthorizedAdmin) {
+        if (!input.userId || !creditAcc.customer_user_id || Number(creditAcc.customer_user_id) !== Number(input.userId)) {
+          throw new ForbiddenScopeError('Không có quyền sử dụng tài khoản công nợ B2B này.');
+        }
+      }
+      if (Number(creditAcc.credit_hold || 0) === 1) {
+        throw new ConflictError(
+          `Tài khoản công nợ B2B đang bị tạm khóa (Credit Hold)${creditAcc.credit_hold_reason ? `: ${creditAcc.credit_hold_reason}` : '.'}`
+        );
       }
       const remaining = creditAcc.credit_limit_vnd - creditAcc.used_credit_vnd;
       if (remaining < quote.totalVnd) {
         throw new Error(`Vượt hạn mức công nợ B2B (còn ${remaining.toLocaleString('vi-VN')}₫, cần ${quote.totalVnd.toLocaleString('vi-VN')}₫).`);
       }
+      const termsDays = Math.max(0, Number(creditAcc.payment_terms_days || 30));
+      b2bDueDate = new Date(Date.now() + termsDays * 86400_000).toISOString().slice(0, 10);
       db.prepare("UPDATE roar_b2b_credit_accounts SET used_credit_vnd = used_credit_vnd + ?, updated_at = datetime('now') WHERE id = ?").run(
         quote.totalVnd,
         creditAcc.id
@@ -1201,9 +1406,9 @@ export function createUnifiedOrder(
     db.prepare(
       `INSERT INTO roar_order_lifecycle (
         order_number, canonical_status, source_channel, tenant_id, company_id, branch_id, warehouse_id,
-        payment_policy, b2b_credit_account_id, ordered_qty_total
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-    ).run(orderNumber, initialCanonical, channel, tenantId, companyId, branchId, warehouseId, paymentPolicy, input.b2bCreditAccountId || null, totalQty);
+        payment_policy, b2b_credit_account_id, ordered_qty_total, due_date
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    ).run(orderNumber, initialCanonical, channel, tenantId, companyId, branchId, warehouseId, paymentPolicy, input.b2bCreditAccountId || null, totalQty, b2bDueDate);
 
     recordOrderEvent(db, orderNumber, 'Draft', initialCanonical, 'create_order', input.actorEmail || input.customerEmail, '', {
       channel,
@@ -2245,6 +2450,435 @@ export function getManagementCockpitSummary(
       hr: { erpStaffAccounts: safeCount(db, 'users') },
       digitalEcosystem: { journalArticles: safeCount(db, 'journal_posts'), outboxPending: rec.outboxPendingCount },
       systemHealth: { ok: consistency.ok, duplicateSkus: consistency.duplicateSkuCount, orphanOrderItems: consistency.orphanOrderItems },
+    },
+    generatedAt: new Date().toISOString(),
+  };
+}
+
+/**
+ * Registers orders created by legacy POST /api/orders into the canonical lifecycle,
+ * order event log, and transactional outbox inside the caller's transaction (B01 parity).
+ */
+export function registerOrderInCanonicalLifecycle(
+  db: Database.Database,
+  params: {
+    orderNumber: string;
+    initialStatus?: string;
+    sourceChannel?: OrderSourceChannel;
+    tenantId?: string;
+    companyId?: string;
+    branchId?: string;
+    warehouseId?: string;
+    paymentPolicy?: 'prepaid' | 'cod' | 'b2b_credit';
+    orderedQtyTotal?: number;
+    totalVnd?: number;
+    paymentMethod?: string;
+    actorEmail?: string;
+    eventMetadata?: Record<string, unknown>;
+  }
+): void {
+  ensureAlpha3StableTables(db);
+  const canonical = normalizeLegacyToCanonical(params.initialStatus || 'Pending');
+  const channel: OrderSourceChannel = params.sourceChannel || 'web_shop';
+  const tenantId = params.tenantId || 'roar_default';
+  const companyId = params.companyId || 'roar-hq';
+  const branchId = params.branchId || 'branch-hq';
+  const warehouseId = params.warehouseId || 'wh-main';
+  const policy = params.paymentPolicy || (params.paymentMethod === 'cod' ? 'cod' : params.paymentMethod === 'b2b_credit' ? 'b2b_credit' : 'prepaid');
+
+  db.prepare(
+    `INSERT OR IGNORE INTO roar_order_lifecycle (
+      order_number, canonical_status, source_channel, tenant_id, company_id, branch_id, warehouse_id,
+      payment_policy, ordered_qty_total
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  ).run(params.orderNumber, canonical, channel, tenantId, companyId, branchId, warehouseId, policy, Number(params.orderedQtyTotal || 0));
+
+  recordOrderEvent(
+    db,
+    params.orderNumber,
+    'Draft',
+    canonical,
+    'create_order_web',
+    params.actorEmail || 'customer',
+    '',
+    {
+      channel,
+      paymentMethod: params.paymentMethod || policy,
+      totalVnd: Number(params.totalVnd || 0),
+      ...(params.eventMetadata || {}),
+    }
+  );
+
+  emitDomainOutboxEvent(db, {
+    eventId: `evt:order_created:${params.orderNumber}`,
+    eventType: 'order.created',
+    aggregateType: 'order',
+    aggregateId: params.orderNumber,
+    payload: {
+      channel,
+      source: 'legacy_checkout_unified_lifecycle',
+      totalVnd: Number(params.totalVnd || 0),
+      paymentMethod: params.paymentMethod || policy,
+    },
+  });
+}
+
+// ============================================================
+// B03: Approved & Versioned Price Lists & Trade Policies
+// ============================================================
+export function createPriceListDraft(
+  db: Database.Database,
+  input: {
+    code: string;
+    name: string;
+    channel?: string;
+    customerGroup?: string;
+    tenantId?: string;
+    companyId?: string;
+    effectiveFrom?: string;
+    effectiveTo?: string;
+    items: Array<{ sku: string; minQty?: number; maxQty?: number | null; unitPriceVnd?: number | null; discountPct?: number }>;
+    actorEmail: string;
+  }
+) {
+  ensureAlpha3StableTables(db);
+  const code = String(input.code || '').trim().toUpperCase();
+  const name = String(input.name || '').trim();
+  if (!code || !name) throw new Error('Mã và tên bảng giá là bắt buộc.');
+  if (!Array.isArray(input.items) || input.items.length === 0) {
+    throw new Error('Bảng giá phải có ít nhất 1 dòng SKU.');
+  }
+  const tx = db.transaction(() => {
+    const info = db
+      .prepare(
+        `INSERT INTO roar_price_lists (code, name, channel, customer_group, tenant_id, company_id, effective_from, effective_to, status, created_by)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'draft', ?)`
+      )
+      .run(
+        code,
+        name,
+        String(input.channel || 'all'),
+        String(input.customerGroup || 'all'),
+        String(input.tenantId || 'roar_default'),
+        String(input.companyId || 'roar-hq'),
+        String(input.effectiveFrom || ''),
+        String(input.effectiveTo || ''),
+        input.actorEmail
+      );
+    const plId = Number(info.lastInsertRowid);
+    const insItem = db.prepare(
+      `INSERT INTO roar_price_list_items (price_list_id, sku, min_qty, max_qty, unit_price_vnd, discount_pct)
+       VALUES (?, ?, ?, ?, ?, ?)`
+    );
+    for (const row of input.items) {
+      const sku = String(row.sku || '').trim();
+      const minQty = Math.max(1, Math.floor(Number(row.minQty || 1)));
+      const maxQty = row.maxQty === null || row.maxQty === undefined ? null : Math.max(minQty, Math.floor(Number(row.maxQty)));
+      const unitPrice = row.unitPriceVnd === null || row.unitPriceVnd === undefined ? null : Math.max(0, Math.round(Number(row.unitPriceVnd)));
+      const discPct = Math.min(100, Math.max(0, Number(row.discountPct || 0)));
+      if (!sku) throw new Error('SKU trong bảng giá không được trống.');
+      insItem.run(plId, sku, minQty, maxQty, unitPrice, discPct);
+    }
+    return { id: plId, code, name, status: 'draft' as const, itemCount: input.items.length };
+  });
+  return tx();
+}
+
+export function approvePriceList(
+  db: Database.Database,
+  params: { priceListId: number; tenantId: string; companyId: string; isSuperAdmin: boolean; actorEmail: string }
+) {
+  ensureAlpha3StableTables(db);
+  const pl = db.prepare('SELECT * FROM roar_price_lists WHERE id = ?').get(params.priceListId) as Record<string, unknown> | undefined;
+  if (!pl) throw new Error('Không tìm thấy bảng giá.');
+  if (!params.isSuperAdmin && (String(pl.tenant_id) !== params.tenantId || String(pl.company_id) !== params.companyId)) {
+    throw new ForbiddenScopeError('Không có quyền phê duyệt bảng giá thuộc công ty khác.');
+  }
+  db.prepare(
+    "UPDATE roar_price_lists SET status = 'approved', approved_by = ?, approved_at = datetime('now'), updated_at = datetime('now') WHERE id = ?"
+  ).run(params.actorEmail, params.priceListId);
+  return { id: params.priceListId, code: String(pl.code), status: 'approved' as const, approvedBy: params.actorEmail };
+}
+
+export function createAndOptionallyApproveTradePolicy(
+  db: Database.Database,
+  input: {
+    code: string;
+    name: string;
+    customerGroup: string;
+    channel?: string;
+    discountPct: number;
+    effectiveFrom?: string;
+    effectiveTo?: string;
+    tenantId: string;
+    companyId: string;
+    approveNow?: boolean;
+    actorEmail: string;
+  }
+) {
+  ensureAlpha3StableTables(db);
+  const code = String(input.code || '').trim().toUpperCase();
+  const name = String(input.name || '').trim();
+  const pct = Number(input.discountPct);
+  if (!code || !name) throw new Error('Mã và tên chính sách thương mại là bắt buộc.');
+  if (!Number.isFinite(pct) || pct < 0 || pct > 100) throw new Error('Tỷ lệ chiết khấu phải từ 0% đến 100%.');
+  const status = input.approveNow ? 'approved' : 'draft';
+  const info = db
+    .prepare(
+      `INSERT INTO roar_trade_policies (
+        code, name, customer_group, channel, tenant_id, company_id, discount_pct, status,
+        effective_from, effective_to, approved_by, approved_at, created_by
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    )
+    .run(
+      code,
+      name,
+      String(input.customerGroup || 'b2b_partner'),
+      String(input.channel || 'all'),
+      input.tenantId,
+      input.companyId,
+      pct,
+      status,
+      String(input.effectiveFrom || ''),
+      String(input.effectiveTo || ''),
+      input.approveNow ? input.actorEmail : '',
+      input.approveNow ? new Date().toISOString() : '',
+      input.actorEmail
+    );
+  return { id: Number(info.lastInsertRowid), code, name, discountPct: pct, status };
+}
+
+// ============================================================
+// B04: B2B Credit Hold, Credit Notes, Aging & Statement
+// ============================================================
+export function setB2bCreditHold(
+  db: Database.Database,
+  params: {
+    accountId: number;
+    hold: boolean;
+    reason: string;
+    tenantId: string;
+    companyId: string;
+    isSuperAdmin: boolean;
+    actorEmail: string;
+  }
+) {
+  ensureAlpha3StableTables(db);
+  const acc = db.prepare('SELECT * FROM roar_b2b_credit_accounts WHERE id = ?').get(params.accountId) as
+    | Record<string, unknown>
+    | undefined;
+  if (!acc) throw new Error('Không tìm thấy tài khoản công nợ B2B.');
+  if (!params.isSuperAdmin && (String(acc.tenant_id) !== params.tenantId || String(acc.company_id) !== params.companyId)) {
+    throw new ForbiddenScopeError('Không có quyền khóa/mở hạn mức của công ty khác.');
+  }
+  db.prepare(
+    "UPDATE roar_b2b_credit_accounts SET credit_hold = ?, credit_hold_reason = ?, updated_by = ?, updated_at = datetime('now') WHERE id = ?"
+  ).run(params.hold ? 1 : 0, String(params.reason || ''), params.actorEmail, params.accountId);
+  return { id: params.accountId, creditHold: params.hold, reason: String(params.reason || '') };
+}
+
+export function issueB2bCreditNote(
+  db: Database.Database,
+  params: {
+    accountId: number;
+    orderNumber?: string;
+    amountVnd: number;
+    reason: string;
+    tenantId: string;
+    companyId: string;
+    isSuperAdmin: boolean;
+    actorEmail: string;
+  }
+) {
+  ensureAlpha3StableTables(db);
+  const amount = Math.round(Number(params.amountVnd));
+  if (!Number.isFinite(amount) || amount <= 0) throw new Error('Giá trị Credit Note phải lớn hơn 0.');
+  const reason = String(params.reason || '').trim();
+  if (!reason) throw new Error('Bắt buộc nhập lý do phát hành Credit Note.');
+
+  const tx = db.transaction(() => {
+    const acc = db.prepare('SELECT * FROM roar_b2b_credit_accounts WHERE id = ?').get(params.accountId) as
+      | Record<string, unknown>
+      | undefined;
+    if (!acc) throw new Error('Không tìm thấy tài khoản công nợ B2B.');
+    if (!params.isSuperAdmin && (String(acc.tenant_id) !== params.tenantId || String(acc.company_id) !== params.companyId)) {
+      throw new ForbiddenScopeError('Không có quyền phát hành Credit Note cho công ty khác.');
+    }
+    const creditNoteNumber = `CN-${Date.now()}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
+    db.prepare(
+      `INSERT INTO roar_credit_notes (
+        credit_note_number, b2b_credit_account_id, order_number, amount_vnd, reason, status, tenant_id, company_id, actor_email
+      ) VALUES (?, ?, ?, ?, ?, 'applied', ?, ?, ?)`
+    ).run(
+      creditNoteNumber,
+      params.accountId,
+      String(params.orderNumber || ''),
+      amount,
+      reason,
+      String(acc.tenant_id),
+      String(acc.company_id),
+      params.actorEmail
+    );
+    db.prepare(
+      "UPDATE roar_b2b_credit_accounts SET used_credit_vnd = MAX(0, used_credit_vnd - ?), updated_by = ?, updated_at = datetime('now') WHERE id = ?"
+    ).run(amount, params.actorEmail, params.accountId);
+
+    const updated = db
+      .prepare('SELECT credit_limit_vnd, used_credit_vnd FROM roar_b2b_credit_accounts WHERE id = ?')
+      .get(params.accountId) as { credit_limit_vnd: number; used_credit_vnd: number };
+    return {
+      creditNoteNumber,
+      accountId: params.accountId,
+      amountVnd: amount,
+      reason,
+      remainingCreditVnd: Math.max(0, updated.credit_limit_vnd - updated.used_credit_vnd),
+      usedCreditVnd: updated.used_credit_vnd,
+    };
+  });
+  return tx();
+}
+
+export function getB2bCreditAgingAndStatement(
+  db: Database.Database,
+  params: { accountId: number; tenantId: string; companyId: string; isSuperAdmin: boolean }
+) {
+  ensureAlpha3StableTables(db);
+  const acc = db.prepare('SELECT * FROM roar_b2b_credit_accounts WHERE id = ?').get(params.accountId) as
+    | Record<string, unknown>
+    | undefined;
+  if (!acc) throw new Error('Không tìm thấy tài khoản công nợ B2B.');
+  if (!params.isSuperAdmin && (String(acc.tenant_id) !== params.tenantId || String(acc.company_id) !== params.companyId)) {
+    throw new ForbiddenScopeError('Không có quyền xem sao kê công nợ của công ty khác.');
+  }
+  const orders = db
+    .prepare(
+      `SELECT o.order_number, o.total, o.payment_status, o.order_status, o.created_at,
+              lc.canonical_status, lc.due_date
+       FROM roar_order_lifecycle lc
+       INNER JOIN orders o ON o.order_number = lc.order_number
+       WHERE lc.b2b_credit_account_id = ?
+       ORDER BY o.id DESC LIMIT 100`
+    )
+    .all(params.accountId) as Array<{
+    order_number: string;
+    total: number;
+    payment_status: string;
+    order_status: string;
+    created_at: string;
+    canonical_status: string;
+    due_date: string;
+  }>;
+
+  const creditNotes = db
+    .prepare('SELECT * FROM roar_credit_notes WHERE b2b_credit_account_id = ? ORDER BY id DESC LIMIT 50')
+    .all(params.accountId);
+
+  const nowMs = Date.now();
+  const agingBuckets = { currentNotDueVnd: 0, overdue1To30Vnd: 0, overdue31To60Vnd: 0, overdue61PlusVnd: 0 };
+  for (const ord of orders) {
+    if (['Cancelled', 'Returned', 'Refunded'].includes(ord.canonical_status)) continue;
+    const pay = getOrderPaymentSummary(db, ord.order_number);
+    if (pay.balanceDueVnd <= 0) continue;
+    if (!ord.due_date) {
+      agingBuckets.currentNotDueVnd += pay.balanceDueVnd;
+      continue;
+    }
+    const daysOverdue = Math.floor((nowMs - new Date(ord.due_date).getTime()) / 86400_000);
+    if (daysOverdue <= 0) agingBuckets.currentNotDueVnd += pay.balanceDueVnd;
+    else if (daysOverdue <= 30) agingBuckets.overdue1To30Vnd += pay.balanceDueVnd;
+    else if (daysOverdue <= 60) agingBuckets.overdue31To60Vnd += pay.balanceDueVnd;
+    else agingBuckets.overdue61PlusVnd += pay.balanceDueVnd;
+  }
+
+  return {
+    account: {
+      id: Number(acc.id),
+      companyName: String(acc.company_name),
+      taxId: String(acc.tax_id || ''),
+      creditLimitVnd: Number(acc.credit_limit_vnd || 0),
+      usedCreditVnd: Number(acc.used_credit_vnd || 0),
+      remainingCreditVnd: Math.max(0, Number(acc.credit_limit_vnd || 0) - Number(acc.used_credit_vnd || 0)),
+      paymentTermsDays: Number(acc.payment_terms_days || 30),
+      status: String(acc.status),
+      creditHold: Number(acc.credit_hold || 0) === 1,
+      creditHoldReason: String(acc.credit_hold_reason || ''),
+    },
+    agingBuckets,
+    orders,
+    creditNotes,
+    generatedAt: new Date().toISOString(),
+  };
+}
+
+// ============================================================
+// D02 / D03 / D04: Role-Scoped Intelligence & AOP Summary
+// ============================================================
+export function getExecutiveIntelligenceSummary(
+  db: Database.Database,
+  options: { hasFinanceAccess: boolean; hasCogsAccess: boolean }
+) {
+  ensureAlpha3StableTables(db);
+  const currentMonth = new Date().toISOString().slice(0, 7);
+  const cockpit = options.hasFinanceAccess ? getManagementCockpitSummary(db) : null;
+  const prod = getProductionAndCostingSummary(db);
+  const consistency = getMasterDataConsistency(db);
+  const aop = db
+    .prepare('SELECT * FROM roar_aop_targets WHERE period_month = ? ORDER BY id DESC LIMIT 1')
+    .get(currentMonth) as
+    | { period_month: string; revenue_target_vnd: number; gross_margin_target_pct: number | null; opex_budget_vnd: number }
+    | undefined;
+
+  const actualRevenueVnd = cockpit ? cockpit.financials.recognizedRevenueVnd : null;
+  const budgetRevenueVnd = aop ? Number(aop.revenue_target_vnd) : null;
+  const varianceRevenueVnd =
+    actualRevenueVnd !== null && budgetRevenueVnd !== null ? actualRevenueVnd - budgetRevenueVnd : null;
+
+  return {
+    periodMonth: currentMonth,
+    executive: options.hasFinanceAccess
+      ? {
+          access: 'granted',
+          aopConfigured: Boolean(aop),
+          aopStatusLabel: aop ? 'Đã cấu hình kế hoạch AOP' : 'Chưa có kế hoạch AOP/Budget trong cơ sở dữ liệu',
+          revenueTargetVnd: budgetRevenueVnd,
+          actualRecognizedRevenueVnd: actualRevenueVnd,
+          revenueVarianceVnd: varianceRevenueVnd,
+          opexBudgetVnd: aop ? Number(aop.opex_budget_vnd) : null,
+          actualOpexVnd: cockpit ? cockpit.financials.operatingExpenseVnd : null,
+          cogsVnd: options.hasCogsAccess ? cockpit?.financials.verifiedCogsVnd ?? null : null,
+          cogsLabel: options.hasCogsAccess
+            ? cockpit?.financials.cogsDisplayLabel || 'Chưa có dữ liệu giá vốn'
+            : 'Bị ẩn theo phân quyền RBAC',
+          sourceType: 'actual' as const,
+          forecastNote: 'Chưa có dữ liệu dự báo doanh thu đã kiểm định (không tự suy diễn KPI).',
+        }
+      : {
+          access: 'restricted',
+          note: 'Tài khoản chưa được cấp quyền view_financial_reports nên không hiển thị số liệu tài chính/AOP.',
+        },
+    coffeeIntelligence: {
+      sourceType: 'actual' as const,
+      roastBatchesCount: prod.batchesCount,
+      qcSheetsCount: prod.qcSheetsCount,
+      fefoLotsCount: prod.fefoLotsCount,
+      materialsCount: prod.materialsCount,
+      recipesAndBomCount: prod.recipesCount,
+      suppliersCount: prod.suppliersCount,
+      purchaseOrdersCount: prod.purchaseOrdersCount,
+      verifiedCogsSkus: consistency.verifiedCogsSkuCount,
+      activeSkus: consistency.activeProductCount,
+      greenBeanForecastNote:
+        'Dữ liệu giá thị trường cà phê là nguồn tham khảo (forecast/assumption) — tách biệt hoàn toàn với giá vốn thực tế trong roar_sku_cost_history.',
+    },
+    marketingIntelligence: {
+      sourceType: 'actual' as const,
+      promotionsCount: safeCount(db, 'promotions'),
+      socialflowChannelsCount: safeCount(db, 'socialflow_channels'),
+      journalArticlesCount: safeCount(db, 'journal_posts'),
+      registeredUsersCount: safeCount(db, 'users'),
+      autoPublishEnabled: false,
+      paidAdsAutomationEnabled: false,
+      policyNote: 'AI chỉ đề xuất nội dung/kịch bản ở chế độ nháp; không tự động đăng bài hoặc chạy quảng cáo trả phí.',
     },
     generatedAt: new Date().toISOString(),
   };

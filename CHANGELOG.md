@@ -1,5 +1,27 @@
 # Changelog — ROAR Coffee / ROAR DOS
 
+## [4.0.0-beta.1-pilot] - 2026-12-21 — Mega Upgrade: Integrity + Vercel Stable + Intelligence + Business Pilot
+*ROAR Coffee – Khơi bản lĩnh. Đậm chất riêng. / Igniting Courage. Defining Character.*
+
+### Alpha 5 — Business Integrity (`4.0.0-alpha.5-integrity`)
+- **B01 Unified Lifecycle Parity**: Wired legacy `POST /api/orders` checkout transaction in `server.ts` into `registerOrderInCanonicalLifecycle(...)` so every Website/Affiliate order records canonical lifecycle, event log, and transactional outbox entries without breaking any existing checkout feature.
+- **B02 Authorization Hardening & Split SoD**: Derived `tenantId`, `companyId`, `customerRole`, and channel strictly from verified session + live SQLite `users` row for non-admin callers on `POST /api/unified/orders` and `POST /api/pricing/calculate`. Enforced tenant/company scoping on both read and write ERP routes. Split independent permissions: `approve_credit_limit`, `approve_sku_cost`, `manage_price_list`, `approve_promotion` (no longer implied by `view_financial_reports` or `adjust_stock`).
+- **B03 Approved Pricing Engine**: Removed hardcoded 10%/5%/7% channel discounts. Added versioned, approved `roar_price_lists`, `roar_price_list_items` (volume tiers), and `roar_trade_policies` tables + APIs. Defaults to base catalog with `0%` discount when no approved policy exists.
+- **B04 B2B Credit Hardening**: Enforced credit account ownership (`customer_user_id === userId` unless authorized admin, returning `403`), added Credit Hold (`409`), order `due_date`, Aging buckets, Credit Notes (`roar_credit_notes`), and Statement API.
+
+### Alpha 6 — Vercel Stable (`4.0.0-alpha.6-vercel-stable`)
+- **C02 Cloud Preview Data Adapter**: Added `src/lib/dataAccessLayer.ts` explicitly separating `sqlite`, `firebase_preview`, `static_snapshot`, and `demo_isolated`.
+- **C04 Digital Gift Card Privacy & Rate Limiting**: Redacted `recipient_email`, `recipient_contact`, and `voice_note_data` on unverified lookups (`api/gift/digital-cards/lookup.ts`), added per-IP rate limiting on issue/lookup, and kept Firestore default-deny rules intact.
+- **C05 CI Expansion**: Added `bun run smoke:vercel` to `.github/workflows/roar-dos-ci.yml`.
+- **C06 System Health Center**: Added zero-secret `GET /api/system/health-center` and UI tab in `UnifiedOperationsPanel.tsx`.
+
+### Alpha 7 — ROAR Intelligence (`4.0.0-alpha.7-intelligence`)
+- **D01–D04 Intelligence & AI Copilot**: Added `GET /api/erp/intelligence/summary` (role-scoped Executive AOP/Actual/Variance via `roar_aop_targets`, Coffee Intelligence, Marketing Intelligence — zero fake KPIs, zero auto-publish/paid ads) and `POST /api/erp/intelligence/copilot` (read & propose only, uses server-side `GEMINI_API_KEY`, honest `aiConfigured: false` fallback when missing).
+
+### Beta 1 — Business Pilot (`4.0.0-beta.1-pilot`)
+- Added isolated 22-step E2E Business Pilot test (`tests/roar-v4-beta1-pilot.test.ts`) and Integrity test (`tests/roar-v4-alpha5-integrity.test.ts`). Total automated tests: **27/27 passing**.
+- Added `docs/ROAR_V4_BUSINESS_PILOT_REPORT.md`, `docs/ROAR_V4_AI_CAPABILITY_MATRIX.md`, and `docs/ROAR_V4_DEPLOYMENT_VERIFICATION.md`.
+
 ## [4.0.0-alpha.4-unified] - 2026-12-21 — Alpha 4 Unified Business Operations & Application Integration
 *ROAR Coffee – Khơi bản lĩnh. Đậm chất riêng. / Igniting Courage. Defining Character.*
 

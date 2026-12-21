@@ -76,7 +76,29 @@ function cleanText(val: unknown, maxLen: number): string {
     .slice(0, maxLen);
 }
 
+const issueRateBucket = new Map<string, number[]>();
+const ISSUE_WINDOW_MS = 10 * 60 * 1000;
+const ISSUE_MAX_REQ = 15;
+
+function isIssueRateLimited(ip: string): boolean {
+  const now = Date.now();
+  const prev = (issueRateBucket.get(ip) || []).filter((ts) => now - ts < ISSUE_WINDOW_MS);
+  if (prev.length >= ISSUE_MAX_REQ) {
+    issueRateBucket.set(ip, prev);
+    return true;
+  }
+  prev.push(now);
+  issueRateBucket.set(ip, prev);
+  if (issueRateBucket.size > 500) {
+    const oldest = issueRateBucket.keys().next().value;
+    if (oldest) issueRateBucket.delete(oldest);
+  }
+  return false;
+}
+
 export default async function handler(req: IncomingMessage, res: ServerResponse) {
+  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
   if (req.method === 'OPTIONS') {
     res.statusCode = 204;
     res.end();
@@ -84,6 +106,12 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
   }
   if (req.method !== 'POST') {
     sendJson(res, 405, { error: 'Method Not Allowed' });
+    return;
+  }
+  const forwarded = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+  const ip = forwarded || req.socket?.remoteAddress || 'unknown';
+  if (isIssueRateLimited(ip)) {
+    sendJson(res, 429, { error: 'Quá nhiều yêu cầu phát hành thẻ quà tặng mẫu. Vui lòng thử lại sau.' });
     return;
   }
 
