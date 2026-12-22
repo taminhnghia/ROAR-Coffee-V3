@@ -4,6 +4,7 @@ import { ArrowLeft, ArrowRight, Sparkles } from 'lucide-react';
 import { MediaImage } from '../components/MediaImage';
 import { StoryCardGenerator } from '../components/StoryCardGeneratorModal';
 import { EcosystemInterlinkHub } from '../components/EcosystemInterlinkHub';
+import { TasteProfileAdvisor } from '../components/TasteProfileAdvisor';
 import { useI18n } from '../i18n/I18nContext';
 import { useStore } from '../context/StoreContext';
 
@@ -631,6 +632,8 @@ export const PersonalitiesPage: React.FC = () => {
           </div>
         )}
       </div>
+
+      <TasteProfileAdvisor />
 
       <EcosystemInterlinkHub context="explore" currentId="personalities" />
 

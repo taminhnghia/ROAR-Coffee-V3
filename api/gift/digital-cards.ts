@@ -378,6 +378,10 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
   }
 
   if (action === 'revoke') {
+    if (isRateLimited(`revoke:${ip}`, LOOKUP_MAX_REQ)) {
+      sendJson(res, 429, { error: 'Quá nhiều yêu cầu thu hồi thẻ. Vui lòng thử lại sau ít phút.' });
+      return;
+    }
     let body: Record<string, unknown>;
     try {
       body = await readJsonBody(req, 50_000);

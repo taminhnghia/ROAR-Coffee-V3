@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Check, Copy, CreditCard, Gift, Loader2, Mic, Search, Sparkles, Square, Trash2, Volume2 } from 'lucide-react';
+import { Check, Copy, CreditCard, Gift, KeyRound, Loader2, Mic, Search, ShieldAlert, Sparkles, Square, Trash2, Volume2 } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { useI18n } from '../i18n/I18nContext';
 
@@ -129,7 +129,15 @@ export function DigitalGiftCardPage() {
   const [issuing, setIssuing] = useState(false);
 
   const [issuedCard, setIssuedCard] = useState<any | null>(null);
+  const [issuedToken, setIssuedToken] = useState<string>('');
+  const [issuedPreviewMeta, setIssuedPreviewMeta] = useState<{
+    previewMode: boolean;
+    hasPaymentValue: boolean;
+    noticeVi?: string;
+  } | null>(null);
   const [copiedCode, setCopiedCode] = useState(false);
+  const [copiedToken, setCopiedToken] = useState(false);
+  const [revoking, setRevoking] = useState(false);
 
   // 15-second Voice Greeting Recorder + ROAR Studio AI Voice Generator
   const [voiceNoteData, setVoiceNoteData] = useState<string>('');
@@ -143,9 +151,15 @@ export function DigitalGiftCardPage() {
   const chunksRef = useRef<Blob[]>([]);
   const recordTimerRef = useRef<number | null>(null);
 
-  // Balance lookup state
+  // Balance lookup state (optional 128-bit accessToken unlocks private voice note / contact)
   const [lookupCode, setLookupCode] = useState('');
+  const [lookupToken, setLookupToken] = useState('');
   const [lookupResult, setLookupResult] = useState<any | null>(null);
+  const [lookupMeta, setLookupMeta] = useState<{
+    tokenAuthorized?: boolean;
+    previewMode?: boolean;
+    noticeVi?: string;
+  } | null>(null);
   const [lookupError, setLookupError] = useState('');
   const [lookingUp, setLookingUp] = useState(false);
 
@@ -294,15 +308,17 @@ export function DigitalGiftCardPage() {
         return;
       }
       setIssuedCard(data.card);
-      try {
-        const rawCache = window.localStorage.getItem('roar_issued_gift_cards_v1');
-        const list: any[] = rawCache ? JSON.parse(rawCache) : [];
-        const deduped = [data.card, ...list.filter((c) => c?.card_code !== data.card.card_code)].slice(0, 20);
-        window.localStorage.setItem('roar_issued_gift_cards_v1', JSON.stringify(deduped));
-      } catch {
-        // ignore storage quota
-      }
-      showToast(`Đã phát hành thẻ ${data.card.card_code} — sử dụng trực tiếp tại trang Thanh toán.`);
+      setIssuedToken(typeof data.accessToken === 'string' ? data.accessToken : '');
+      setIssuedPreviewMeta({
+        previewMode: Boolean(data.previewMode ?? true),
+        hasPaymentValue: Boolean(data.hasPaymentValue ?? false),
+        noticeVi: typeof data.noticeVi === 'string' ? data.noticeVi : undefined,
+      });
+      showToast(
+        data.hasPaymentValue
+          ? `Đã phát hành thẻ ${data.card.card_code}.`
+          : `Đã tạo thẻ xem trước ${data.card.card_code} (không có giá trị thanh toán).`
+      );
     } finally {
       setIssuing(false);
     }
@@ -315,31 +331,54 @@ export function DigitalGiftCardPage() {
     setLookingUp(true);
     setLookupError('');
     setLookupResult(null);
+    setLookupMeta(null);
     try {
       const res = await apiFetch('/api/gift/digital-cards/lookup', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ cardCode: normalizedCode }),
+        body: JSON.stringify({
+          cardCode: normalizedCode,
+          accessToken: lookupToken.trim() || undefined,
+        }),
       });
       const data = await res.json();
       if (res.ok && data?.card) {
         setLookupResult(data.card);
+        setLookupMeta({
+          tokenAuthorized: Boolean(data.tokenAuthorized),
+          previewMode: Boolean(data.previewMode ?? true),
+          noticeVi: typeof data.noticeVi === 'string' ? data.noticeVi : undefined,
+        });
         return;
       }
-      try {
-        const rawCache = window.localStorage.getItem('roar_issued_gift_cards_v1');
-        const list: any[] = rawCache ? JSON.parse(rawCache) : [];
-        const localHit = list.find((c) => String(c?.card_code || '').toUpperCase() === normalizedCode);
-        if (localHit) {
-          setLookupResult(localHit);
-          return;
-        }
-      } catch {
-        // ignore local lookup error
-      }
-      setLookupError(data?.error || 'Không tìm thấy mã thẻ.');
+      setLookupError(data?.error || 'Không tìm thấy mã thẻ trên phiên hiện tại.');
     } finally {
       setLookingUp(false);
+    }
+  };
+
+  const handleRevokeCard = async (cardCode: string, token: string) => {
+    if (!cardCode || !token) return;
+    setRevoking(true);
+    try {
+      const res = await apiFetch('/api/gift/digital-cards/revoke', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ cardCode, accessToken: token }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showToast(data?.error || 'Không thể thu hồi thẻ lúc này.');
+        return;
+      }
+      setIssuedCard((prev: any) => (prev ? { ...prev, status: 'revoked', voice_note_data: undefined, remaining_balance_vnd: 0 } : prev));
+      setIssuedToken('');
+      if (lookupResult?.card_code === cardCode) {
+        setLookupResult((prev: any) => (prev ? { ...prev, status: 'revoked', voice_note_data: undefined, remaining_balance_vnd: 0 } : prev));
+      }
+      showToast(`Đã thu hồi thẻ ${cardCode} và xóa dữ liệu thoại/liên hệ đi kèm.`);
+    } finally {
+      setRevoking(false);
     }
   };
 
@@ -350,21 +389,37 @@ export function DigitalGiftCardPage() {
     setTimeout(() => setCopiedCode(false), 2000);
   };
 
+  const handleCopyToken = (token: string) => {
+    navigator.clipboard?.writeText(token).catch(() => {});
+    setCopiedToken(true);
+    showToast('Đã sao chép accessToken 128-bit.');
+    setTimeout(() => setCopiedToken(false), 2000);
+  };
+
   return (
-    <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-10 space-y-10">
-      <div className="space-y-2 max-w-2xl border-b border-[#202020]/10 dark:border-white/10 pb-6">
+    <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-10 space-y-8">
+      <div className="space-y-3 max-w-3xl border-b border-[#202020]/10 dark:border-white/10 pb-6">
         <p className="text-xs font-medium text-[#00552B] dark:text-[#C6A667]">
-          ROAR Digital e-Gift Card · Mã Đổi Trực Tiếp Tại Giỏ Hàng
+          ROAR Digital e-Gift Card · Chế độ Xem trước (Preview / Demo)
         </p>
         <h1 className="text-2xl sm:text-3xl font-bold text-[#1A1F1C] dark:text-[#F4F1EA] text-balance">
           {t('Thẻ Quà Tặng Điện Tử ROAR e-Gift Card', 'ROAR Digital e-Gift Card Studio')}
         </h1>
         <p className="text-sm text-[#202020]/70 dark:text-[#F4F1EA]/70">
           {t(
-            'Tùy biến thiệp chúc mừng theo mệnh giá 200k – 2 triệu đồng. Mã thẻ ROAR-GC dùng trừ tiền trực tiếp trên toàn bộ sản phẩm tại trang Thanh toán và bảo lưu số dư còn lại.',
-            'Customize a digital gift card from 200k to 2M VND. Recipients redeem ROAR-GC codes directly at checkout with automatic remaining balance tracking.'
+            'Thiết kế thiệp chúc mừng kèm lời chúc thoại mẫu với mã hiển thị tách biệt accessToken 128-bit. Vui lòng không nhập thông tin cá nhân nhạy cảm khi đang ở chế độ Preview.',
+            'Design a digital greeting card preview with a separate 128-bit access token. Avoid entering sensitive personal details while in Preview mode.'
           )}
         </p>
+        <div className="rounded-xl border border-amber-500/30 bg-amber-50/80 dark:bg-amber-950/30 px-4 py-2.5 flex items-start gap-2.5 text-xs text-amber-900 dark:text-amber-200">
+          <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
+          <span>
+            {t(
+              'Lưu ý minh bạch: Trên môi trường Preview/Vercel, thẻ quà tặng số chỉ lưu tạm tối đa 30 ngày trong bộ nhớ phiên, không có giá trị thanh toán thương mại và không lưu lời nhắn thoại vào trình duyệt.',
+              'Preview notice: Digital gift cards here are ephemeral demo previews (up to 30 days in session memory), carry zero commercial payment value, and do not cache voice notes in browser storage.'
+            )}
+          </span>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
@@ -406,39 +461,58 @@ export function DigitalGiftCardPage() {
               <Search className="w-4 h-4 text-[#00552B] dark:text-[#C6A667]" />
               Tra cứu số dư thẻ quà tặng (ROAR-GC)
             </h2>
-            <div className="flex gap-2">
+            <div className="space-y-2">
+              <div className="flex gap-2">
+                <input
+                  value={lookupCode}
+                  onChange={(e) => setLookupCode(e.target.value)}
+                  placeholder="Nhập mã ROAR-GC-XXXX-XXXX"
+                  className="flex-1 px-3 py-2 rounded-lg bg-white dark:bg-[#0D1511] border border-[#202020]/15 dark:border-white/15 font-mono text-xs uppercase"
+                />
+                <button
+                  type="submit"
+                  disabled={lookingUp}
+                  className="px-4 py-2 rounded-lg bg-[#00552B] text-white text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  {lookingUp ? 'Đang tra...' : 'Kiểm tra'}
+                </button>
+              </div>
               <input
-                value={lookupCode}
-                onChange={(e) => setLookupCode(e.target.value)}
-                placeholder="Nhập mã ROAR-GC-XXXX-XXXX"
-                className="flex-1 px-3 py-2 rounded-lg bg-white dark:bg-[#0D1511] border border-[#202020]/15 dark:border-white/15 font-mono text-xs uppercase"
+                value={lookupToken}
+                onChange={(e) => setLookupToken(e.target.value)}
+                placeholder="accessToken 128-bit (tùy chọn — để mở lời nhắn thoại & liên hệ)"
+                className="w-full px-3 py-2 rounded-lg bg-white dark:bg-[#0D1511] border border-[#202020]/15 dark:border-white/15 font-mono text-[11px]"
               />
-              <button
-                type="submit"
-                disabled={lookingUp}
-                className="px-4 py-2 rounded-lg bg-[#00552B] text-white text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0"
-              >
-                {lookingUp ? 'Đang tra...' : 'Kiểm tra'}
-              </button>
             </div>
             {lookupError && <p className="text-xs text-red-600 dark:text-red-400">{lookupError}</p>}
             {lookupResult && (
-              <div className="rounded-lg bg-[#F7F5F0] dark:bg-[#0D1511] p-3.5 text-xs space-y-1 tabular-nums">
-                <div className="flex justify-between">
+              <div className="rounded-lg bg-[#F7F5F0] dark:bg-[#0D1511] p-3.5 text-xs space-y-1.5 tabular-nums">
+                <div className="flex justify-between gap-2">
                   <span className="font-mono font-bold text-[#00552B] dark:text-[#C6A667]">{lookupResult.card_code}</span>
                   <span className="font-semibold">
-                    {lookupResult.status === 'active' ? 'Đang hoạt động' : 'Đã dùng hết'}
+                    {lookupResult.status === 'revoked'
+                      ? 'Đã thu hồi'
+                      : lookupResult.status === 'expired'
+                        ? 'Đã hết hạn'
+                        : lookupResult.status === 'active'
+                          ? 'Bản Preview'
+                          : 'Đã dùng hết'}
                   </span>
                 </div>
                 <p>
-                  Số dư còn lại: <strong className="text-sm">{fmtVnd(lookupResult.remaining_balance_vnd)}</strong> /{' '}
-                  {fmtVnd(lookupResult.initial_balance_vnd)}
+                  Mệnh giá mô phỏng: <strong className="text-sm">{fmtVnd(lookupResult.remaining_balance_vnd)}</strong> /{' '}
+                  {fmtVnd(lookupResult.initial_balance_vnd ?? lookupResult.amount_vnd)}
                 </p>
                 <p className="text-[#202020]/65 dark:text-white/65">
                   Tặng {lookupResult.recipient_name} · Từ {lookupResult.sender_name}
                 </p>
                 {lookupResult.message && (
                   <p className="italic text-[#202020]/80 dark:text-white/80 pt-1">“{lookupResult.message}”</p>
+                )}
+                {lookupMeta?.noticeVi && (
+                  <p className="text-[11px] text-amber-800 dark:text-amber-300 bg-amber-50/70 dark:bg-amber-950/30 rounded px-2.5 py-1.5">
+                    {lookupMeta.noticeVi}
+                  </p>
                 )}
                 {lookupResult.voice_note_data && (
                   <div className="pt-2 space-y-1.5">
@@ -460,11 +534,17 @@ export function DigitalGiftCardPage() {
             <div className="space-y-4">
               <div className="flex items-center gap-2 text-[#00552B] dark:text-[#7CE0AD]">
                 <Gift className="w-5 h-5" />
-                <h2 className="text-base font-bold">Thẻ Quà Tặng Đã Sẵn Sàng Sử Dụng</h2>
+                <h2 className="text-base font-bold">
+                  {issuedCard.status === 'revoked'
+                    ? 'Thẻ Quà Tặng Đã Bị Thu Hồi'
+                    : issuedPreviewMeta?.hasPaymentValue
+                      ? 'Thẻ Quà Tặng Đã Sẵn Sàng Sử Dụng'
+                      : 'Thẻ Quà Tặng Xem Trước (Preview) Đã Được Tạo'}
+                </h2>
               </div>
               <div className="rounded-xl border border-[#00552B]/25 bg-[#F8F6F0] dark:bg-[#0D1511] p-4 flex items-center justify-between gap-3">
                 <div>
-                  <p className="text-xs text-[#202020]/60 dark:text-white/60">Mã đổi trực tiếp tại giỏ hàng</p>
+                  <p className="text-xs text-[#202020]/60 dark:text-white/60">Mã hiển thị (chia sẻ cho người nhận)</p>
                   <p className="text-lg font-mono font-bold text-[#00552B] dark:text-[#C6A667]">
                     {issuedCard.card_code}
                   </p>
@@ -478,9 +558,33 @@ export function DigitalGiftCardPage() {
                   {copiedCode ? 'Đã chép' : 'Sao chép mã'}
                 </button>
               </div>
-              <p className="text-xs text-[#202020]/70 dark:text-[#F4F1EA]/70">
-                Người nhận chỉ cần nhập mã <strong>{issuedCard.card_code}</strong> vào ô Mã giảm giá / Thẻ quà tặng ở trang Thanh toán để trừ trực tiếp {fmtVnd(issuedCard.initial_balance_vnd)}.
-              </p>
+              {issuedToken && (
+                <div className="rounded-xl border border-amber-500/35 bg-amber-50/70 dark:bg-amber-950/30 p-3.5 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-900 dark:text-amber-200">
+                      <KeyRound className="w-3.5 h-3.5" />
+                      accessToken 128-bit (chỉ hiển thị 1 lần)
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => handleCopyToken(issuedToken)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-amber-700 text-white text-[11px] font-semibold cursor-pointer"
+                    >
+                      {copiedToken ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                      {copiedToken ? 'Đã chép' : 'Chép token'}
+                    </button>
+                  </div>
+                  <p className="font-mono text-[11px] break-all text-amber-950 dark:text-amber-100 select-all">
+                    {issuedToken}
+                  </p>
+                  <p className="text-[11px] text-amber-800 dark:text-amber-300">
+                    Token này tách biệt với mã hiển thị và cần thiết để mở lời chúc thoại hoặc thu hồi thẻ.
+                  </p>
+                </div>
+              )}
+              {issuedPreviewMeta?.noticeVi && (
+                <p className="text-xs text-[#202020]/70 dark:text-[#F4F1EA]/70">{issuedPreviewMeta.noticeVi}</p>
+              )}
               {issuedCard.voice_note_data && (
                 <div className="rounded-xl bg-[#F8F6F0] dark:bg-[#0D1511] p-3.5 space-y-1.5 border border-[#00552B]/20">
                   <p className="text-xs font-semibold text-[#00552B] dark:text-[#C6A667] flex items-center gap-1.5">
@@ -490,17 +594,29 @@ export function DigitalGiftCardPage() {
                   <audio controls src={issuedCard.voice_note_data} className="w-full h-9" />
                 </div>
               )}
-              <div className="flex flex-wrap gap-3 pt-2">
+              <div className="flex flex-wrap gap-2.5 pt-2">
+                {issuedToken && issuedCard.status !== 'revoked' && (
+                  <button
+                    type="button"
+                    disabled={revoking}
+                    onClick={() => handleRevokeCard(issuedCard.card_code, issuedToken)}
+                    className="px-4 py-2 rounded-lg border border-red-500/40 text-red-700 dark:text-red-300 hover:bg-red-50 dark:hover:bg-red-950/30 text-xs font-semibold cursor-pointer"
+                  >
+                    {revoking ? 'Đang thu hồi...' : 'Thu hồi thẻ & xóa dữ liệu'}
+                  </button>
+                )}
                 <Link
-                  to="/checkout"
+                  to="/qua-tang"
                   className="px-4 py-2 rounded-lg bg-[#00552B] text-white text-xs font-semibold"
                 >
-                  Dùng thử ngay tại Thanh toán
+                  Về ROAR Gift Studio
                 </Link>
                 <button
                   type="button"
                   onClick={() => {
                     setIssuedCard(null);
+                    setIssuedToken('');
+                    setIssuedPreviewMeta(null);
                     setVoiceNoteData('');
                     setVoiceDurationSec(0);
                   }}

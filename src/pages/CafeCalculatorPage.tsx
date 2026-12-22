@@ -8,6 +8,7 @@ import { productHasCategory } from '../lib/productCategories';
 import { CafeMarginCalculator } from '../components/CafeMarginCalculator';
 import { CafeDrinkMenuCostingMatrix } from '../components/CafeDrinkMenuCostingMatrix';
 import { VerifiedCafeBadgeStudio } from '../components/VerifiedCafeBadgeStudio';
+import { calculateCoffeeShopEconomics } from '../lib/commercialManagement';
 import { upsertJsonLd } from '../lib/routeSeo';
 
 export const CafeCalculatorPage: React.FC = () => {
@@ -16,6 +17,17 @@ export const CafeCalculatorPage: React.FC = () => {
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
   const [copiedQuote, setCopiedQuote] = useState(false);
+
+  // Transparent break-even planner (D03 — separates ROAR Master Data vs user assumptions)
+  const [selectedBeanSlug, setSelectedBeanSlug] = useState<string>('');
+  const [manualBeanPrice, setManualBeanPrice] = useState<number>(280000);
+  const [useMasterPrice, setUseMasterPrice] = useState<boolean>(true);
+  const [doseGramsPerCup, setDoseGramsPerCup] = useState<number>(18);
+  const [milkAndAddonsVnd, setMilkAndAddonsVnd] = useState<number>(4500);
+  const [packagingCupVnd, setPackagingCupVnd] = useState<number>(1800);
+  const [sellingPricePerCupVnd, setSellingPricePerCupVnd] = useState<number>(29000);
+  const [dailyCupsEstimate, setDailyCupsEstimate] = useState<number>(120);
+  const [monthlyFixedCostVnd, setMonthlyFixedCostVnd] = useState<number>(35000000);
 
   useEffect(() => {
     fetchProductsWithFallback(new URLSearchParams())
@@ -30,6 +42,43 @@ export const CafeCalculatorPage: React.FC = () => {
     if (kgList.length > 0) return kgList.slice(0, 8);
     return products.filter((p) => p.status === 'active' && p.category === 'roasted').slice(0, 6);
   }, [products]);
+
+  const activeMasterBean = useMemo(() => {
+    if (!wholesaleBeans.length) return null;
+    return wholesaleBeans.find((b) => b.slug === selectedBeanSlug) || wholesaleBeans[0];
+  }, [wholesaleBeans, selectedBeanSlug]);
+
+  const masterPricePerKg = useMemo(() => {
+    if (!activeMasterBean) return null;
+    const tiers = activeMasterBean.pricing_tiers || [];
+    const tier20 = tiers.find((x) => x.minKg >= 20)?.priceVnd;
+    return tier20 || tiers[0]?.priceVnd || activeMasterBean.price_vnd || null;
+  }, [activeMasterBean]);
+
+  const economics = useMemo(
+    () =>
+      calculateCoffeeShopEconomics({
+        coffeePricePerKgVnd: useMasterPrice && masterPricePerKg ? masterPricePerKg : manualBeanPrice,
+        coffeePriceSource: useMasterPrice && masterPricePerKg ? 'roar_master_data' : 'user_assumption',
+        doseGramsPerCup,
+        milkAndAddonsVnd,
+        packagingCupVnd,
+        sellingPricePerCupVnd,
+        dailyCupsEstimate,
+        monthlyFixedCostVnd,
+      }),
+    [
+      useMasterPrice,
+      masterPricePerKg,
+      manualBeanPrice,
+      doseGramsPerCup,
+      milkAndAddonsVnd,
+      packagingCupVnd,
+      sellingPricePerCupVnd,
+      dailyCupsEstimate,
+      monthlyFixedCostVnd,
+    ]
+  );
 
   useEffect(() => {
     if (wholesaleBeans.length === 0) return;
@@ -69,9 +118,9 @@ export const CafeCalculatorPage: React.FC = () => {
       ...wholesaleBeans.map((p) => {
         const tiers = p.pricing_tiers || [];
         const p1 = tiers[0]?.priceVnd || p.price_vnd;
-        const p20 = tiers.find((x) => x.minKg >= 20)?.priceVnd || Math.round(p1 * 0.88);
-        const p50 = tiers.find((x) => x.minKg >= 50)?.priceVnd || Math.round(p1 * 0.82);
-        return `• ${p.name_vi}: 1kg ${Math.round(p1).toLocaleString('vi-VN')}₫ | 20kg ${Math.round(p20).toLocaleString('vi-VN')}₫ | 50kg+ ${Math.round(p50).toLocaleString('vi-VN')}₫`;
+        const p20 = tiers.find((x) => x.minKg >= 20)?.priceVnd;
+        const p50 = tiers.find((x) => x.minKg >= 50)?.priceVnd;
+        return `• ${p.name_vi}: 1kg ${Math.round(p1).toLocaleString('vi-VN')}₫ | 20kg ${p20 ? `${Math.round(p20).toLocaleString('vi-VN')}₫` : 'Liên hệ báo giá'} | 50kg+ ${p50 ? `${Math.round(p50).toLocaleString('vi-VN')}₫` : 'Liên hệ báo giá'}`;
       }),
       '---',
       '🎁 Đăng ký Bộ 3 Mẫu Thử 200g test trực tiếp trên máy quán: https://roarcoffee.vn/mau-thu-quan-cafe',
@@ -182,10 +231,11 @@ export const CafeCalculatorPage: React.FC = () => {
                 {wholesaleBeans.map((p) => {
                   const tiers = p.pricing_tiers || [];
                   const t1 = tiers[0]?.priceVnd || p.price_vnd;
-                  const t5 = tiers.find((x) => x.minKg >= 5)?.priceVnd || Math.round(t1 * 0.94);
-                  const t20 = tiers.find((x) => x.minKg >= 20)?.priceVnd || Math.round(t1 * 0.88);
-                  const t50 = tiers.find((x) => x.minKg >= 50)?.priceVnd || Math.round(t1 * 0.83);
-                  const t100 = tiers.find((x) => x.minKg >= 100)?.priceVnd || Math.round(t1 * 0.78);
+                  const t5 = tiers.find((x) => x.minKg >= 5)?.priceVnd;
+                  const t20 = tiers.find((x) => x.minKg >= 20)?.priceVnd;
+                  const t50 = tiers.find((x) => x.minKg >= 50)?.priceVnd;
+                  const t100 = tiers.find((x) => x.minKg >= 100)?.priceVnd;
+                  const fmtTier = (val?: number) => (val ? formatPrice(val) : t('Liên hệ', 'Quote'));
                   return (
                     <tr key={p.id} className="hover:bg-[#F8F5EF]/70 dark:hover:bg-[#0E1512]/70 transition-colors">
                       <td className="py-2.5 pr-3">
@@ -198,13 +248,13 @@ export const CafeCalculatorPage: React.FC = () => {
                         <p className="text-[10.5px] text-[#202020]/55 dark:text-[#F1EFEA]/55">{p.sku}</p>
                       </td>
                       <td className="py-2.5 px-2.5 font-mono text-right tabular-nums">{formatPrice(t1)}</td>
-                      <td className="py-2.5 px-2.5 font-mono text-right tabular-nums">{formatPrice(t5)}</td>
-                      <td className="py-2.5 px-2.5 font-mono text-right tabular-nums font-semibold">{formatPrice(t20)}</td>
+                      <td className="py-2.5 px-2.5 font-mono text-right tabular-nums">{fmtTier(t5)}</td>
+                      <td className="py-2.5 px-2.5 font-mono text-right tabular-nums font-semibold">{fmtTier(t20)}</td>
                       <td className="py-2.5 px-2.5 font-mono text-right tabular-nums font-bold text-[#00552B] dark:text-[#C6A667]">
-                        {formatPrice(t50)}
+                        {fmtTier(t50)}
                       </td>
                       <td className="py-2.5 pl-2.5 font-mono text-right tabular-nums font-extrabold text-[#00552B] dark:text-[#E6CB8A]">
-                        {formatPrice(t100)}
+                        {fmtTier(t100)}
                       </td>
                     </tr>
                   );
@@ -212,6 +262,12 @@ export const CafeCalculatorPage: React.FC = () => {
               </tbody>
             </table>
           </div>
+          <p className="text-[11px] text-[#202020]/60 dark:text-[#F1EFEA]/60">
+            {t(
+              'Chỉ hiển thị đơn giá đã có bậc giá phê duyệt trong Master Data; các bậc ghi “Liên hệ” sẽ được báo giá riêng theo hợp đồng & sản lượng cam kết.',
+              'Only Master Data approved tiers display numeric rates; “Quote” tiers require an approved contract price list.'
+            )}
+          </p>
         </section>
       )}
 
@@ -222,6 +278,159 @@ export const CafeCalculatorPage: React.FC = () => {
       ) : (
         <CafeMarginCalculator products={products} standalone />
       )}
+
+      {/* Transparent Unit Economics & Break-Even Planner (D03) */}
+      <section className="rounded-2xl bg-white dark:bg-[#16221C] border border-[#00552B]/20 dark:border-[#C6A667]/25 p-5 sm:p-6 space-y-5">
+        <div className="flex flex-wrap items-start justify-between gap-2 border-b border-[#202020]/10 dark:border-white/10 pb-3">
+          <div>
+            <p className="font-mono text-[10px] font-bold uppercase tracking-[0.16em] text-[#00552B] dark:text-[#C6A667]">
+              {t('Hoạch định điểm hòa vốn · Tách biệt Master Data & Giả định tự nhập', 'Break-Even Planner · Master Data vs User Assumptions')}
+            </p>
+            <h2 className="text-lg font-bold text-[#202020] dark:text-[#F1EFEA]">
+              {t('Công Cụ Tính Cost Ly & Sản Lượng Hạt Tháng Cho Chủ Quán', 'Cup Cost, Monthly Bean Demand & Break-Even Estimator')}
+            </h2>
+          </div>
+          <label className="inline-flex items-center gap-2 text-xs font-semibold cursor-pointer">
+            <input
+              type="checkbox"
+              checked={useMasterPrice}
+              onChange={(e) => setUseMasterPrice(e.target.checked)}
+              className="accent-[#00552B]"
+            />
+            <span>{t('Lấy giá hạt từ Master Data', 'Use Master Data Bean Price')}</span>
+          </label>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+          <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+            {useMasterPrice && wholesaleBeans.length > 0 ? (
+              <label className="space-y-1 sm:col-span-2">
+                <span className="font-semibold">{t('Chọn dòng hạt (ROAR Master Data)', 'Select Bean (ROAR Master Data)')}</span>
+                <select
+                  value={activeMasterBean?.slug || ''}
+                  onChange={(e) => setSelectedBeanSlug(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg bg-[#F8F5EF] dark:bg-[#0E1512] border border-[#202020]/15 dark:border-white/15"
+                >
+                  {wholesaleBeans.map((b) => (
+                    <option key={b.slug} value={b.slug}>
+                      {b.name_vi} — {formatPrice(b.pricing_tiers?.find((x) => x.minKg >= 20)?.priceVnd || b.price_vnd)}/kg
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : (
+              <label className="space-y-1 sm:col-span-2">
+                <span className="font-semibold">{t('Giá hạt giả định tự nhập (₫/kg)', 'Assumed Bean Price (VND/kg)')}</span>
+                <input
+                  type="number"
+                  min={0}
+                  step={5000}
+                  value={manualBeanPrice}
+                  onChange={(e) => setManualBeanPrice(Number(e.target.value) || 0)}
+                  className="w-full px-3 py-2 rounded-lg bg-[#F8F5EF] dark:bg-[#0E1512] border border-[#202020]/15 dark:border-white/15 font-mono"
+                />
+              </label>
+            )}
+            <label className="space-y-1">
+              <span className="font-semibold">{t('Định lượng cà phê / ly (g)', 'Dose per cup (g)')}</span>
+              <input
+                type="number"
+                min={5}
+                max={40}
+                value={doseGramsPerCup}
+                onChange={(e) => setDoseGramsPerCup(Number(e.target.value) || 18)}
+                className="w-full px-3 py-2 rounded-lg bg-[#F8F5EF] dark:bg-[#0E1512] border border-[#202020]/15 dark:border-white/15 font-mono"
+              />
+            </label>
+            <label className="space-y-1">
+              <span className="font-semibold">{t('Giá bán / ly (₫)', 'Menu Price / cup (VND)')}</span>
+              <input
+                type="number"
+                min={0}
+                step={1000}
+                value={sellingPricePerCupVnd}
+                onChange={(e) => setSellingPricePerCupVnd(Number(e.target.value) || 0)}
+                className="w-full px-3 py-2 rounded-lg bg-[#F8F5EF] dark:bg-[#0E1512] border border-[#202020]/15 dark:border-white/15 font-mono"
+              />
+            </label>
+            <label className="space-y-1">
+              <span className="font-semibold">{t('Sữa, đá, đường / ly (₫)', 'Milk & add-ons / cup (VND)')}</span>
+              <input
+                type="number"
+                min={0}
+                step={500}
+                value={milkAndAddonsVnd}
+                onChange={(e) => setMilkAndAddonsVnd(Number(e.target.value) || 0)}
+                className="w-full px-3 py-2 rounded-lg bg-[#F8F5EF] dark:bg-[#0E1512] border border-[#202020]/15 dark:border-white/15 font-mono"
+              />
+            </label>
+            <label className="space-y-1">
+              <span className="font-semibold">{t('Ly, nắp, ống hút / ly (₫)', 'Cup & packaging (VND)')}</span>
+              <input
+                type="number"
+                min={0}
+                step={500}
+                value={packagingCupVnd}
+                onChange={(e) => setPackagingCupVnd(Number(e.target.value) || 0)}
+                className="w-full px-3 py-2 rounded-lg bg-[#F8F5EF] dark:bg-[#0E1512] border border-[#202020]/15 dark:border-white/15 font-mono"
+              />
+            </label>
+            <label className="space-y-1">
+              <span className="font-semibold">{t('Sản lượng dự kiến (ly/ngày)', 'Est. cups/day')}</span>
+              <input
+                type="number"
+                min={0}
+                value={dailyCupsEstimate}
+                onChange={(e) => setDailyCupsEstimate(Number(e.target.value) || 0)}
+                className="w-full px-3 py-2 rounded-lg bg-[#F8F5EF] dark:bg-[#0E1512] border border-[#202020]/15 dark:border-white/15 font-mono"
+              />
+            </label>
+            <label className="space-y-1">
+              <span className="font-semibold">{t('Chi phí cố định / tháng (₫)', 'Monthly fixed cost (VND)')}</span>
+              <input
+                type="number"
+                min={0}
+                step={1000000}
+                value={monthlyFixedCostVnd}
+                onChange={(e) => setMonthlyFixedCostVnd(Number(e.target.value) || 0)}
+                className="w-full px-3 py-2 rounded-lg bg-[#F8F5EF] dark:bg-[#0E1512] border border-[#202020]/15 dark:border-white/15 font-mono"
+              />
+            </label>
+          </div>
+
+          <div className="lg:col-span-5 rounded-xl bg-[#F8F5EF] dark:bg-[#0E1512] p-4 space-y-2.5 text-xs tabular-nums">
+            <div className="flex justify-between">
+              <span className="text-[#202020]/70 dark:text-white/70">{t('Chi phí hạt cà phê / ly', 'Coffee cost / cup')}</span>
+              <span className="font-bold">{formatPrice(economics.coffeeCostPerCupVnd)}</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-[#202020]/70 dark:text-white/70">{t('Tổng giá vốn trực tiếp / ly', 'Total direct cost / cup')}</span>
+              <span className="font-bold">{formatPrice(economics.totalDirectCostPerCupVnd)}</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-[#202020]/70 dark:text-white/70">{t('Lãi gộp ước tính / ly', 'Est. gross profit / cup')}</span>
+              <span className="font-bold text-[#00552B] dark:text-[#7CE0AD]">
+                {formatPrice(economics.grossProfitPerCupVnd)} ({economics.grossMarginPct}%)
+              </span>
+            </div>
+            <div className="flex justify-between pt-2 border-t border-[#202020]/10 dark:border-white/10">
+              <span className="text-[#202020]/70 dark:text-white/70">{t('Nhu cầu hạt dự kiến / tháng', 'Monthly bean demand')}</span>
+              <span className="font-bold">{economics.monthlyCoffeeKgDemand} kg</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-[#202020]/70 dark:text-white/70">{t('Điểm hòa vốn', 'Break-even volume')}</span>
+              <span className="font-bold text-[#00552B] dark:text-[#C6A667]">
+                {economics.breakEvenCupsPerDay !== null
+                  ? `${economics.breakEvenCupsPerDay} ly/ngày (${economics.breakEvenCupsPerMonth} ly/tháng)`
+                  : '—'}
+              </span>
+            </div>
+            <p className="text-[11px] leading-relaxed text-amber-800 dark:text-amber-300 bg-amber-50/70 dark:bg-amber-950/30 rounded-lg p-2.5 mt-2">
+              {economics.disclaimerVi}
+            </p>
+          </div>
+        </div>
+      </section>
 
       {/* Drink-by-Drink Menu Costing & Daily Break-Even Matrix */}
       <CafeDrinkMenuCostingMatrix />
