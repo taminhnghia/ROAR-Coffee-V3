@@ -315,10 +315,9 @@ test('Alpha 5 Integrity: B01–B05 (canonical parity, no spoofed role/tenant/cre
       if (prevKey) process.env.GEMINI_API_KEY = prevKey;
     }
 
-    // C04: Digital gift card privacy redaction
-    const issueMod = await import('../api/gift/digital-cards/issue.ts');
-    const lookupMod = await import('../api/gift/digital-cards/lookup.ts');
-    const callFn = async (fn: (req: any, res: any) => unknown, body: unknown) => {
+    // B03 (hardened from alpha5 C04): Digital gift card 128-bit token separation & non-email-only auth
+    const giftMod = await import('../api/gift/digital-cards.ts');
+    const callFn = async (url: string, body: unknown) => {
       let out = '';
       const res = {
         statusCode: 200,
@@ -327,28 +326,48 @@ test('Alpha 5 Integrity: B01–B05 (canonical parity, no spoofed role/tenant/cre
           if (c) out += c.toString();
         },
       };
-      await fn({ method: 'POST', headers: { 'x-forwarded-for': '127.0.0.1' }, socket: { remoteAddress: '127.0.0.1' }, body, on() {} }, res);
+      await giftMod.default(
+        { method: 'POST', url, headers: { 'x-forwarded-for': '127.0.0.1' }, socket: { remoteAddress: '127.0.0.1' }, body, on() {} } as any,
+        res as any
+      );
       return { status: res.statusCode, json: JSON.parse(out) as Record<string, any> };
     };
-    const issued = await callFn(issueMod.default, {
+    const issued = await callFn('/api/gift/digital-cards?action=issue', {
       recipientName: 'Minh',
       recipientEmail: 'minh.secret@example.com',
       amountVnd: 200000,
       voiceNoteData: 'data:audio/webm;base64,AAAA',
     });
     assert.equal(issued.status, 201);
+    assert.equal(issued.json.hasPaymentValue, false);
+    assert.equal(issued.json.tokenEntropyBits, 128);
     const code = issued.json.card.card_code;
+    const token = issued.json.accessToken as string;
+    assert.ok(token && token.length === 32);
 
-    const publicLookup = await callFn(lookupMod.default, { cardCode: code });
+    const publicLookup = await callFn('/api/gift/digital-cards?action=lookup', { cardCode: code });
     assert.equal(publicLookup.status, 200);
-    assert.equal(publicLookup.json.contactVerified, false);
+    assert.equal(publicLookup.json.tokenAuthorized, false);
     assert.equal(publicLookup.json.card.voice_note_data, undefined, 'Voice note must be redacted on unverified lookup');
     assert.ok(String(publicLookup.json.card.recipient_email).includes('***'), 'Email must be masked');
 
-    const verifiedLookup = await callFn(lookupMod.default, { cardCode: code, verifyContact: 'minh.secret@example.com' });
-    assert.equal(verifiedLookup.status, 200);
-    assert.equal(verifiedLookup.json.contactVerified, true);
-    assert.ok(verifiedLookup.json.card.voice_note_data, 'Verified recipient can access voice note');
+    // Matching email alone MUST NOT bypass 128-bit accessToken auth
+    const emailOnlyLookup = await callFn('/api/gift/digital-cards?action=lookup', {
+      cardCode: code,
+      verifyContact: 'minh.secret@example.com',
+    });
+    assert.equal(emailOnlyLookup.status, 200);
+    assert.equal(emailOnlyLookup.json.tokenAuthorized, false);
+    assert.equal(emailOnlyLookup.json.card.voice_note_data, undefined);
+
+    const tokenLookup = await callFn('/api/gift/digital-cards?action=lookup', { cardCode: code, accessToken: token });
+    assert.equal(tokenLookup.status, 200);
+    assert.equal(tokenLookup.json.tokenAuthorized, true);
+    assert.ok(tokenLookup.json.card.voice_note_data, 'Valid 128-bit accessToken unlocks voice note');
+
+    const revoked = await callFn('/api/gift/digital-cards?action=revoke', { cardCode: code, accessToken: token });
+    assert.equal(revoked.status, 200);
+    assert.equal(revoked.json.status, 'revoked');
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));
     db.close();

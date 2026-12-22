@@ -414,15 +414,21 @@ export function registerAlpha3StableRoutes(app: express.Express, deps: RegisterA
       res.status(200).json({
         ok: integrity === 'ok' && consistency.ok,
         version: APP_VERSION,
+        gitCommit: process.env.VERCEL_GIT_COMMIT_SHA || process.env.GITHUB_SHA || 'unavailable_no_git_in_sandbox',
         platform: mode.deploymentPlatform,
         dataMode: mode.storageEngine,
         operatingMode: mode,
+        productionActivationLocked: true,
+        productionReady: false,
         statusMatrix: {
           frontendSpa: 'active',
           expressBackend: 'active',
           sqliteIntegrity: integrity,
           sqliteTables: tableCount,
-          firebaseConfigured: Boolean(String(process.env.VITE_FIREBASE_PROJECT_ID || '').trim()),
+          firebaseConfigured: Boolean(
+            String(process.env.VITE_FIREBASE_PROJECT_ID || '').trim() ||
+            fs.existsSync(path.resolve('firebase-applet-config.json'))
+          ),
           aiGeminiConfigured: Boolean(String(process.env.GEMINI_API_KEY || '').trim()),
         },
         commercialTransactionsAllowed: mode.commercialTransactionsAllowed,
@@ -432,16 +438,27 @@ export function registerAlpha3StableRoutes(app: express.Express, deps: RegisterA
         },
         consistency,
         missingConfig,
+        deferredServices: [
+          'PostgreSQL / Supabase',
+          'Redis',
+          'Railway / Render / Cloud Run',
+          'Cloudflare R2 / AWS S3',
+          'Sentry / Resend',
+          'Live Payment Gateway',
+          'External Social Automation (n8n/Postiz/Socivi)',
+          'External NEXO ERP / VinaOffice',
+        ],
         featureAvailability: {
           staticContentAndCatalog: 'full_on_vercel_and_node',
           sqliteErpAndTransactions: mode.deploymentPlatform === 'vercel' ? 'node_persistent_required' : 'active_preview',
-          digitalGiftCards: 'preview_ephemeral_only',
+          digitalGiftCards: 'preview_ephemeral_token_hardened',
           aiCopilot: String(process.env.GEMINI_API_KEY || '').trim() ? 'enabled_read_propose_only' : 'fallback_no_key',
           realPaymentsAndTax: 'disabled_deferred',
         },
         dependencyAuditSummary: {
           directVulnerableXlsxRemoved: true,
-          note: 'Xem docs/ROAR_V4_PRODUCTION_READINESS.md để biết chi tiết cảnh báo transitive dependencies.',
+          remainingTransitiveAdvisories: 13,
+          note: 'Xem docs/ROAR_V4_DEPENDENCY_AUDIT.md để biết chi tiết từng advisory (1 critical Windows-only, 7 high, 4 moderate, 1 low).',
         },
         checkedAt: new Date().toISOString(),
       });
@@ -491,7 +508,10 @@ export function registerAlpha3StableRoutes(app: express.Express, deps: RegisterA
       const orderNumber = String(req.params.orderCode || '').trim();
       const lifecycle = getOrCreateOrderLifecycle(db, orderNumber);
       const scope = getCallerScope(db, req);
-      if (!scope.isSuperAdmin && (lifecycle.tenantId !== scope.tenantId && lifecycle.tenantId !== 'roar-vn' || lifecycle.companyId !== scope.companyId)) {
+      if (
+        !scope.isSuperAdmin &&
+        (lifecycle.tenantId !== scope.tenantId || lifecycle.companyId !== scope.companyId)
+      ) {
         throw new ForbiddenScopeError('Không được phép xem đơn hàng thuộc tenant/công ty khác.');
       }
       const payment = getOrderPaymentSummary(db, orderNumber);
@@ -538,6 +558,15 @@ export function registerAlpha3StableRoutes(app: express.Express, deps: RegisterA
 
   app.post('/api/erp/inventory/adjust', requireGranularPermission(db, 'adjust_stock'), (req: AuthedRequest, res) => {
     try {
+      const scope = getCallerScope(db, req);
+      const reqCompany = req.headers['x-company-id'] || req.body?.companyId;
+      if (!scope.isSuperAdmin && reqCompany && String(reqCompany) !== scope.companyId) {
+        throw new ForbiddenScopeError('Không được phép điều chỉnh tồn kho của công ty khác.');
+      }
+      const reqTenant = req.headers['x-tenant-id'] || req.body?.tenantId;
+      if (!scope.isSuperAdmin && reqTenant && String(reqTenant) !== scope.tenantId) {
+        throw new ForbiddenScopeError('Không được phép điều chỉnh tồn kho của tenant khác.');
+      }
       const result = adjustInventoryPosition(db, {
         sku: String(req.body?.sku || ''),
         warehouseId: req.body?.warehouseId,
@@ -583,10 +612,17 @@ export function registerAlpha3StableRoutes(app: express.Express, deps: RegisterA
   // B03: Approved & Versioned Price Lists and Trade Policies (requires manage_price_list)
   app.get('/api/erp/price-lists', requireGranularPermission(db, 'manage_price_list'), (req: AuthedRequest, res) => {
     const scope = getCallerScope(db, req);
-    const lists = scope.isSuperAdmin
+    const lists = (scope.isSuperAdmin
       ? db.prepare('SELECT * FROM roar_price_lists ORDER BY id DESC').all()
-      : db.prepare('SELECT * FROM roar_price_lists WHERE tenant_id = ? AND company_id = ? ORDER BY id DESC').all(scope.tenantId, scope.companyId);
-    const items = db.prepare('SELECT * FROM roar_price_list_items ORDER BY price_list_id DESC, min_qty ASC').all();
+      : db.prepare('SELECT * FROM roar_price_lists WHERE tenant_id = ? AND company_id = ? ORDER BY id DESC').all(scope.tenantId, scope.companyId)) as Array<{ id: number }>;
+    const allowedIds = lists.map((row) => Number(row.id)).filter((id) => Number.isFinite(id) && id > 0);
+    const items = allowedIds.length === 0
+      ? []
+      : db
+          .prepare(
+            `SELECT * FROM roar_price_list_items WHERE price_list_id IN (${allowedIds.map(() => '?').join(',')}) ORDER BY price_list_id DESC, min_qty ASC`
+          )
+          .all(...allowedIds);
     res.status(200).json({ ok: true, priceLists: lists, items });
   });
 

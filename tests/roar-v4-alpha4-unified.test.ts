@@ -448,8 +448,7 @@ test('Alpha 4 Unified Operations: real HTTP end-to-end matrix (idempotency 409, 
 
 test('Vercel First policy: serverless operating-mode, health, and gift-card APIs stay honest and leak no secrets', async () => {
   const healthMod = await import('../api/health.ts');
-  const modeMod = await import('../api/system/operating-mode.ts');
-  const giftMod = await import('../api/gift/digital-cards/issue.ts');
+  const giftMod = await import('../api/gift/digital-cards.ts');
 
   const call = async (fn: (req: any, res: any) => unknown, method: string, url: string, body?: unknown) => {
     let out = '';
@@ -468,7 +467,7 @@ test('Vercel First policy: serverless operating-mode, health, and gift-card APIs
   assert.equal(health.status, 200);
   assert.equal(health.json.commercialTransactionsAllowed, false);
 
-  const mode = await call(modeMod.default, 'GET', '/api/system/operating-mode');
+  const mode = await call(healthMod.default, 'GET', '/api/health?view=operating-mode');
   assert.equal(mode.status, 200);
   assert.equal(mode.json.mode, 'preview');
   assert.equal(mode.json.deploymentPlatform, 'vercel');
@@ -476,12 +475,13 @@ test('Vercel First policy: serverless operating-mode, health, and gift-card APIs
   assert.equal(mode.json.commercialTransactionsAllowed, false);
   assert.equal(mode.json.AUTH_SECRET, undefined);
 
-  const gift = await call(giftMod.default, 'POST', '/api/gift/digital-cards/issue', {
+  const gift = await call(giftMod.default, 'POST', '/api/gift/digital-cards?action=issue', {
     recipientName: 'Khách Preview',
     amountVnd: 200000,
   });
   assert.equal(gift.status, 201);
   assert.equal(gift.json.previewMode, true);
   assert.equal(gift.json.persistent, false);
+  assert.equal(gift.json.hasPaymentValue, false);
   assert.equal(gift.json.commercialTransaction, false);
 });

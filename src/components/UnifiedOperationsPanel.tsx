@@ -17,6 +17,13 @@ import {
   Sparkles,
   X,
 } from 'lucide-react';
+import { COMMERCIAL_CHANNELS } from '../lib/commercialManagement';
+import {
+  ROAR_AI_COMMAND_MODES,
+  SOCIAL_OS_CHANNELS,
+  SOCIAL_OS_SERIES,
+  VERIFIED_DAM_CATALOG,
+} from '../lib/digitalEcosystemRegistry';
 
 interface UnifiedOperationsPanelProps {
   open: boolean;
@@ -1024,9 +1031,24 @@ export const UnifiedOperationsPanel: React.FC<UnifiedOperationsPanelProps> = ({ 
                 <div className="p-8 text-center text-xs text-slate-500">Đang kiểm tra sức khỏe hệ thống...</div>
               ) : (
                 <>
+                  <div className="rounded-xl border border-emerald-300 dark:border-emerald-700/50 bg-emerald-50/70 dark:bg-emerald-950/30 p-3.5 text-xs flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <div className="font-bold text-emerald-950 dark:text-emerald-200">
+                        Production Activation Center — Đang khóa mặc định (Read-Only)
+                      </div>
+                      <div className="text-[11px] text-emerald-800 dark:text-emerald-300 mt-0.5">
+                        Không cho phép kích hoạt giao dịch thương mại thật chỉ bằng thao tác client-side. Git commit:{' '}
+                        <span className="font-mono">{String(healthCenter.gitCommit || 'unavailable')}</span>
+                      </div>
+                    </div>
+                    <span className="px-2.5 py-1 rounded bg-emerald-900 text-amber-200 text-[10px] font-bold uppercase tracking-wider">
+                      Locked · RC1
+                    </span>
+                  </div>
+
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
                     <div className="rounded-xl border border-slate-200 dark:border-[#243830] bg-white dark:bg-[#14221C] p-3.5">
-                      <div className="text-[11px] font-semibold uppercase text-slate-500">Phiên bản & Nền tảng</div>
+                      <div className="text-[11px] font-semibold uppercase text-slate-500">Phiên bản &amp; Nền tảng</div>
                       <div className="mt-1 text-sm font-bold text-[#00552B] dark:text-[#C6A667]">{healthCenter.version}</div>
                       <div className="mt-1 text-slate-500">Platform: {healthCenter.platform} · Chế độ: {healthCenter.dataMode}</div>
                     </div>
@@ -1041,7 +1063,27 @@ export const UnifiedOperationsPanel: React.FC<UnifiedOperationsPanelProps> = ({ 
                         <div>SQLite: <strong>{String(healthCenter.statusMatrix?.sqliteIntegrity).toUpperCase()}</strong> ({healthCenter.statusMatrix?.sqliteTables} bảng)</div>
                         <div>Firebase: <strong>{healthCenter.statusMatrix?.firebaseConfigured ? 'Đã cấu hình' : 'Chưa cấu hình biến môi trường'}</strong></div>
                         <div>Gemini AI: <strong>{healthCenter.statusMatrix?.aiGeminiConfigured ? 'Đã cấu hình (Read/Propose)' : 'Chưa có key (Fallback)'}</strong></div>
+                        <div>Vercel Functions: <strong>11 / 12 (Hobby Cap)</strong></div>
                       </div>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+                    <div className="rounded-xl border border-slate-200 dark:border-[#243830] bg-white dark:bg-[#14221C] p-3">
+                      <div className="text-[10px] uppercase text-slate-500">Kênh thương mại</div>
+                      <div className="mt-0.5 text-lg font-bold tabular-nums text-[#00552B] dark:text-[#C6A667]">{COMMERCIAL_CHANNELS.length}</div>
+                    </div>
+                    <div className="rounded-xl border border-slate-200 dark:border-[#243830] bg-white dark:bg-[#14221C] p-3">
+                      <div className="text-[10px] uppercase text-slate-500">Social OS</div>
+                      <div className="mt-0.5 text-lg font-bold tabular-nums text-[#00552B] dark:text-[#C6A667]">{SOCIAL_OS_CHANNELS.length} kênh · {SOCIAL_OS_SERIES.length} series</div>
+                    </div>
+                    <div className="rounded-xl border border-slate-200 dark:border-[#243830] bg-white dark:bg-[#14221C] p-3">
+                      <div className="text-[10px] uppercase text-slate-500">DAM đã duyệt</div>
+                      <div className="mt-0.5 text-lg font-bold tabular-nums text-[#00552B] dark:text-[#C6A667]">{VERIFIED_DAM_CATALOG.length} asset</div>
+                    </div>
+                    <div className="rounded-xl border border-slate-200 dark:border-[#243830] bg-white dark:bg-[#14221C] p-3">
+                      <div className="text-[10px] uppercase text-slate-500">AI Command Center</div>
+                      <div className="mt-0.5 text-lg font-bold tabular-nums text-[#00552B] dark:text-[#C6A667]">{ROAR_AI_COMMAND_MODES.length} chế độ (RO)</div>
                     </div>
                   </div>
 
@@ -1051,6 +1093,17 @@ export const UnifiedOperationsPanel: React.FC<UnifiedOperationsPanelProps> = ({ 
                       <ul className="list-disc pl-5 space-y-0.5">
                         {healthCenter.missingConfig.map((m: string) => <li key={m}>{m}</li>)}
                       </ul>
+                    </div>
+                  )}
+
+                  {Array.isArray(healthCenter.deferredServices) && healthCenter.deferredServices.length > 0 && (
+                    <div className="rounded-xl border border-slate-200 dark:border-[#243830] bg-white dark:bg-[#14221C] p-3.5 text-xs">
+                      <div className="font-bold mb-1.5">Dịch vụ hạ tầng đang hoãn triển khai (Deferred — Chi phí 0):</div>
+                      <div className="flex flex-wrap gap-1.5 text-[11px] text-slate-600 dark:text-slate-300">
+                        {healthCenter.deferredServices.map((svc: string) => (
+                          <span key={svc} className="px-2 py-0.5 rounded bg-slate-100 dark:bg-[#0F1915]">{svc}</span>
+                        ))}
+                      </div>
                     </div>
                   )}
 

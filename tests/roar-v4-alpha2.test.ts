@@ -27,7 +27,7 @@ import { APP_VERSION } from '../src/lib/appVersion.ts';
 
 test('AC25: version metadata matches package.json', () => {
   const pkg = JSON.parse(fs.readFileSync(path.resolve(process.cwd(), 'package.json'), 'utf8'));
-  assert.match(APP_VERSION, /^4\.0\.0-(alpha|beta)\./);
+  assert.match(APP_VERSION, /^4\.0\.0-(alpha|beta|rc)\./);
   assert.equal(pkg.version, APP_VERSION);
 });
 

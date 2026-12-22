@@ -2,44 +2,52 @@
   "product": "ROAR COFFEE — ROAR DOS",
   "tagline": "ROAR Coffee – Khơi bản lĩnh. Đậm chất riêng.",
   "taglineEn": "Igniting Courage. Defining Character.",
-  "version": "4.0.0-beta.1-pilot",
-  "previousVersion": "4.0.0-alpha.4-unified",
+  "version": "4.0.0-rc.1-vercel",
+  "previousVersion": "4.0.0-beta.1-pilot",
   "milestonesCompletedInRelease": [
-    "4.0.0-alpha.5-integrity",
-    "4.0.0-alpha.6-vercel-stable",
-    "4.0.0-alpha.7-intelligence",
-    "4.0.0-beta.1-pilot"
+    "4.0.0-beta.2-reliability",
+    "4.0.0-beta.3-experience",
+    "4.0.0-beta.4-commercial-management",
+    "4.0.0-beta.5-ecosystem",
+    "4.0.0-rc.1-vercel"
   ],
-  "stage": "beta-pilot",
-  "codename": "Beta 1 Business Pilot (Integrity + Vercel Stable + Intelligence)",
-  "updatedAt": "2026-12-21T11:20:00Z",
+  "stage": "release-candidate",
+  "codename": "RC1 Vercel (Security + Experience + Commercial + Ecosystem)",
+  "updatedAt": "2026-12-22T04:02:24Z",
   "productionReady": false,
+  "productionActivationLocked": true,
   "strategy": "vercel-first-commercial-production-later",
   "vercelFirstPolicy": true,
   "packageManager": "bun",
   "lockfile": "bun.lock",
   "gates": {
-    "ciWorkflowFix": "pass_local_verified_pending_github_push",
-    "betterSqlite3Node22": "pass",
     "typecheck": "pass",
-    "unitAndE2eTests": { "status": "pass", "passed": 27, "total": 27 },
-    "firestoreRulesLint": "pass",
+    "unitAndE2eTests": { "status": "pass", "passed": 32, "total": 32 },
     "viteBuild": "pass",
     "vercelSmokeTest": "pass",
-    "hardcodedPasswordAudit": { "status": "pass", "matches": 0 },
-    "hardcodedB2bDiscountRemoved": true,
-    "xlsxRemoved": true,
-    "dbValidate": { "status": "pass", "integrity": "ok", "foreignKeyViolations": 0, "duplicateSkus": 0 },
-    "dbReconcile": { "status": "pass", "negativeStock": 0, "negativeWallet": 0, "negativePoints": 0, "orphanItems": 0 },
+    "securityHardening": {
+      "status": "pass_verified_controls",
+      "crossTenantLifecycleFixed": true,
+      "priceListItemsTenantScoped": true,
+      "inventoryAdjustTenantChecked": true,
+      "legacyOrderIdempotencyHeaderIgnored": true,
+      "giftCard128BitTokenSeparation": true,
+      "giftCardEmailOnlyBypassBlocked": true
+    },
     "dependencyAudit": {
       "status": "warnings",
       "tool": "bun audit",
-      "total": 14,
+      "total": 13,
       "critical": 1,
       "high": 7,
-      "moderate": 5,
+      "moderate": 4,
       "low": 1,
-      "note": "Direct vulnerable dependency xlsx@0.18.5 removed; remaining advisories are transitive (cross-spawn Windows-only, firebase grpc/ws, exceljs unzipper/uuid/glob/minimatch)."
+      "note": "All 13 advisories are transitive (cross-spawn Windows-only, @grpc/grpc-js, websocket-driver, unzipper, glob, minimatch, uuid). Direct vulnerable dependency xlsx@0.18.5 remains removed. See docs/ROAR_V4_DEPENDENCY_AUDIT.md."
+    },
+    "vercelServerlessCap": {
+      "filesCount": 11,
+      "hobbyLimit": 12,
+      "withinCap": true
     },
     "deferredInfrastructure": true,
     "gitBranchPush": "blocked_no_git_repo_in_sandbox",
@@ -49,24 +57,18 @@
   "dataSnapshot": {
     "sqliteDb": "data/roar_coffee.db",
     "tables": 219,
-    "totalRows": 1688,
-    "masterDataGroupsDocumented": 19,
-    "cockpitGroups": 10,
-    "vercelServerlessFiles": 13,
-    "vercelHobbyFunctionLimitNote": "Vercel Hobby limit is 12 serverless functions per deployment; repo currently has 13 files in api/ (documented in ROAR_V4_VERCEL_COMPATIBILITY_MATRIX.md).",
-    "newIntegrityAndIntelligenceTables": [
-      "roar_price_lists",
-      "roar_price_list_items",
-      "roar_trade_policies",
-      "roar_credit_notes",
-      "roar_aop_targets"
-    ]
+    "pimFamilies": 13,
+    "commercialChannels": 14,
+    "socialOsChannels": 4,
+    "socialOsSeries": 7,
+    "verifiedDamAssets": 9,
+    "aiCommandModesReadOnly": 8,
+    "vercelServerlessFiles": 11
   },
   "requiredOperatorActions": [
-    "Sync workspace to GitHub and verify .github/workflows/roar-dos-ci.yml passes on GitHub Actions",
-    "Note Vercel Hobby 12-function limit vs 13 files in api/ before deploying to a Hobby plan",
-    "Deploy server.ts on Node 22 with persistent disk (ROAR_DATA_DIR) before enabling commercial transactions",
-    "Set AUTH_SECRET (>= 32 random chars), ROAR_ERP_DISABLE_DEMO_SWITCH=true, and optionally GEMINI_API_KEY in production",
-    "Populate approved Price Lists, Trade Policies, AOP Targets, and verified SKU COGS before live commercial operation"
+    "Push workspace to GitHub and verify .github/workflows/roar-dos-ci.yml passes on GitHub Actions",
+    "Deploy to Vercel and verify /api/health, /api/system/operating-mode, and /api/gift/digital-cards/* rewrites live",
+    "Set AUTH_SECRET (>= 32 random chars), ROAR_ERP_DISABLE_DEMO_SWITCH=true, and persistent ROAR_DATA_DIR before enabling commercial transactions",
+    "Populate approved Price Lists, Trade Policies, AOP Targets, and verified SKU COGS before live commercial launch"
   ]
 }

@@ -1,5 +1,30 @@
 # Changelog — ROAR Coffee / ROAR DOS
 
+## [4.0.0-rc.1-vercel] - 2026-12-22 — Mega Master Prompt 07: Security, Experience, Commercial, Ecosystem & Vercel RC1
+*ROAR Coffee – Khơi bản lĩnh. Đậm chất riêng. / Igniting Courage. Defining Character.*
+
+### Beta 2 — Security & Reliability (`4.0.0-beta.2-reliability`)
+- Fixed cross-tenant lifecycle read check (`GET /api/erp/orders/:orderCode/lifecycle`), scoped `GET /api/erp/price-lists` items to authorized list IDs, enforced tenant/company scope checks on `POST /api/erp/inventory/adjust`, and stopped trusting client `x-tenant-id` / `x-company-id` headers in legacy `POST /api/orders` idempotency.
+- Consolidated `api/gift/digital-cards/{issue,lookup}.ts` into `api/gift/digital-cards.ts` and `api/system/operating-mode.ts` into `api/health.ts?view=operating-mode`, reducing Vercel serverless functions from **13 → 11** (within Hobby's **12-function cap**) with backward-compatible `vercel.json` rewrites.
+- Hardened Digital Gift Cards with 128-bit CSPRNG `accessToken` separation (SHA-256 hashed at rest, timing-safe check), non-email-only authentication, expiry, revocation, and explicit `hasPaymentValue: false` disclosure (`src/lib/giftCardPreviewRepository.ts`).
+- Upgraded `src/lib/dataAccessLayer.ts` with typed repository interfaces across all 8 priority domains, 4 runtime adapters, and live capability probing (`probeRuntimeCapabilities`).
+- Documented exact live `bun audit` output (**13 transitive advisories**: 1 critical Windows-only, 7 high, 4 moderate, 1 low) in `docs/ROAR_V4_DEPENDENCY_AUDIT.md`.
+
+### Beta 3 — ROAR Customer Experience (`4.0.0-beta.3-experience`)
+- Created unified `src/lib/roarPim.ts` covering all 13 ROAR product families directly from Master Catalog (`green_bean` marked `inquiry_only`, zero fake stock/reviews).
+- Added reusable collection primitives in `src/components/collection/index.tsx` and connected `RelatedProducts` to `RoastedCollectionLandingPage.tsx` (preserving all 9 exact catalog images, 3×3 layout, and multi-product discount estimator).
+- Added deterministic 10-input rule-based Taste Profile engine (`src/lib/coffeePersonalizationEngine.ts`) requiring no `GEMINI_API_KEY`.
+
+### Beta 4 — Commercial Management (`4.0.0-beta.4-commercial-management`)
+- Created `src/lib/commercialManagement.ts` unifying all 14 sales channels onto the Unified Order Engine, transparent Coffee Shop unit-economics calculator (separating Master Data vs user assumptions), and AOP `plan`/`actual`/`forecast`/`scenario` layer types.
+
+### Beta 5 — Digital Ecosystem (`4.0.0-beta.5-ecosystem`)
+- Created `src/lib/digitalEcosystemRegistry.ts` unifying Social OS (4 channels, 7 series, manual approval enforced), DAM catalog (9 verified official `public/assets/...` files), and 8 RBAC-scoped read-only AI Command Center modes.
+
+### RC 1 — Vercel Release Candidate (`4.0.0-rc.1-vercel`)
+- Upgraded System Health Center tab in `UnifiedOperationsPanel.tsx` into a read-only **Production Activation Center** (`productionActivationLocked: true`, `productionReady: false`, git commit note, Vercel 11/12 cap, deferred services, ecosystem summary).
+- Added `tests/roar-v4-rc1-vercel.test.ts` — full suite passes **32 / 32** tests.
+
 ## [4.0.0-beta.1-pilot] - 2026-12-21 — Mega Upgrade: Integrity + Vercel Stable + Intelligence + Business Pilot
 *ROAR Coffee – Khơi bản lĩnh. Đậm chất riêng. / Igniting Courage. Defining Character.*
 

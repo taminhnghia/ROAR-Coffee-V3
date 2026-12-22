@@ -4004,8 +4004,8 @@ app.post('/api/orders', (req: AuthedRequest, res) => {
   const idemOwnerScope = req.authUser
     ? `user:${req.authUser.userId}`
     : `guest:${String(customerEmail || customerPhone || '').trim().toLowerCase()}`;
-  const idemTenantId = String(req.authUser?.tenantId || req.headers['x-tenant-id'] || 'roar-vn').trim();
-  const idemCompanyId = String(req.authUser?.companyId || req.headers['x-company-id'] || 'roar-hq').trim();
+  const idemTenantId = String(req.authUser?.tenantId || 'roar_default').trim();
+  const idemCompanyId = String(req.authUser?.companyId || 'roar-hq').trim();
   const idemRequestHash = crypto
     .createHash('sha256')
     .update(

@@ -32,6 +32,8 @@ import { resolveMediaUrl } from '../lib/media';
 import { fetchProductsWithFallback } from '../lib/staticFallback';
 import { formatVndNumber } from '../lib/currencyFormat';
 import { resolveVolumeTier, type VolumePriceTier } from '../lib/pricing';
+import { buildPimCatalog, getPimSummaryStats } from '../lib/roarPim';
+import { RelatedProducts } from '../components/collection';
 
 type CoffeeGroupFilter = 'all' | 'ground' | 'espresso' | 'beans_s18' | 'washed_cbu';
 type ProgramTierKey = 'retail' | 'member' | 'combo' | 'horeca';
@@ -632,6 +634,11 @@ export function RoastedCollectionLandingPage() {
       map.set(p.slug, p);
     }
     return map;
+  }, [catalogProducts]);
+
+  const pimFamilyCounts = useMemo(() => {
+    const pimCatalog = buildPimCatalog(catalogProducts);
+    return getPimSummaryStats(pimCatalog).familyCounts;
   }, [catalogProducts]);
 
   const enrichedLines = useMemo(() => {
@@ -1965,6 +1972,9 @@ export function RoastedCollectionLandingPage() {
           </div>
         </RevealBlock>
       </section>
+
+      {/* Reusable C02 component: Unified 13 ROAR PIM product families */}
+      <RelatedProducts familyCounts={pimFamilyCounts} />
     </div>
   );
 }

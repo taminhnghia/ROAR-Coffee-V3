@@ -96,7 +96,10 @@ async function main() {
 
   // 3. Static scan all Vercel serverless files in api/
   const apiFiles = listTsFiles(path.resolve('api'));
-  assert.ok(apiFiles.length >= 13, `Expected >= 13 Vercel API files, found ${apiFiles.length}`);
+  assert.ok(
+    apiFiles.length >= 10 && apiFiles.length <= 12,
+    `Expected 10–12 Vercel API files (Hobby cap = 12), found ${apiFiles.length}`
+  );
   for (const file of apiFiles) {
     const content = fs.readFileSync(file, 'utf8');
     const rel = path.relative(process.cwd(), file);
@@ -105,7 +108,7 @@ async function main() {
     assert.ok(!content.includes('roar_coffee.db'), `${rel} must NOT reference local SQLite DB on Vercel`);
   }
 
-  // 4. Invoke api/health.ts and api/system/operating-mode.ts directly
+  // 4. Invoke consolidated api/health.ts for both health and operating-mode
   const healthMod = await import(pathToFileURL(path.resolve('api/health.ts')).href);
   const hMock = makeMockRes();
   healthMod.default(makeMockReq('GET', '/api/health'), hMock.res);
@@ -114,25 +117,26 @@ async function main() {
   assert.equal(hJson.ok, true);
   assert.equal(hJson.deploymentPlatform, 'vercel');
   assert.equal(hJson.commercialTransactionsAllowed, false);
+  assert.equal(hJson.productionActivationLocked, true);
 
-  const modeMod = await import(pathToFileURL(path.resolve('api/system/operating-mode.ts')).href);
   const mMock = makeMockRes();
-  modeMod.default(makeMockReq('GET', '/api/system/operating-mode'), mMock.res);
+  healthMod.default(makeMockReq('GET', '/api/health?view=operating-mode'), mMock.res);
   assert.equal(mMock.res.statusCode, 200);
   const mJson = mMock.getJson();
   assert.equal(mJson.mode, 'preview');
   assert.equal(mJson.deploymentPlatform, 'vercel');
   assert.equal(mJson.serverlessEphemeralWarning, true);
   assert.equal(mJson.commercialTransactionsAllowed, false);
+  assert.equal(mJson.productionActivationLocked, true);
   assert.equal(mJson.AUTH_SECRET, undefined);
   assert.equal(mJson.GEMINI_API_KEY, undefined);
   assert.equal(mJson.RESEND_API_KEY, undefined);
 
-  // 5. Invoke ephemeral gift card issue API and confirm honest preview disclosure
-  const giftMod = await import(pathToFileURL(path.resolve('api/gift/digital-cards/issue.ts')).href);
+  // 5. Invoke consolidated hardened gift card API and confirm honest preview disclosure + 128-bit token
+  const giftMod = await import(pathToFileURL(path.resolve('api/gift/digital-cards.ts')).href);
   const gMock = makeMockRes();
   await giftMod.default(
-    makeMockReq('POST', '/api/gift/digital-cards/issue', {
+    makeMockReq('POST', '/api/gift/digital-cards?action=issue', {
       recipientName: 'Smoke Test',
       senderName: 'ROAR QA',
       amountVnd: 200000,
@@ -144,13 +148,17 @@ async function main() {
   assert.equal(gJson.ok, true);
   assert.equal(gJson.previewMode, true);
   assert.equal(gJson.persistent, false);
+  assert.equal(gJson.hasPaymentValue, false);
   assert.equal(gJson.commercialTransaction, false);
+  assert.equal(gJson.tokenEntropyBits, 128);
+  assert.ok(typeof gJson.accessToken === 'string' && gJson.accessToken.length === 32);
 
   console.log(
     JSON.stringify(
       {
         ok: true,
         vercelApiFiles: apiFiles.length,
+        withinHobbyCap12: apiFiles.length <= 12,
         distVerified: true,
         healthStatus: hMock.res.statusCode,
         operatingMode: mJson.mode,

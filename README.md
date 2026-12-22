@@ -1,10 +1,10 @@
-# ROAR COFFEE® — ROAR DOS 4.0 (`4.0.0-beta.1-pilot`)
+# ROAR COFFEE® — ROAR DOS 4.0 (`4.0.0-rc.1-vercel`)
 
 > **ROAR Coffee – Khơi bản lĩnh. Đậm chất riêng.** · *Igniting Courage. Defining Character.*
 
 Hệ sinh thái thương mại điện tử song ngữ (Tiếng Việt / English), B2B nhân xanh 27 cấu hình, POS / ERP / CRM / WMS / CMS, Loyalty, Affiliate, Journal, Coffee Lab, Gift Studio, Mini-Games, Nutrition 360, World Menu và SocialFlow.
 
-Phiên bản hiện tại: **`4.0.0-beta.1-pilot`** (*Beta 1 Business Pilot — Business Integrity + Vercel Stable + ROAR Intelligence*, Vercel First, Commercial Production Later).
+Phiên bản hiện tại: **`4.0.0-rc.1-vercel`** (*RC1 Vercel — Security & Reliability + Customer Experience + Commercial Management + Digital Ecosystem*, Vercel First, Commercial Production Later — `productionReady: false`).
 
 ---
 
