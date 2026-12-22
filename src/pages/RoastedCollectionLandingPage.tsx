@@ -9,12 +9,15 @@ import {
   Flame,
   Gift,
   Layers,
+  Minus,
+  Plus,
   ShieldCheck,
   ShoppingBag,
   Sparkles,
   Tag,
   Truck,
   Award,
+  X,
 } from 'lucide-react';
 import heroCollectionImg from '../assets/images/roar_bright_hero_collection_1797855962237.jpg';
 import damPhinBrightImg from '../assets/images/roar_dam_phin_bright_1797855961365.jpg';
@@ -593,9 +596,11 @@ export function RoastedCollectionLandingPage() {
   const [openFaq, setOpenFaq] = useState<number | null>(0);
   const [heroMounted, setHeroMounted] = useState(false);
 
-  // Interactive Savings Estimator state
-  const [calcLineId, setCalcLineId] = useState<string>('espresso-gold');
-  const [calcQty, setCalcQty] = useState<number>(6);
+  // Interactive Multi-Product Savings Estimator state
+  const [calcSelections, setCalcSelections] = useState<Record<string, number>>({
+    'espresso-gold': 3,
+    'robusta-s18': 5,
+  });
   const [calcProgram, setCalcProgram] = useState<ProgramTierKey>('horeca');
 
   // Subtle hero pointer spotlight (compositor-only transform)
@@ -670,57 +675,163 @@ export function RoastedCollectionLandingPage() {
     [enrichedLines, activeCompareId]
   );
 
-  // Calculator math (honest preview of real volume tiers + campaign/member/B2B potential up to 35%)
-  const calcLine = useMemo(
-    () => enrichedLines.find((item) => item.spec.id === calcLineId) || enrichedLines[3],
-    [enrichedLines, calcLineId]
-  );
+  const shortCalcName = (nameVi: string) =>
+    nameVi
+      .replace('Cà phê rang xay / hạt ', '')
+      .replace('Cà phê rang xay ', '')
+      .replace('Cà phê hạt rang ', '')
+      .replace(' (CBU)', ' CBU');
 
-  const safeCalcQty = Math.min(calcQty, calcLine.spec.isBeanKg ? 100 : 20);
-
-  const calcResult = useMemo(() => {
-    const unitBaseVnd = calcLine.basePriceVnd;
-    const grossVnd = unitBaseVnd * safeCalcQty;
-
-    // Built-in catalog volume discount
-    let volumePct = 0;
-    if (calcLine.spec.isBeanKg && calcLine.pricingTiers.length > 0) {
-      const tier = resolveVolumeTier(calcLine.pricingTiers, safeCalcQty);
-      if (tier && unitBaseVnd > 0) {
-        volumePct = Math.round(((unitBaseVnd - tier.priceVnd) / unitBaseVnd) * 1000) / 10;
+  const toggleCalcProduct = (lineId: string) => {
+    const spec = FEATURED_LINES.find((s) => s.id === lineId);
+    const defaultQty = spec?.category === 'green_bean' ? 1 : spec?.isBeanKg ? 5 : 3;
+    setCalcSelections((prev) => {
+      if (prev[lineId] !== undefined) {
+        const next = { ...prev };
+        delete next[lineId];
+        return next;
       }
-    } else {
-      if (safeCalcQty >= 10) volumePct = 15;
-      else if (safeCalcQty >= 5) volumePct = 10;
-      else if (safeCalcQty >= 3) volumePct = 5;
+      return { ...prev, [lineId]: defaultQty };
+    });
+  };
+
+  const updateCalcItemQty = (lineId: string, nextQty: number) => {
+    const spec = FEATURED_LINES.find((s) => s.id === lineId);
+    const maxQty = spec?.isBeanKg || spec?.category === 'green_bean' ? 100 : 50;
+    const clamped = Math.max(1, Math.min(maxQty, Math.floor(Number.isFinite(nextQty) ? nextQty : 1)));
+    setCalcSelections((prev) => {
+      if (prev[lineId] === undefined) return prev;
+      return { ...prev, [lineId]: clamped };
+    });
+  };
+
+  const clearCalcSelections = () => setCalcSelections({});
+
+  const selectAllCalcProducts = () => {
+    const next: Record<string, number> = {};
+    for (const line of enrichedLines) {
+      next[line.spec.id] =
+        calcSelections[line.spec.id] ?? (line.spec.category === 'green_bean' ? 1 : line.spec.isBeanKg ? 2 : 2);
     }
+    setCalcSelections(next);
+  };
+
+  // Multi-product calculator math (honest preview of real volume tiers + campaign/member/B2B potential up to 35%)
+  const calcResult = useMemo(() => {
+    const items = enrichedLines
+      .filter((line) => calcSelections[line.spec.id] !== undefined)
+      .map((line) => {
+        const isGreenKg = line.spec.category === 'green_bean';
+        const isBeanKg = Boolean(line.spec.isBeanKg);
+        const maxQty = isBeanKg || isGreenKg ? 100 : 50;
+        const unitLabel = isBeanKg || isGreenKg ? 'kg' : 'gói';
+        const qty = Math.max(1, Math.min(maxQty, Math.floor(calcSelections[line.spec.id] || 1)));
+
+        // Match the exact cart variant used when adding from the estimator
+        let cartVariant: ProductVariant = line.variants[0];
+        if (isGreenKg) {
+          cartVariant =
+            qty >= 30
+              ? line.variants.find((v) => v.label.includes('30kg')) || line.variants[1] || line.variants[0]
+              : line.variants[0];
+        } else if (!isBeanKg) {
+          const selectedIdx = selectedVariantMap[line.spec.id] ?? 0;
+          cartVariant = line.variants[selectedIdx] || line.variants[0];
+        }
+
+        const unitBaseVnd = isBeanKg ? line.basePriceVnd : (cartVariant?.priceVnd ?? line.basePriceVnd);
+        const grossVnd = unitBaseVnd * qty;
+
+        let volumePct = 0;
+        let volumeSaveVnd = 0;
+        let tierNote = '';
+        if (isBeanKg && line.pricingTiers.length > 0) {
+          const tier = resolveVolumeTier(line.pricingTiers, qty);
+          if (tier && unitBaseVnd > 0 && tier.priceVnd < unitBaseVnd) {
+            volumePct = Math.round(((unitBaseVnd - tier.priceVnd) / unitBaseVnd) * 1000) / 10;
+            volumeSaveVnd = Math.max(0, (unitBaseVnd - tier.priceVnd) * qty);
+            tierNote = tier.labelVi;
+          }
+        } else if (isGreenKg) {
+          if (qty >= 30) tierNote = 'Giá bao sỉ ≥30kg';
+          else tierNote = 'Mẫu 1kg';
+        } else {
+          if (qty >= 10) volumePct = 15;
+          else if (qty >= 5) volumePct = 10;
+          else if (qty >= 3) volumePct = 5;
+          volumeSaveVnd = Math.round((grossVnd * volumePct) / 100);
+          if (volumePct > 0) tierNote = `Bậc ${qty} gói`;
+        }
+
+        return {
+          line,
+          qty,
+          maxQty,
+          unitLabel,
+          isGreenKg,
+          isBeanKg,
+          cartVariant,
+          unitBaseVnd,
+          grossVnd,
+          volumePct,
+          volumeSaveVnd,
+          tierNote,
+        };
+      });
+
+    const grossVnd = items.reduce((sum, item) => sum + item.grossVnd, 0);
+    const totalVolumeSaveVnd = items.reduce((sum, item) => sum + item.volumeSaveVnd, 0);
+    const volumePct = grossVnd > 0 ? Math.round((totalVolumeSaveVnd / grossVnd) * 1000) / 10 : 0;
+
+    const totalKg = items
+      .filter((i) => i.unitLabel === 'kg')
+      .reduce((sum, i) => sum + i.qty, 0);
+    const totalPacks = items
+      .filter((i) => i.unitLabel === 'gói')
+      .reduce((sum, i) => sum + i.qty, 0);
+
+    const hasEspresso = items.some((i) => i.line.spec.id === 'espresso' || i.line.spec.id === 'espresso-gold');
+    const hasOnlyGroundPacks = items.length > 0 && items.every((i) => !i.isBeanKg && !i.isGreenKg);
 
     // Program campaign uplift (capped realistically at 35% total)
     let programLabel = 'Khách lẻ';
     let voucherSuggestion = 'ROARCOMBO12';
     let extraCampaignPct = 0;
-    if (calcProgram === 'member') {
-      programLabel = 'Thành viên ROAR';
-      voucherSuggestion = 'THANHVIEN15';
-      extraCampaignPct = 10;
-    } else if (calcProgram === 'combo') {
-      programLabel = 'Combo Doanh nghiệp';
-      voucherSuggestion = 'DOANHGIA12';
-      extraCampaignPct = 12;
-    } else if (calcProgram === 'horeca') {
-      programLabel = 'Đối tác Quán / HORECA';
-      voucherSuggestion = 'DOANHGIA12';
-      extraCampaignPct = calcLine.spec.isBeanKg ? 15 : 18;
-    } else if (calcLine.spec.id === 'espresso' || calcLine.spec.id === 'espresso-gold') {
-      voucherSuggestion = 'ROARESPRESSO50';
-      extraCampaignPct = 5;
+
+    if (items.length > 0) {
+      if (calcProgram === 'member') {
+        programLabel = 'Thành viên ROAR';
+        voucherSuggestion = 'THANHVIEN15';
+        extraCampaignPct = 10;
+      } else if (calcProgram === 'combo') {
+        programLabel = 'Combo Doanh nghiệp';
+        voucherSuggestion = 'DOANHGIA12';
+        extraCampaignPct = 12;
+      } else if (calcProgram === 'horeca') {
+        programLabel = 'Đối tác Quán / HORECA';
+        voucherSuggestion = 'DOANHGIA12';
+        extraCampaignPct = hasOnlyGroundPacks ? 18 : 15;
+      } else if (grossVnd >= 1000000) {
+        voucherSuggestion = 'DOANHGIA12';
+        extraCampaignPct = 12;
+      } else if (hasEspresso) {
+        voucherSuggestion = 'ROARESPRESSO50';
+        extraCampaignPct = 5;
+      } else if (grossVnd >= 400000) {
+        voucherSuggestion = 'ROARCOMBO12';
+        extraCampaignPct = 5;
+      }
     }
 
-    const totalDiscountPct = Math.min(35, Math.round(volumePct + extraCampaignPct));
+    const totalDiscountPct = grossVnd > 0 ? Math.min(35, Math.round(volumePct + extraCampaignPct)) : 0;
     const estimatedSaveVnd = Math.round((grossVnd * totalDiscountPct) / 100);
     const estimatedNetVnd = Math.max(0, grossVnd - estimatedSaveVnd);
 
     return {
+      items,
+      isEmpty: items.length === 0,
+      totalKg,
+      totalPacks,
       grossVnd,
       volumePct,
       extraCampaignPct,
@@ -730,7 +841,7 @@ export function RoastedCollectionLandingPage() {
       programLabel,
       voucherSuggestion,
     };
-  }, [calcLine, safeCalcQty, calcProgram]);
+  }, [enrichedLines, calcSelections, selectedVariantMap, calcProgram]);
 
   const handleCopyVoucher = async (code: string) => {
     setPendingVoucherCode(code);
@@ -746,7 +857,12 @@ export function RoastedCollectionLandingPage() {
     }, 2200);
   };
 
-  const handleAddLineToCart = (line: (typeof enrichedLines)[number], qty = 1, explicitVariant?: ProductVariant) => {
+  const handleAddLineToCart = (
+    line: (typeof enrichedLines)[number],
+    qty = 1,
+    explicitVariant?: ProductVariant,
+    silent = false
+  ) => {
     const selectedIdx = selectedVariantMap[line.spec.id] ?? 0;
     const variant = explicitVariant || line.variants[selectedIdx] || line.variants[0];
     const unitVnd = variant?.priceVnd ?? line.basePriceVnd;
@@ -781,7 +897,9 @@ export function RoastedCollectionLandingPage() {
       unit: isBeanKg ? 'kg' : 'unit',
       pricingTiers: isBeanKg ? line.pricingTiers : undefined,
     });
-    showToast(`Đã thêm ${line.spec.nameVi} (${variant?.label || 'Mặc định'}) vào giỏ hàng`);
+    if (!silent) {
+      showToast(`Đã thêm ${line.spec.nameVi} (${variant?.label || 'Mặc định'}) vào giỏ hàng`);
+    }
   };
 
   const handleAddComboToCart = (combo: (typeof CURATED_COMBOS)[number]) => {
@@ -792,9 +910,20 @@ export function RoastedCollectionLandingPage() {
       const matchedVariant =
         line.variants.find((v) => v.label.toLowerCase().includes(cItem.variantHint.toLowerCase())) ||
         line.variants[0];
-      handleAddLineToCart(line, cItem.qty, matchedVariant);
+      handleAddLineToCart(line, cItem.qty, matchedVariant, true);
     }
     showToast(`Đã thêm trọn bộ ${combo.titleVi} & gắn sẵn mã ${combo.voucherCode}`);
+  };
+
+  const handleAddAllCalcItemsToCart = () => {
+    if (calcResult.isEmpty) return;
+    setPendingVoucherCode(calcResult.voucherSuggestion);
+    for (const item of calcResult.items) {
+      handleAddLineToCart(item.line, item.qty, item.cartVariant, true);
+    }
+    showToast(
+      `Đã thêm ${calcResult.items.length} sản phẩm & gắn sẵn mã ${calcResult.voucherSuggestion}`
+    );
   };
 
   const handleHeroPointerMove = (e: React.MouseEvent<HTMLDivElement>) => {
@@ -1175,76 +1304,194 @@ export function RoastedCollectionLandingPage() {
 
           {/* Interactive Savings Estimator Panel */}
           <RevealBlock>
-            <div className="rounded-[24px] bg-white dark:bg-[#14201A] border border-[#E2D8C4] dark:border-[#C6A667]/30 p-6 sm:p-8 lg:p-10 shadow-[0_24px_60px_-32px_rgba(18,22,18,0.18)]">
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
+            <div className="rounded-[24px] bg-white dark:bg-[#14201A] border border-[#E2D8C4] dark:border-[#C6A667]/30 p-5 sm:p-8 lg:p-10 shadow-[0_24px_60px_-32px_rgba(18,22,18,0.18)]">
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-start">
                 <div className="lg:col-span-7 space-y-6">
-                  <div>
-                    <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#00552B] dark:text-[#D9BF84]">
-                      Công cụ tính nhanh
-                    </p>
-                    <h3 className="mt-1 text-2xl font-bold text-[#10261C] dark:text-[#FAF7F0]">
-                      Dự toán mức chiết khấu cho đơn hàng của bạn
-                    </h3>
+                  <div className="flex flex-wrap items-end justify-between gap-3">
+                    <div>
+                      <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#00552B] dark:text-[#D9BF84]">
+                        Công cụ tính nhanh · Đa sản phẩm
+                      </p>
+                      <h3 className="mt-1 text-2xl font-bold text-[#10261C] dark:text-[#FAF7F0]">
+                        Dự toán mức chiết khấu cho đơn hàng của bạn
+                      </h3>
+                    </div>
+                    <span className="text-xs font-medium text-[#665E4F] dark:text-[#B8B0A0] tabular-nums">
+                      Đã chọn {calcResult.items.length}/{enrichedLines.length} sản phẩm
+                    </span>
                   </div>
 
-                  {/* Select coffee line */}
+                  {/* Step 1: Multi-select coffee lines */}
                   <div>
-                    <label className="block text-xs font-semibold uppercase tracking-[0.12em] text-[#665E4F] dark:text-[#B8B0A0] mb-2">
-                      1. Chọn dòng cà phê
-                    </label>
+                    <div className="flex items-center justify-between gap-2 mb-2">
+                      <label className="text-xs font-semibold uppercase tracking-[0.12em] text-[#665E4F] dark:text-[#B8B0A0]">
+                        1. Chọn một hoặc nhiều dòng cà phê
+                      </label>
+                      <div className="flex items-center gap-3 text-[11px] font-semibold">
+                        <button
+                          type="button"
+                          onClick={selectAllCalcProducts}
+                          className="text-[#00552B] dark:text-[#D9BF84] hover:underline cursor-pointer"
+                        >
+                          Chọn tất cả
+                        </button>
+                        {calcResult.items.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={clearCalcSelections}
+                            className="text-[#837A69] dark:text-[#9D9688] hover:text-[#7A2E2E] dark:hover:text-[#F09A9A] hover:underline cursor-pointer"
+                          >
+                            Xóa chọn
+                          </button>
+                        )}
+                      </div>
+                    </div>
                     <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                       {enrichedLines.map((line) => {
-                        const selected = line.spec.id === calcLineId;
+                        const qty = calcSelections[line.spec.id];
+                        const selected = qty !== undefined;
+                        const unitLabel = line.spec.isBeanKg || line.spec.category === 'green_bean' ? 'kg' : 'gói';
                         return (
                           <button
                             key={line.spec.id}
                             type="button"
-                            onClick={() => setCalcLineId(line.spec.id)}
-                            className={`px-3 py-2 rounded-lg text-xs font-semibold text-left transition-colors cursor-pointer truncate ${
+                            onClick={() => toggleCalcProduct(line.spec.id)}
+                            aria-pressed={selected}
+                            className={`px-3 py-2.5 rounded-lg text-xs font-semibold text-left transition-colors cursor-pointer flex items-center justify-between gap-1.5 border ${
                               selected
-                                ? 'bg-[#003D25] text-white dark:bg-[#C6A667] dark:text-[#0E1813]'
-                                : 'bg-[#F8F5EF] dark:bg-[#1B2B23] text-[#3E3930] dark:text-[#D0C9BA] hover:bg-[#EDE6D8] dark:hover:bg-[#24392E]'
+                                ? 'bg-[#003D25] border-[#003D25] text-white dark:bg-[#C6A667] dark:border-[#C6A667] dark:text-[#0E1813]'
+                                : 'bg-[#F8F5EF] border-transparent dark:bg-[#1B2B23] text-[#3E3930] dark:text-[#D0C9BA] hover:bg-[#EDE6D8] dark:hover:bg-[#24392E]'
                             }`}
                           >
-                            {line.spec.nameVi
-                              .replace('Cà phê rang xay / hạt ', '')
-                              .replace('Cà phê rang xay ', '')
-                              .replace('Cà phê hạt rang ', '')
-                              .replace(' (CBU)', ' CBU')}
+                            <span className="flex items-center gap-1.5 min-w-0">
+                              <span
+                                className={`w-4 h-4 shrink-0 rounded flex items-center justify-center border transition-colors ${
+                                  selected
+                                    ? 'bg-white/20 border-white/40 dark:bg-[#0E1813]/20 dark:border-[#0E1813]/30'
+                                    : 'border-[#C9BEA8] dark:border-[#C6A667]/35 bg-white/70 dark:bg-transparent'
+                                }`}
+                              >
+                                {selected && <Check className="w-3 h-3" strokeWidth={2.5} />}
+                              </span>
+                              <span className="truncate">{shortCalcName(line.spec.nameVi)}</span>
+                            </span>
+                            {selected && (
+                              <span className="shrink-0 text-[10px] font-bold tabular-nums opacity-90">
+                                {qty} {unitLabel}
+                              </span>
+                            )}
                           </button>
                         );
                       })}
                     </div>
                   </div>
 
-                  {/* Quantity Slider */}
+                  {/* Step 2: Per-product quantity list */}
                   <div>
                     <div className="flex items-center justify-between mb-2">
                       <label className="text-xs font-semibold uppercase tracking-[0.12em] text-[#665E4F] dark:text-[#B8B0A0]">
-                        2. Số lượng dự kiến
+                        2. Điều chỉnh số lượng từng sản phẩm
                       </label>
-                      <span className="text-sm font-bold tabular-nums text-[#003D25] dark:text-[#E5C989]">
-                        {safeCalcQty} {calcLine.spec.isBeanKg ? 'kg' : 'gói'}
-                      </span>
+                      {!calcResult.isEmpty && (
+                        <span className="text-[11px] font-semibold tabular-nums text-[#003D25] dark:text-[#E5C989]">
+                          {[
+                            calcResult.totalPacks > 0 ? `${calcResult.totalPacks} gói` : '',
+                            calcResult.totalKg > 0 ? `${calcResult.totalKg} kg` : '',
+                          ]
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </span>
+                      )}
                     </div>
-                    <input
-                      type="range"
-                      min={1}
-                      max={calcLine.spec.isBeanKg ? 100 : 20}
-                      step={1}
-                      value={safeCalcQty}
-                      onChange={(e) => setCalcQty(Number(e.target.value))}
-                      className="w-full accent-[#00552B] dark:accent-[#C6A667] cursor-pointer"
-                    />
-                    <div className="flex justify-between text-[11px] text-[#837A69] dark:text-[#9D9688] tabular-nums mt-1">
-                      <span>1</span>
-                      <span>{calcLine.spec.isBeanKg ? '20 kg' : '5 gói'}</span>
-                      <span>{calcLine.spec.isBeanKg ? '50 kg' : '10 gói'}</span>
-                      <span>{calcLine.spec.isBeanKg ? '100 kg+' : '20 gói+'}</span>
-                    </div>
+
+                    {calcResult.isEmpty ? (
+                      <div className="rounded-xl border border-dashed border-[#D8CEBB] dark:border-[#C6A667]/30 bg-[#FAF7F2] dark:bg-[#19261F] px-4 py-6 text-center text-sm text-[#6E6555] dark:text-[#B8B0A0]">
+                        Chạm vào một hoặc nhiều dòng cà phê ở bước 1 để bắt đầu dự toán chiết khấu kết hợp.
+                      </div>
+                    ) : (
+                      <div className="space-y-2 max-h-[320px] overflow-y-auto pr-1">
+                        {calcResult.items.map((item) => (
+                          <div
+                            key={item.line.spec.id}
+                            className="flex flex-wrap sm:flex-nowrap items-center gap-3 rounded-xl bg-[#F8F5EF] dark:bg-[#19261F] border border-[#EAE2D3] dark:border-[#C6A667]/20 px-3 py-2.5"
+                          >
+                            <img
+                              src={item.line.catalogImg}
+                              alt={item.line.spec.nameVi}
+                              className="w-10 h-12 rounded-md object-cover shrink-0 border border-[#E2D8C4] dark:border-[#C6A667]/25"
+                            />
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <p className="text-xs sm:text-sm font-semibold text-[#10261C] dark:text-[#FAF7F0] truncate">
+                                  {shortCalcName(item.line.spec.nameVi)}
+                                </p>
+                                {item.isGreenKg && (
+                                  <span className="text-[10px] font-medium text-[#7A6A46] dark:text-[#D9BF84]">
+                                    (Nhân xanh)
+                                  </span>
+                                )}
+                              </div>
+                              <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-[#6E6555] dark:text-[#B3AB9B] tabular-nums">
+                                <span>
+                                  {formatVndNumber(item.unitBaseVnd)} ₫/{item.unitLabel}
+                                </span>
+                                {item.volumePct > 0 ? (
+                                  <span className="font-semibold text-[#00552B] dark:text-[#D9BF84]">
+                                    · Bậc SL −{item.volumePct}%
+                                  </span>
+                                ) : (
+                                  item.tierNote && <span>· {item.tierNote}</span>
+                                )}
+                              </div>
+                            </div>
+
+                            <div className="flex items-center gap-2 ml-auto shrink-0">
+                              <div className="inline-flex items-center rounded-lg border border-[#D8CEBB] dark:border-[#C6A667]/30 bg-white dark:bg-[#111A15]">
+                                <button
+                                  type="button"
+                                  aria-label={`Giảm số lượng ${item.line.spec.nameVi}`}
+                                  onClick={() => updateCalcItemQty(item.line.spec.id, item.qty - 1)}
+                                  className="w-7 h-7 flex items-center justify-center text-[#3E3930] dark:text-[#D0C9BA] hover:bg-[#F3EDE2] dark:hover:bg-[#1E2E26] rounded-l-lg cursor-pointer"
+                                >
+                                  <Minus className="w-3.5 h-3.5" />
+                                </button>
+                                <input
+                                  type="number"
+                                  min={1}
+                                  max={item.maxQty}
+                                  value={item.qty}
+                                  aria-label={`Số lượng ${item.line.spec.nameVi}`}
+                                  onChange={(e) => updateCalcItemQty(item.line.spec.id, Number(e.target.value))}
+                                  className="w-11 h-7 text-center text-xs font-bold tabular-nums bg-transparent text-[#10261C] dark:text-[#FAF7F0] focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                                />
+                                <button
+                                  type="button"
+                                  aria-label={`Tăng số lượng ${item.line.spec.nameVi}`}
+                                  onClick={() => updateCalcItemQty(item.line.spec.id, item.qty + 1)}
+                                  className="w-7 h-7 flex items-center justify-center text-[#3E3930] dark:text-[#D0C9BA] hover:bg-[#F3EDE2] dark:hover:bg-[#1E2E26] rounded-r-lg cursor-pointer"
+                                >
+                                  <Plus className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                              <span className="hidden sm:inline-block w-24 text-right text-xs font-bold tabular-nums text-[#10261C] dark:text-[#FAF7F0]">
+                                {formatVndNumber(item.grossVnd)} ₫
+                              </span>
+                              <button
+                                type="button"
+                                aria-label={`Bỏ chọn ${item.line.spec.nameVi}`}
+                                onClick={() => toggleCalcProduct(item.line.spec.id)}
+                                className="w-6 h-6 flex items-center justify-center rounded-md text-[#837A69] hover:text-[#7A2E2E] hover:bg-[#EFE6DC] dark:hover:bg-[#2A2020] dark:hover:text-[#F09A9A] cursor-pointer"
+                              >
+                                <X className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
 
-                  {/* Program */}
+                  {/* Step 3: Program */}
                   <div>
                     <label className="block text-xs font-semibold uppercase tracking-[0.12em] text-[#665E4F] dark:text-[#B8B0A0] mb-2">
                       3. Nhóm ưu đãi
@@ -1276,19 +1523,53 @@ export function RoastedCollectionLandingPage() {
                   </div>
                 </div>
 
-                {/* Live Summary Card */}
-                <div className="lg:col-span-5 rounded-2xl bg-gradient-to-br from-[#0E281C] to-[#003D25] text-[#FAF7F0] p-7 space-y-5">
+                {/* Live Multi-Product Summary Card */}
+                <div className="lg:col-span-5 rounded-2xl bg-gradient-to-br from-[#0E281C] to-[#003D25] text-[#FAF7F0] p-6 sm:p-7 space-y-5 lg:sticky lg:top-24">
                   <div className="flex items-start justify-between gap-3">
                     <div>
                       <p className="text-[11px] uppercase tracking-[0.18em] text-[#DFC285]">
                         Ước tính {calcResult.programLabel}
                       </p>
-                      <p className="mt-1 text-lg font-bold">{calcLine.spec.nameVi}</p>
+                      <p className="mt-1 text-lg font-bold">
+                        {calcResult.isEmpty
+                          ? 'Chưa chọn sản phẩm'
+                          : `${calcResult.items.length} dòng sản phẩm`}
+                      </p>
+                      {!calcResult.isEmpty && (
+                        <p className="text-xs text-white/70 tabular-nums mt-0.5">
+                          {[
+                            calcResult.totalPacks > 0 ? `${calcResult.totalPacks} gói` : '',
+                            calcResult.totalKg > 0 ? `${calcResult.totalKg} kg` : '',
+                            `Mã gợi ý: ${calcResult.voucherSuggestion}`,
+                          ]
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </p>
+                      )}
                     </div>
-                    <span className="text-3xl font-bold tabular-nums text-[#F0D493]">
+                    <span className="text-3xl font-bold tabular-nums text-[#F0D493] shrink-0">
                       −{calcResult.totalDiscountPct}%
                     </span>
                   </div>
+
+                  {/* Selected items compact breakdown */}
+                  {!calcResult.isEmpty && (
+                    <div className="max-h-36 overflow-y-auto pr-1 space-y-1.5 border-y border-white/15 py-3 text-xs tabular-nums">
+                      {calcResult.items.map((item) => (
+                        <div key={item.line.spec.id} className="flex items-center justify-between gap-2 text-white/85">
+                          <span className="truncate">
+                            {shortCalcName(item.line.spec.nameVi)}{' '}
+                            <span className="text-white/60">
+                              × {item.qty} {item.unitLabel}
+                            </span>
+                          </span>
+                          <span className="shrink-0 font-medium text-white">
+                            {formatVndNumber(item.grossVnd)} ₫
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
 
                   {/* Discount breakdown bar */}
                   <div className="space-y-2 text-xs">
@@ -1299,15 +1580,17 @@ export function RoastedCollectionLandingPage() {
                       />
                     </div>
                     <div className="flex justify-between text-white/75 tabular-nums">
-                      <span>Bậc số lượng: −{calcResult.volumePct}%</span>
+                      <span>Bậc số lượng TB: −{calcResult.volumePct}%</span>
                       <span>Ưu đãi CT: −{calcResult.extraCampaignPct}%</span>
                     </div>
                   </div>
 
-                  <div className="pt-4 border-t border-white/15 space-y-2 text-sm tabular-nums">
+                  <div className="pt-3 border-t border-white/15 space-y-2 text-sm tabular-nums">
                     <div className="flex justify-between text-white/75">
-                      <span>Giá niêm yết</span>
-                      <span className="line-through">{formatVndNumber(calcResult.grossVnd)} ₫</span>
+                      <span>Tổng giá niêm yết</span>
+                      <span className={calcResult.grossVnd > 0 ? 'line-through' : ''}>
+                        {formatVndNumber(calcResult.grossVnd)} ₫
+                      </span>
                     </div>
                     <div className="flex justify-between text-[#EED18B]">
                       <span>Tiết kiệm dự kiến</span>
@@ -1319,17 +1602,17 @@ export function RoastedCollectionLandingPage() {
                     </div>
                   </div>
 
-                  <div className="flex flex-col sm:flex-row gap-3 pt-2">
+                  <div className="flex flex-col sm:flex-row gap-3 pt-1">
                     <button
                       type="button"
-                      onClick={() => {
-                        handleCopyVoucher(calcResult.voucherSuggestion);
-                        handleAddLineToCart(calcLine, safeCalcQty);
-                      }}
-                      className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-3 rounded-full bg-[#C6A667] hover:bg-[#D8BB78] text-[#0E1E16] text-xs font-bold transition-colors cursor-pointer"
+                      disabled={calcResult.isEmpty}
+                      onClick={handleAddAllCalcItemsToCart}
+                      className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-3 rounded-full bg-[#C6A667] hover:bg-[#D8BB78] disabled:opacity-45 disabled:hover:bg-[#C6A667] disabled:cursor-not-allowed text-[#0E1E16] text-xs font-bold transition-colors cursor-pointer"
                     >
                       <ShoppingBag className="w-4 h-4" />
-                      Thêm &amp; gắn mã
+                      {calcResult.items.length > 1
+                        ? `Thêm tất cả (${calcResult.items.length}) & gắn mã`
+                        : 'Thêm & gắn mã'}
                     </button>
                     <Link
                       to={localePath('/bao-gia-si')}
@@ -1340,7 +1623,7 @@ export function RoastedCollectionLandingPage() {
                   </div>
 
                   <p className="text-[11px] leading-relaxed text-white/60">
-                    * Số liệu trên là ước tính kết hợp bậc giá niêm yết cùng voucher/chính sách hợp đồng. Giá thanh toán chính thức được xác nhận tự động ở bước checkout hoặc báo giá B2B.
+                    * Số liệu trên là ước tính kết hợp bậc giá niêm yết từng dòng cùng voucher/chính sách hợp đồng. Giá thanh toán chính thức được xác nhận tự động ở bước checkout hoặc báo giá B2B.
                   </p>
                 </div>
               </div>
