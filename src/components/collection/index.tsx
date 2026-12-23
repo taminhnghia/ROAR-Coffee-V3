@@ -64,7 +64,7 @@ export const CollectionHero: React.FC<CollectionHeroProps> = ({
  */
 export const ProductFamilyCard: React.FC<{
   labelVi: string;
-  brandColorHex: string;
+  brandColorHex: string | null;
   route: string;
   count?: number;
 }> = ({ labelVi, brandColorHex, route, count }) => {
@@ -75,11 +75,18 @@ export const ProductFamilyCard: React.FC<{
       className="group flex items-center justify-between gap-2 rounded-xl border border-[#E5DEC9] dark:border-[#C6A667]/25 bg-white dark:bg-[#14201A] px-3.5 py-2.5 hover:border-[#00552B] dark:hover:border-[#C6A667] transition-colors"
     >
       <span className="flex items-center gap-2.5 min-w-0">
-        <span
-          className="w-2.5 h-2.5 rounded-full shrink-0"
-          style={{ backgroundColor: brandColorHex }}
-          aria-hidden="true"
-        />
+        {brandColorHex ? (
+          <span
+            className="w-2.5 h-2.5 rounded-full shrink-0"
+            style={{ backgroundColor: brandColorHex }}
+            aria-hidden="true"
+          />
+        ) : (
+          <span
+            className="w-2.5 h-2.5 rounded-full shrink-0 border border-[#9E9382] bg-transparent"
+            aria-hidden="true"
+          />
+        )}
         <span className="text-xs font-semibold text-[#10261C] dark:text-[#FAF7F0] truncate">
           {labelVi}
         </span>

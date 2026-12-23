@@ -57,6 +57,8 @@ export interface CoffeeShopCostInput {
   doseGramsPerCup: number;
   milkAndAddonsVnd: number;
   packagingCupVnd: number;
+  /** Additional variable cost per cup (e.g., platform fee, straw/ice/loss allowance). */
+  variableOpexPerCupVnd?: number;
   sellingPricePerCupVnd: number;
   dailyCupsEstimate: number;
   monthlyFixedCostVnd: number;
@@ -65,45 +67,118 @@ export interface CoffeeShopCostInput {
 export interface CoffeeShopCostOutput {
   coffeeCostPerCupVnd: number;
   totalDirectCostPerCupVnd: number;
+  totalVariableCostPerCupVnd: number;
+  /** Selling price minus direct material + packaging cost */
   grossProfitPerCupVnd: number;
   grossMarginPct: number;
+  /** Selling price minus all variable costs (direct + variable opex) */
+  contributionMarginPerCupVnd: number;
+  contributionMarginPct: number;
+  monthlyRevenueEstimateVnd: number;
+  monthlyContributionVnd: number;
+  /** Monthly contribution minus monthly fixed costs (never substitutes gross profit!) */
+  estimatedNetOperatingProfitVnd: number;
   monthlyCoffeeKgDemand: number;
   breakEvenCupsPerMonth: number | null;
   breakEvenCupsPerDay: number | null;
+  validationWarnings: string[];
   disclaimerVi: string;
 }
 
+function safeNonNegative(n: unknown): { value: number; invalid: boolean } {
+  const num = Number(n);
+  if (!Number.isFinite(num) || num < 0) return { value: 0, invalid: true };
+  return { value: num, invalid: false };
+}
+
 /**
- * Pure transparent unit-economics calculator for cafe owners.
- * Explicitly flags user assumptions and never guarantees revenue or profit.
+ * Pure transparent unit-economics calculator for cafe owners (C05).
+ * Explicitly separates Gross Profit, Contribution Margin, and Estimated Operating Net Profit,
+ * handles zero/negative/below-cost edge cases, and never guarantees revenue or profit.
  */
 export function calculateCoffeeShopEconomics(input: CoffeeShopCostInput): CoffeeShopCostOutput {
-  const pricePerKg = Math.max(0, Number(input.coffeePricePerKgVnd || 0));
-  const doseG = Math.max(1, Number(input.doseGramsPerCup || 18));
-  const coffeeCostPerCupVnd = Math.round((pricePerKg / 1000) * doseG);
-  const directExtras = Math.max(0, Number(input.milkAndAddonsVnd || 0)) + Math.max(0, Number(input.packagingCupVnd || 0));
-  const totalDirectCostPerCupVnd = coffeeCostPerCupVnd + directExtras;
-  const sellPrice = Math.max(0, Number(input.sellingPricePerCupVnd || 0));
+  const validationWarnings: string[] = [];
+
+  const priceKgCheck = safeNonNegative(input.coffeePricePerKgVnd);
+  const doseCheck = safeNonNegative(input.doseGramsPerCup);
+  const milkCheck = safeNonNegative(input.milkAndAddonsVnd);
+  const packCheck = safeNonNegative(input.packagingCupVnd);
+  const varOpexCheck = safeNonNegative(input.variableOpexPerCupVnd ?? 0);
+  const sellCheck = safeNonNegative(input.sellingPricePerCupVnd);
+  const dailyCheck = safeNonNegative(input.dailyCupsEstimate);
+  const fixedCheck = safeNonNegative(input.monthlyFixedCostVnd);
+
+  if (
+    priceKgCheck.invalid ||
+    doseCheck.invalid ||
+    milkCheck.invalid ||
+    packCheck.invalid ||
+    varOpexCheck.invalid ||
+    sellCheck.invalid ||
+    dailyCheck.invalid ||
+    fixedCheck.invalid
+  ) {
+    validationWarnings.push('Có giá trị âm hoặc không hợp lệ — đã tự quy đổi về 0 để tránh sai lệch tính toán.');
+  }
+
+  const doseG = doseCheck.value > 0 ? doseCheck.value : 0;
+  if (doseG === 0) {
+    validationWarnings.push('Định lượng cà phê / ly đang bằng 0g.');
+  }
+
+  const coffeeCostPerCupVnd = Math.round((priceKgCheck.value / 1000) * doseG);
+  const totalDirectCostPerCupVnd = coffeeCostPerCupVnd + milkCheck.value + packCheck.value;
+  const totalVariableCostPerCupVnd = totalDirectCostPerCupVnd + varOpexCheck.value;
+  const sellPrice = sellCheck.value;
+
   const grossProfitPerCupVnd = sellPrice - totalDirectCostPerCupVnd;
   const grossMarginPct = sellPrice > 0 ? Math.round((grossProfitPerCupVnd / sellPrice) * 1000) / 10 : 0;
-  const dailyCups = Math.max(0, Number(input.dailyCupsEstimate || 0));
+
+  const contributionMarginPerCupVnd = sellPrice - totalVariableCostPerCupVnd;
+  const contributionMarginPct =
+    sellPrice > 0 ? Math.round((contributionMarginPerCupVnd / sellPrice) * 1000) / 10 : 0;
+
+  if (sellPrice > 0 && sellPrice < totalDirectCostPerCupVnd) {
+    validationWarnings.push('Giá bán / ly đang thấp hơn giá vốn trực tiếp (lỗ gộp trên từng ly).');
+  } else if (sellPrice > 0 && contributionMarginPerCupVnd <= 0) {
+    validationWarnings.push('Lãi trên biến phí (Contribution Margin) ≤ 0 — không thể đạt điểm hòa vốn.');
+  }
+
+  const dailyCups = dailyCheck.value;
+  if (dailyCups === 0) {
+    validationWarnings.push('Sản lượng dự kiến đang bằng 0 ly/ngày.');
+  }
+
+  const monthlyCups = dailyCups * 30;
+  const monthlyRevenueEstimateVnd = monthlyCups * sellPrice;
+  const monthlyContributionVnd = monthlyCups * contributionMarginPerCupVnd;
+  const estimatedNetOperatingProfitVnd = monthlyContributionVnd - fixedCheck.value;
   const monthlyCoffeeKgDemand = Math.round(((dailyCups * doseG * 30) / 1000) * 100) / 100;
-  const monthlyFixed = Math.max(0, Number(input.monthlyFixedCostVnd || 0));
+
   const breakEvenCupsPerMonth =
-    grossProfitPerCupVnd > 0 && monthlyFixed > 0 ? Math.ceil(monthlyFixed / grossProfitPerCupVnd) : null;
+    contributionMarginPerCupVnd > 0 && fixedCheck.value > 0
+      ? Math.ceil(fixedCheck.value / contributionMarginPerCupVnd)
+      : null;
   const breakEvenCupsPerDay = breakEvenCupsPerMonth !== null ? Math.ceil(breakEvenCupsPerMonth / 30) : null;
 
   return {
     coffeeCostPerCupVnd,
     totalDirectCostPerCupVnd,
+    totalVariableCostPerCupVnd,
     grossProfitPerCupVnd,
     grossMarginPct,
+    contributionMarginPerCupVnd,
+    contributionMarginPct,
+    monthlyRevenueEstimateVnd,
+    monthlyContributionVnd,
+    estimatedNetOperatingProfitVnd,
     monthlyCoffeeKgDemand,
     breakEvenCupsPerMonth,
     breakEvenCupsPerDay,
+    validationWarnings,
     disclaimerVi:
       input.coffeePriceSource === 'roar_master_data'
-        ? 'Giá hạt tham chiếu từ ROAR Master Data; các chi phí mặt bằng, sữa, ly và sản lượng ngày là giả định do chủ quán tự nhập (không phải cam kết doanh thu/lợi nhuận).'
-        : 'Toàn bộ số liệu là giả định tự nhập để lập kế hoạch nội bộ, không phải cam kết doanh thu hay lợi nhuận.',
+        ? 'Giá hạt tham chiếu từ ROAR Master Data; các chi phí sữa, ly, chi phí biến đổi, mặt bằng và sản lượng là giả định tự nhập. Lợi nhuận gộp ≠ Lãi trên biến phí ≠ Lợi nhuận ròng (không phải cam kết doanh thu/lợi nhuận).'
+        : 'Toàn bộ số liệu là giả định tự nhập để lập kế hoạch nội bộ. Lợi nhuận gộp ≠ Lãi trên biến phí ≠ Lợi nhuận ròng (không phải cam kết doanh thu/lợi nhuận).',
   };
 }

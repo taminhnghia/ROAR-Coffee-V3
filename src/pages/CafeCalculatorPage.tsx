@@ -25,6 +25,7 @@ export const CafeCalculatorPage: React.FC = () => {
   const [doseGramsPerCup, setDoseGramsPerCup] = useState<number>(18);
   const [milkAndAddonsVnd, setMilkAndAddonsVnd] = useState<number>(4500);
   const [packagingCupVnd, setPackagingCupVnd] = useState<number>(1800);
+  const [variableOpexPerCupVnd, setVariableOpexPerCupVnd] = useState<number>(1500);
   const [sellingPricePerCupVnd, setSellingPricePerCupVnd] = useState<number>(29000);
   const [dailyCupsEstimate, setDailyCupsEstimate] = useState<number>(120);
   const [monthlyFixedCostVnd, setMonthlyFixedCostVnd] = useState<number>(35000000);
@@ -63,6 +64,7 @@ export const CafeCalculatorPage: React.FC = () => {
         doseGramsPerCup,
         milkAndAddonsVnd,
         packagingCupVnd,
+        variableOpexPerCupVnd,
         sellingPricePerCupVnd,
         dailyCupsEstimate,
         monthlyFixedCostVnd,
@@ -74,6 +76,7 @@ export const CafeCalculatorPage: React.FC = () => {
       doseGramsPerCup,
       milkAndAddonsVnd,
       packagingCupVnd,
+      variableOpexPerCupVnd,
       sellingPricePerCupVnd,
       dailyCupsEstimate,
       monthlyFixedCostVnd,
@@ -386,6 +389,17 @@ export const CafeCalculatorPage: React.FC = () => {
               />
             </label>
             <label className="space-y-1">
+              <span className="font-semibold">{t('Chi phí biến đổi khác / ly (₫)', 'Other variable opex / cup (VND)')}</span>
+              <input
+                type="number"
+                min={0}
+                step={500}
+                value={variableOpexPerCupVnd}
+                onChange={(e) => setVariableOpexPerCupVnd(Number(e.target.value) || 0)}
+                className="w-full px-3 py-2 rounded-lg bg-[#F8F5EF] dark:bg-[#0E1512] border border-[#202020]/15 dark:border-white/15 font-mono"
+              />
+            </label>
+            <label className="space-y-1 sm:col-span-2">
               <span className="font-semibold">{t('Chi phí cố định / tháng (₫)', 'Monthly fixed cost (VND)')}</span>
               <input
                 type="number"
@@ -404,16 +418,28 @@ export const CafeCalculatorPage: React.FC = () => {
               <span className="font-bold">{formatPrice(economics.coffeeCostPerCupVnd)}</span>
             </div>
             <div className="flex justify-between">
-              <span className="text-[#202020]/70 dark:text-white/70">{t('Tổng giá vốn trực tiếp / ly', 'Total direct cost / cup')}</span>
+              <span className="text-[#202020]/70 dark:text-white/70">{t('Giá vốn trực tiếp / ly', 'Direct cost / cup')}</span>
               <span className="font-bold">{formatPrice(economics.totalDirectCostPerCupVnd)}</span>
             </div>
             <div className="flex justify-between">
-              <span className="text-[#202020]/70 dark:text-white/70">{t('Lãi gộp ước tính / ly', 'Est. gross profit / cup')}</span>
+              <span className="text-[#202020]/70 dark:text-white/70">{t('Lợi nhuận gộp / ly', 'Gross profit / cup')}</span>
               <span className="font-bold text-[#00552B] dark:text-[#7CE0AD]">
                 {formatPrice(economics.grossProfitPerCupVnd)} ({economics.grossMarginPct}%)
               </span>
             </div>
+            <div className="flex justify-between">
+              <span className="text-[#202020]/70 dark:text-white/70">{t('Lãi trên biến phí / ly (Contribution Margin)', 'Contribution margin / cup')}</span>
+              <span className="font-bold text-[#00552B] dark:text-[#C6A667]">
+                {formatPrice(economics.contributionMarginPerCupVnd)} ({economics.contributionMarginPct}%)
+              </span>
+            </div>
             <div className="flex justify-between pt-2 border-t border-[#202020]/10 dark:border-white/10">
+              <span className="text-[#202020]/70 dark:text-white/70">{t('Lãi ròng vận hành ước tính / tháng', 'Est. net operating profit / mo')}</span>
+              <span className={`font-bold ${economics.estimatedNetOperatingProfitVnd < 0 ? 'text-red-600 dark:text-red-400' : 'text-[#00552B] dark:text-[#7CE0AD]'}`}>
+                {formatPrice(economics.estimatedNetOperatingProfitVnd)}
+              </span>
+            </div>
+            <div className="flex justify-between">
               <span className="text-[#202020]/70 dark:text-white/70">{t('Nhu cầu hạt dự kiến / tháng', 'Monthly bean demand')}</span>
               <span className="font-bold">{economics.monthlyCoffeeKgDemand} kg</span>
             </div>
@@ -425,6 +451,13 @@ export const CafeCalculatorPage: React.FC = () => {
                   : '—'}
               </span>
             </div>
+            {economics.validationWarnings.length > 0 && (
+              <div className="rounded-lg bg-red-50/80 dark:bg-red-950/30 border border-red-400/30 p-2.5 space-y-1 text-[11px] text-red-700 dark:text-red-300">
+                {economics.validationWarnings.map((w, i) => (
+                  <p key={i}>• {w}</p>
+                ))}
+              </div>
+            )}
             <p className="text-[11px] leading-relaxed text-amber-800 dark:text-amber-300 bg-amber-50/70 dark:bg-amber-950/30 rounded-lg p-2.5 mt-2">
               {economics.disclaimerVi}
             </p>

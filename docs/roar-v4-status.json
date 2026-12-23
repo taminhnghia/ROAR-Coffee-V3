@@ -2,38 +2,23 @@
   "product": "ROAR COFFEE — ROAR DOS",
   "tagline": "ROAR Coffee – Khơi bản lĩnh. Đậm chất riêng.",
   "taglineEn": "Igniting Courage. Defining Character.",
-  "version": "4.0.0-rc.1-vercel",
-  "previousVersion": "4.0.0-beta.1-pilot",
-  "milestonesCompletedInRelease": [
-    "4.0.0-beta.2-reliability",
-    "4.0.0-beta.3-experience",
-    "4.0.0-beta.4-commercial-management",
-    "4.0.0-beta.5-ecosystem",
-    "4.0.0-rc.1-vercel"
-  ],
-  "stage": "release-candidate",
-  "codename": "RC1 Vercel (Security + Experience + Commercial + Ecosystem)",
-  "updatedAt": "2026-12-22T04:02:24Z",
+  "version": "4.0.0-rc.5-vercel-candidate",
+  "previousVersion": "4.0.0-rc.1-vercel",
+  "releaseStatus": "RC5 Candidate (live Vercel & GitHub CI not yet verified)",
+  "updatedAt": "2026-12-23T00:27:28Z",
   "productionReady": false,
   "productionActivationLocked": true,
+  "vercelStableVerified": false,
   "strategy": "vercel-first-commercial-production-later",
-  "vercelFirstPolicy": true,
-  "packageManager": "bun",
-  "lockfile": "bun.lock",
   "gates": {
     "typecheck": "pass",
-    "unitAndE2eTests": { "status": "pass", "passed": 32, "total": 32 },
     "viteBuild": "pass",
+    "unitAndIntegrationTests": { "status": "pass", "passed": 37, "total": 37 },
     "vercelSmokeTest": "pass",
-    "securityHardening": {
-      "status": "pass_verified_controls",
-      "crossTenantLifecycleFixed": true,
-      "priceListItemsTenantScoped": true,
-      "inventoryAdjustTenantChecked": true,
-      "legacyOrderIdempotencyHeaderIgnored": true,
-      "giftCard128BitTokenSeparation": true,
-      "giftCardEmailOnlyBypassBlocked": true
-    },
+    "dbValidate": "pass",
+    "dbReconcile": "pass",
+    "brandMasterAndPimIntegrity": "pass",
+    "giftCardPrivacyFix": "pass",
     "dependencyAudit": {
       "status": "warnings",
       "tool": "bun audit",
@@ -41,34 +26,27 @@
       "critical": 1,
       "high": 7,
       "moderate": 4,
-      "low": 1,
-      "note": "All 13 advisories are transitive (cross-spawn Windows-only, @grpc/grpc-js, websocket-driver, unzipper, glob, minimatch, uuid). Direct vulnerable dependency xlsx@0.18.5 remains removed. See docs/ROAR_V4_DEPENDENCY_AUDIT.md."
+      "low": 1
     },
     "vercelServerlessCap": {
       "filesCount": 11,
       "hobbyLimit": 12,
       "withinCap": true
     },
-    "deferredInfrastructure": true,
-    "gitBranchPush": "blocked_no_git_repo_in_sandbox",
+    "browserAutomationUat": "not_verified_in_sandbox",
+    "githubCiVerified": false,
     "liveVercelDeployVerified": false,
     "liveDomainRoarcoffeeVnVerified": false
   },
   "dataSnapshot": {
-    "sqliteDb": "data/roar_coffee.db",
-    "tables": 219,
-    "pimFamilies": 13,
-    "commercialChannels": 14,
-    "socialOsChannels": 4,
-    "socialOsSeries": 7,
-    "verifiedDamAssets": 9,
-    "aiCommandModesReadOnly": 8,
-    "vercelServerlessFiles": 11
-  },
-  "requiredOperatorActions": [
-    "Push workspace to GitHub and verify .github/workflows/roar-dos-ci.yml passes on GitHub Actions",
-    "Deploy to Vercel and verify /api/health, /api/system/operating-mode, and /api/gift/digital-cards/* rewrites live",
-    "Set AUTH_SECRET (>= 32 random chars), ROAR_ERP_DISABLE_DEMO_SWITCH=true, and persistent ROAR_DATA_DIR before enabling commercial transactions",
-    "Populate approved Price Lists, Trade Policies, AOP Targets, and verified SKU COGS before live commercial launch"
-  ]
+    "sqliteProductsTotal": 96,
+    "pimConfirmedActive": 69,
+    "pimInquiryOnly": 27,
+    "pimUnclassified": 12,
+    "pimMissingOrigin": 10,
+    "pimHighConflicts": 0,
+    "pimMediumConflicts": 22,
+    "publicAssetsTotalFiles": 206,
+    "damApprovalStatus": "pending_review"
+  }
 }

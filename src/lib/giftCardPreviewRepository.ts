@@ -175,20 +175,38 @@ export function createIsolatedDemoGiftCardRepository(): GiftCardPreviewRepositor
         timingSafeHexEqual(tokenHash, found.accessTokenHash);
 
       const { accessTokenHash: _omit, ...publicFields } = found;
+      if (!tokenAuthorized) {
+        return {
+          found: true,
+          record: {
+            cardCode: publicFields.cardCode,
+            senderName: '',
+            recipientName: '',
+            message: '',
+            theme: publicFields.theme,
+            nominalDisplayVnd: effectiveStatus === 'revoked' ? 0 : publicFields.nominalDisplayVnd,
+            status: effectiveStatus,
+            hasVoiceNote: false,
+            hasPaymentValue: false,
+            commercialTransaction: false,
+            previewOnly: true,
+            createdAt: publicFields.createdAt,
+            expiresAt: publicFields.expiresAt,
+            ...(publicFields.revokedAt ? { revokedAt: publicFields.revokedAt } : {}),
+          },
+          tokenAuthorized: false,
+          effectiveStatus,
+        };
+      }
       return {
         found: true,
         record: {
           ...publicFields,
           status: effectiveStatus,
-          message:
-            effectiveStatus === 'revoked'
-              ? 'Thẻ quà tặng đã được thu hồi.'
-              : tokenAuthorized
-                ? publicFields.message
-                : publicFields.message,
-          hasVoiceNote: tokenAuthorized && publicFields.hasVoiceNote,
+          message: publicFields.message,
+          hasVoiceNote: publicFields.hasVoiceNote,
         },
-        tokenAuthorized,
+        tokenAuthorized: true,
         effectiveStatus,
       };
     },

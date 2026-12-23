@@ -169,6 +169,7 @@ function getClientIp(req: IncomingMessage): string {
 export default async function handler(req: IncomingMessage, res: ServerResponse): Promise<void> {
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'no-referrer');
   if (req.method === 'OPTIONS') {
     res.statusCode = 204;
     res.end();
@@ -350,19 +351,13 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
       card: {
         id: card.id,
         card_code: card.card_code,
-        sender_name: card.sender_name,
-        recipient_name: card.recipient_name,
-        recipient_email: maskContact(card.recipient_email),
-        recipient_contact: maskContact(card.recipient_contact),
         skin: card.skin,
         theme: card.theme,
-        message: effectiveStatus === 'revoked' ? 'Thẻ quà tặng này đã bị thu hồi.' : card.message,
         amount_vnd: card.amount_vnd,
         remaining_balance_vnd: effectiveStatus === 'revoked' ? 0 : card.remaining_balance_vnd,
         status: effectiveStatus,
         expires_at: card.expires_at,
         created_at: card.created_at,
-        has_voice_note: Boolean(card.voice_note_data) && effectiveStatus === 'active',
         privacyRedacted: true,
       },
       tokenAuthorized: false,
@@ -372,7 +367,7 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
       commercialTransaction: false,
       firestoreStatus: 'default_deny_owner_auth_required',
       noticeVi:
-        'Email/SĐT trùng khớp không được dùng làm bằng chứng xác thực. Cần accessToken 128-bit hợp lệ để xem lời nhắn thoại và thông tin liên hệ.',
+        'Chế độ bảo vệ quyền riêng tư: Cần cung cấp accessToken 128-bit hợp lệ (không qua URL) để xem tên người gửi/nhận, lời chúc, thông tin liên hệ và lời nhắn thoại. Email/SĐT trùng khớp không được dùng làm bằng chứng xác thực.',
     });
     return;
   }

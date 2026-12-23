@@ -349,7 +349,10 @@ test('Alpha 5 Integrity: B01–B05 (canonical parity, no spoofed role/tenant/cre
     assert.equal(publicLookup.status, 200);
     assert.equal(publicLookup.json.tokenAuthorized, false);
     assert.equal(publicLookup.json.card.voice_note_data, undefined, 'Voice note must be redacted on unverified lookup');
-    assert.ok(String(publicLookup.json.card.recipient_email).includes('***'), 'Email must be masked');
+    assert.equal(publicLookup.json.card.recipient_email, undefined, 'Email must be fully omitted on unverified lookup');
+    assert.equal(publicLookup.json.card.sender_name, undefined, 'Sender name must be omitted on unverified lookup');
+    assert.equal(publicLookup.json.card.recipient_name, undefined, 'Recipient name must be omitted on unverified lookup');
+    assert.equal(publicLookup.json.card.message, undefined, 'Message must be omitted on unverified lookup');
 
     // Matching email alone MUST NOT bypass 128-bit accessToken auth
     const emailOnlyLookup = await callFn('/api/gift/digital-cards?action=lookup', {

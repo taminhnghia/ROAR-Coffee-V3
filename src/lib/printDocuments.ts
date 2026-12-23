@@ -138,13 +138,245 @@ const SHARED_LETTERHEAD_CSS = `
   }
 `;
 
+const PRINT_FONT_LINK =
+  '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" />';
+
+function formatSafePrice(
+  formatPrice: (vnd: number, usd?: number) => string,
+  vnd: unknown,
+  usd: unknown,
+  isVi: boolean
+): string {
+  const numVnd = Number(vnd);
+  if (!Number.isFinite(numVnd) || numVnd <= 0) {
+    return isVi ? 'Liên hệ' : 'Contact';
+  }
+  const numUsd = Number(usd);
+  return formatPrice(numVnd, Number.isFinite(numUsd) && numUsd > 0 ? numUsd : undefined);
+}
+
+function scopePrintCss(rawCss: string, scopeSelector: string): string {
+  const strippedAtPage: string[] = [];
+  let css = rawCss.replace(/@page\s*\{[^}]*\}/gi, (match) => {
+    strippedAtPage.push(match);
+    return '';
+  });
+  css = css.replace(/@media\s+screen\s*\{(?:[^{}]*|\{[^{}]*\})*\}/gi, '');
+  css = css.replace(/@media\s+print\s*\{((?:[^{}]*|\{[^{}]*\})*)\}/gi, '$1');
+
+  const scopedRules: string[] = [];
+  const ruleRegex = /([^{}]+)\{([^{}]*)\}/g;
+  let match: RegExpExecArray | null;
+  while ((match = ruleRegex.exec(css)) !== null) {
+    const rawSelectors = match[1].trim();
+    const declarations = match[2].trim();
+    if (!rawSelectors || !declarations || rawSelectors.startsWith('@')) continue;
+    const scopedSelectors = rawSelectors
+      .split(',')
+      .map((sel) => {
+        const s = sel.trim();
+        if (!s) return '';
+        if (/^(html|body|:root)(\s|$|\[|\.|#|:)/i.test(s)) {
+          const rest = s.replace(/^(html|body|:root)/i, '').trim();
+          return rest ? `${scopeSelector} ${rest}` : scopeSelector;
+        }
+        return `${scopeSelector} ${s}`;
+      })
+      .filter(Boolean)
+      .join(', ');
+    if (scopedSelectors) {
+      scopedRules.push(`${scopedSelectors} { ${declarations} }`);
+    }
+  }
+  return `${strippedAtPage.join('\n')}\n${scopedRules.join('\n')}`;
+}
+
+async function waitForIframeReady(iframe: HTMLIFrameElement, timeoutMs = 3000): Promise<Document> {
+  const start = Date.now();
+  while (Date.now() - start < timeoutMs) {
+    const doc = iframe.contentDocument;
+    if (doc && doc.readyState === 'complete' && doc.body && doc.body.innerHTML.trim().length > 0) {
+      break;
+    }
+    await new Promise((r) => window.setTimeout(r, 80));
+  }
+  const doc = iframe.contentDocument;
+  if (!doc?.body) {
+    throw new Error('Khung xem trước bản in chưa sẵn sàng. Vui lòng thử lại sau 1 giây.');
+  }
+  const imgs = Array.from(doc.querySelectorAll('img'));
+  await Promise.race([
+    Promise.all(
+      imgs.map((img) =>
+        img.complete
+          ? Promise.resolve()
+          : new Promise<void>((resolve) => {
+              img.addEventListener('load', () => resolve(), { once: true });
+              img.addEventListener('error', () => resolve(), { once: true });
+            })
+      )
+    ),
+    new Promise<void>((resolve) => window.setTimeout(resolve, 2000)),
+  ]);
+  try {
+    if ('fonts' in doc && doc.fonts?.ready) {
+      await Promise.race([doc.fonts.ready, new Promise<void>((resolve) => window.setTimeout(resolve, 1200))]);
+    }
+  } catch {
+    // ignore font wait errors
+  }
+  return doc;
+}
+
+async function exportIframeDocumentToPdf(
+  iframe: HTMLIFrameElement,
+  filenameBase: string,
+  isVi: boolean
+): Promise<string> {
+  const doc = await waitForIframeReady(iframe);
+  const bodyEl = doc.body;
+
+  const [h2cMod, jspdfMod] = await Promise.all([import('html2canvas'), import('jspdf')]);
+  const html2canvas =
+    (h2cMod as unknown as { default?: typeof import('html2canvas')['default'] })?.default ??
+    (h2cMod as unknown as { default?: typeof import('html2canvas')['default'] }) ??
+    (window as unknown as { html2canvas?: typeof import('html2canvas')['default'] }).html2canvas;
+  const JsPdfCtor =
+    (jspdfMod as unknown as { jsPDF?: typeof import('jspdf')['jsPDF']; default?: typeof import('jspdf')['jsPDF'] })
+      ?.jsPDF ?? (jspdfMod as unknown as { default?: typeof import('jspdf')['jsPDF'] })?.default;
+
+  if (typeof html2canvas !== 'function' || typeof JsPdfCtor !== 'function') {
+    throw new Error(
+      isVi ? 'Không thể nạp bộ xuất PDF (html2canvas/jsPDF).' : 'Failed to load PDF engine (html2canvas/jsPDF).'
+    );
+  }
+
+  const targetWidthPx = 794; // A4 portrait at 96 DPI
+  const renderWidth = Math.max(bodyEl.scrollWidth || 0, targetWidthPx);
+
+  const renderCanvas = async (skipExternalImages: boolean) => {
+    const canvas = await html2canvas(bodyEl, {
+      scale: 2,
+      useCORS: true,
+      allowTaint: false,
+      backgroundColor: '#ffffff',
+      logging: false,
+      windowWidth: renderWidth,
+      windowHeight: Math.max(bodyEl.scrollHeight || 0, 1123),
+      ignoreElements: skipExternalImages
+        ? (el) => {
+            if (el.tagName === 'IMG') {
+              const src = (el as HTMLImageElement).getAttribute('src') || '';
+              return /^https?:\/\//i.test(src) && !src.startsWith(window.location.origin);
+            }
+            return false;
+          }
+        : undefined,
+      onclone: (clonedDoc) => {
+        clonedDoc.documentElement.style.background = '#ffffff';
+        clonedDoc.documentElement.style.colorScheme = 'light';
+        clonedDoc.body.style.background = '#ffffff';
+        clonedDoc.body.style.color = '#1b1b1b';
+        clonedDoc.body.style.minWidth = '0px';
+        clonedDoc.body.style.width = `${renderWidth}px`;
+        clonedDoc.body.style.margin = '0px';
+        clonedDoc.body.style.padding = '16px 20px';
+        clonedDoc.body.style.boxSizing = 'border-box';
+      },
+    });
+    canvas.toDataURL('image/png');
+    return canvas;
+  };
+
+  let fullCanvas: HTMLCanvasElement;
+  try {
+    fullCanvas = await renderCanvas(false);
+  } catch {
+    fullCanvas = await renderCanvas(true);
+  }
+
+  const bodyRect = bodyEl.getBoundingClientRect();
+  const safeBreaksCssPx = Array.from(
+    bodyEl.querySelectorAll('tr, .roar-letterhead, .cover-strip, .cat-head, .oem-box, .note, .note-box, .cta-box, .sign-grid')
+  )
+    .map((el) => Math.round(el.getBoundingClientRect().bottom - bodyRect.top))
+    .filter((y) => y > 0)
+    .sort((a, b) => a - b);
+
+  const cssToCanvasScale = fullCanvas.width / Math.max(1, renderWidth);
+  const pageWidthMm = 210;
+  const pageHeightMm = 297;
+  const marginXMm = 10;
+  const marginTopMm = 10;
+  const marginBottomMm = 12;
+  const innerWidthMm = pageWidthMm - marginXMm * 2;
+  const innerHeightMm = pageHeightMm - marginTopMm - marginBottomMm;
+  const pxPerMm = fullCanvas.width / innerWidthMm;
+  const maxSliceHeightPx = Math.max(120, Math.floor(innerHeightMm * pxPerMm));
+  const minSliceHeightPx = Math.floor(maxSliceHeightPx * 0.45);
+
+  const pdf = new JsPdfCtor({
+    orientation: 'portrait',
+    unit: 'mm',
+    format: 'a4',
+    compress: true,
+  });
+
+  const slices: Array<{ startY: number; height: number }> = [];
+  let offsetY = 0;
+  while (offsetY < fullCanvas.height - 2) {
+    const remaining = fullCanvas.height - offsetY;
+    if (remaining <= maxSliceHeightPx) {
+      slices.push({ startY: offsetY, height: remaining });
+      break;
+    }
+    const idealEndY = offsetY + maxSliceHeightPx;
+    let bestEndY = idealEndY;
+    for (let i = safeBreaksCssPx.length - 1; i >= 0; i--) {
+      const candidateY = Math.round(safeBreaksCssPx[i] * cssToCanvasScale);
+      if (candidateY <= idealEndY && candidateY >= offsetY + minSliceHeightPx) {
+        bestEndY = candidateY;
+        break;
+      }
+    }
+    const sliceH = Math.max(80, bestEndY - offsetY);
+    slices.push({ startY: offsetY, height: sliceH });
+    offsetY += sliceH;
+  }
+
+  const totalPages = slices.length;
+  for (let i = 0; i < totalPages; i++) {
+    const { startY, height } = slices[i];
+    const sliceCanvas = document.createElement('canvas');
+    sliceCanvas.width = fullCanvas.width;
+    sliceCanvas.height = height;
+    const ctx = sliceCanvas.getContext('2d');
+    if (ctx) {
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, sliceCanvas.width, sliceCanvas.height);
+      ctx.drawImage(fullCanvas, 0, startY, fullCanvas.width, height, 0, 0, fullCanvas.width, height);
+      if (i > 0) pdf.addPage('a4', 'portrait');
+      const sliceHeightMm = height / pxPerMm;
+      pdf.addImage(sliceCanvas.toDataURL('image/jpeg', 0.94), 'JPEG', marginXMm, marginTopMm, innerWidthMm, sliceHeightMm, undefined, 'FAST');
+      pdf.setFontSize(8);
+      pdf.setTextColor(120, 120, 120);
+      pdf.text(`ROAR COFFEE® · roarcoffee.vn`, marginXMm, pageHeightMm - 5);
+      pdf.text(`${isVi ? 'Trang' : 'Page'} ${i + 1} / ${totalPages}`, pageWidthMm - marginXMm, pageHeightMm - 5, {
+        align: 'right',
+      });
+    }
+  }
+
+  const cleanName = `${filenameBase.replace(/[^a-zA-Z0-9_-]/g, '-').replace(/-+/g, '-')}.pdf`;
+  pdf.save(cleanName);
+  return cleanName;
+}
+
 function triggerHiddenIframePrint(htmlDocument: string, isVi = true, filenameBase = 'ROAR-Document'): boolean {
   if (typeof document === 'undefined') return false;
   const existing = document.getElementById('roar-print-overlay');
   if (existing) existing.remove();
 
-  // Inject @media print helper scoped strictly to body.roar-direct-print-active
-  // so closing the preview NEVER breaks regular window.print() on other pages.
   let printStyle = document.getElementById('roar-print-media-style') as HTMLStyleElement | null;
   if (!printStyle) {
     printStyle = document.createElement('style');
@@ -153,24 +385,40 @@ function triggerHiddenIframePrint(htmlDocument: string, isVi = true, filenameBas
   }
   printStyle.textContent = `
     @media print {
+      html, body, html.dark, html.dark body {
+        background: #ffffff !important;
+        color: #1b1b1b !important;
+        color-scheme: light !important;
+      }
       body.roar-direct-print-active > *:not(#roar-print-direct-sheet) { display: none !important; }
-      body.roar-direct-print-active > #roar-print-direct-sheet { display: block !important; position: static !important; width: 100% !important; background: #fff !important; color: #111 !important; padding: 0 !important; margin: 0 !important; }
+      body.roar-direct-print-active > #roar-print-direct-sheet {
+        display: block !important;
+        position: static !important;
+        width: 100% !important;
+        min-width: 0 !important;
+        background: #ffffff !important;
+        color: #1b1b1b !important;
+        color-scheme: light !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        font-family: 'Be Vietnam Pro', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif !important;
+      }
     }
     #roar-print-direct-sheet { display: none; }
   `;
   document.body.classList.add('roar-direct-print-active');
 
-  // Prepare direct-DOM print sheet (styles scoped strictly inside @media print so screen layout is untouched)
   const existingDirect = document.getElementById('roar-print-direct-sheet');
   if (existingDirect) existingDirect.remove();
   const directSheet = document.createElement('div');
   directSheet.id = 'roar-print-direct-sheet';
   const bodyMatch = htmlDocument.match(/<body[^>]*>([\s\S]*?)<\/body>/i);
-  const styleMatch = htmlDocument.match(/<style[^>]*>([\s\S]*?)<\/style>/i);
-  if (styleMatch?.[1]) {
+  const styleMatches = Array.from(htmlDocument.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/gi));
+  const combinedRawCss = styleMatches.map((m) => m[1] || '').join('\n');
+  if (combinedRawCss.trim()) {
     const scoped = document.createElement('style');
     scoped.media = 'print';
-    scoped.textContent = styleMatch[1];
+    scoped.textContent = scopePrintCss(combinedRawCss, '#roar-print-direct-sheet');
     directSheet.appendChild(scoped);
   }
   const rawPrintBody = bodyMatch?.[1] || htmlDocument;
@@ -180,7 +428,11 @@ function triggerHiddenIframePrint(htmlDocument: string, isVi = true, filenameBas
     for (const attr of Array.from(el.attributes)) {
       const name = attr.name.toLowerCase();
       const val = attr.value.trim().toLowerCase();
-      if (name.startsWith('on') || ((name === 'href' || name === 'src' || name === 'formaction') && (val.startsWith('javascript:') || val.startsWith('vbscript:')))) {
+      if (
+        name.startsWith('on') ||
+        ((name === 'href' || name === 'src' || name === 'formaction') &&
+          (val.startsWith('javascript:') || val.startsWith('vbscript:')))
+      ) {
         el.removeAttribute(attr.name);
       }
     }
@@ -192,7 +444,6 @@ function triggerHiddenIframePrint(htmlDocument: string, isVi = true, filenameBas
   directSheet.appendChild(contentWrap);
   document.body.appendChild(directSheet);
 
-  // Build visible Print Preview & Save PDF Modal
   const overlay = document.createElement('div');
   overlay.id = 'roar-print-overlay';
   overlay.setAttribute('role', 'dialog');
@@ -202,7 +453,7 @@ function triggerHiddenIframePrint(htmlDocument: string, isVi = true, filenameBas
 
   const card = document.createElement('div');
   card.style.cssText =
-    'width:100%;max-width:900px;height:min(92vh,880px);background:#fff;border-radius:16px;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 24px 60px rgba(0,0,0,0.45);border:1px solid rgba(198,166,103,0.45);';
+    'width:100%;max-width:920px;height:min(92vh,900px);background:#fff;border-radius:16px;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 24px 60px rgba(0,0,0,0.45);border:1px solid rgba(198,166,103,0.45);';
 
   const toolbar = document.createElement('div');
   toolbar.style.cssText =
@@ -218,12 +469,30 @@ function triggerHiddenIframePrint(htmlDocument: string, isVi = true, filenameBas
     logoBadge.style.display = 'none';
   };
   const titleText = document.createElement('span');
-  titleText.textContent = isVi ? 'Xem trước & In / Lưu PDF Chính Thức' : 'Official Branded Print Preview & PDF';
+  titleText.textContent = isVi ? 'Xem trước & Tải PDF / In Chính Thức' : 'Official Print Preview & PDF Export';
   titleEl.appendChild(logoBadge);
   titleEl.appendChild(titleText);
 
   const btnGroup = document.createElement('div');
   btnGroup.style.cssText = 'display:flex;flex-wrap:wrap;align-items:center;gap:8px;';
+
+  const statusBar = document.createElement('div');
+  statusBar.style.cssText =
+    'display:none;padding:8px 16px;font-size:12px;font-weight:600;border-bottom:1px solid rgba(0,0,0,0.08);background:#F8F5EF;color:#003D25;';
+  const setStatus = (msg: string, tone: 'info' | 'ok' | 'error' = 'info') => {
+    statusBar.style.display = msg ? 'block' : 'none';
+    statusBar.textContent = msg;
+    if (tone === 'error') {
+      statusBar.style.background = '#FEF2F2';
+      statusBar.style.color = '#991B1B';
+    } else if (tone === 'ok') {
+      statusBar.style.background = '#ECFDF5';
+      statusBar.style.color = '#065F46';
+    } else {
+      statusBar.style.background = '#F8F5EF';
+      statusBar.style.color = '#003D25';
+    }
+  };
 
   const iframe = document.createElement('iframe');
   iframe.id = 'roar-print-frame';
@@ -231,36 +500,82 @@ function triggerHiddenIframePrint(htmlDocument: string, isVi = true, filenameBas
   iframe.style.cssText = 'flex:1;width:100%;border:0;background:#fff;';
   iframe.srcdoc = htmlDocument;
 
+  const pdfBtn = document.createElement('button');
+  pdfBtn.type = 'button';
+  pdfBtn.textContent = isVi ? 'Tải PDF (.pdf)' : 'Download PDF';
+  pdfBtn.style.cssText =
+    'padding:8px 14px;border-radius:8px;border:0;background:#C6A667;color:#111111;font-weight:800;font-size:12px;cursor:pointer;';
+  pdfBtn.onclick = async () => {
+    if (pdfBtn.disabled) return;
+    pdfBtn.disabled = true;
+    pdfBtn.style.opacity = '0.7';
+    const origLabel = pdfBtn.textContent;
+    pdfBtn.textContent = isVi ? 'Đang tạo PDF...' : 'Generating PDF...';
+    setStatus(isVi ? 'Đang kết xuất PDF chuẩn A4 (giữ trọn dấu tiếng Việt)...' : 'Rendering crisp A4 PDF...', 'info');
+    try {
+      const fileName = await exportIframeDocumentToPdf(iframe, filenameBase, isVi);
+      setStatus(isVi ? `Đã tải xuống tệp PDF: ${fileName}` : `Downloaded PDF: ${fileName}`, 'ok');
+    } catch (err) {
+      const detail = err instanceof Error ? err.message : '';
+      setStatus(
+        isVi
+          ? `Không thể tạo PDF trực tiếp${detail ? ` (${detail})` : ''}. Vui lòng thử "In trực tiếp" hoặc "Tải (.html)".`
+          : `Could not generate PDF directly${detail ? ` (${detail})` : ''}. Please try Print or Download (.html).`,
+        'error'
+      );
+    } finally {
+      pdfBtn.disabled = false;
+      pdfBtn.style.opacity = '1';
+      pdfBtn.textContent = origLabel;
+    }
+  };
+
   const printBtn = document.createElement('button');
   printBtn.type = 'button';
-  printBtn.textContent = isVi ? 'In / Lưu PDF' : 'Print / Save PDF';
+  printBtn.textContent = isVi ? 'In trực tiếp' : 'Print';
   printBtn.style.cssText =
-    'padding:8px 14px;border-radius:8px;border:0;background:#C6A667;color:#111111;font-weight:800;font-size:12px;cursor:pointer;';
+    'padding:8px 12px;border-radius:8px;border:1px solid rgba(255,255,255,0.34);background:rgba(255,255,255,0.12);color:#fff;font-weight:700;font-size:12px;cursor:pointer;';
   printBtn.onclick = () => {
-    // Use direct-DOM print sheet via window.print() (avoids Chrome blank-page srcdoc iframe print bug)
+    let beforePrintFired = false;
+    const onBeforePrint = () => {
+      beforePrintFired = true;
+    };
+    window.addEventListener('beforeprint', onBeforePrint, { once: true });
+    let threw = false;
     try {
       document.body.classList.add('roar-direct-print-active');
       window.focus();
       window.print();
-      return;
     } catch {
-      // fallback to iframe print
+      threw = true;
     }
-    try {
-      if (iframe.contentWindow) {
-        iframe.contentWindow.focus();
-        iframe.contentWindow.print();
+    window.setTimeout(() => {
+      window.removeEventListener('beforeprint', onBeforePrint);
+      if (threw || !beforePrintFired) {
+        try {
+          if (iframe.contentWindow) {
+            iframe.contentWindow.focus();
+            iframe.contentWindow.print();
+            return;
+          }
+        } catch {
+          // ignore
+        }
+        setStatus(
+          isVi
+            ? 'Trình duyệt hoặc khung xem trước đang chặn hộp thoại in — hãy bấm "Tải PDF (.pdf)" để lưu file PDF ngay.'
+            : 'Print dialog is blocked in this preview — click "Download PDF" to save the file directly.',
+          'info'
+        );
       }
-    } catch {
-      // ignore
-    }
+    }, 350);
   };
 
   const downloadBtn = document.createElement('button');
   downloadBtn.type = 'button';
-  downloadBtn.textContent = isVi ? 'Tải bản lưu (.html)' : 'Download (.html)';
+  downloadBtn.textContent = isVi ? 'Tải (.html)' : 'Save (.html)';
   downloadBtn.style.cssText =
-    'padding:8px 12px;border-radius:8px;border:1px solid rgba(255,255,255,0.28);background:rgba(255,255,255,0.1);color:#fff;font-weight:700;font-size:12px;cursor:pointer;';
+    'padding:8px 12px;border-radius:8px;border:1px solid rgba(255,255,255,0.28);background:rgba(255,255,255,0.08);color:#fff;font-weight:600;font-size:12px;cursor:pointer;';
   downloadBtn.onclick = () => {
     const blob = new Blob([htmlDocument], { type: 'text/html;charset=utf-8' });
     const url = URL.createObjectURL(blob);
@@ -271,6 +586,7 @@ function triggerHiddenIframePrint(htmlDocument: string, isVi = true, filenameBas
     a.click();
     a.remove();
     window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+    setStatus(isVi ? 'Đã tải bản lưu HTML — mở bằng trình duyệt để xem hoặc in bất cứ lúc nào.' : 'Saved HTML copy.', 'ok');
   };
 
   const closeBtn = document.createElement('button');
@@ -296,12 +612,14 @@ function triggerHiddenIframePrint(htmlDocument: string, isVi = true, filenameBas
     if (e.target === overlay) cleanup();
   };
 
+  btnGroup.appendChild(pdfBtn);
   btnGroup.appendChild(printBtn);
   btnGroup.appendChild(downloadBtn);
   btnGroup.appendChild(closeBtn);
   toolbar.appendChild(titleEl);
   toolbar.appendChild(btnGroup);
   card.appendChild(toolbar);
+  card.appendChild(statusBar);
   card.appendChild(iframe);
   overlay.appendChild(card);
   document.body.appendChild(overlay);
@@ -514,7 +832,7 @@ export function printOrderInvoice(
   return triggerHiddenIframePrint(html, isVi, `ROAR-Invoice-${order.orderNumber || 'Order'}`);
 }
 
-export function printB2BQuoteSheet(opts: {
+export function buildB2BQuoteSheetHtml(opts: {
   titleVi: string;
   titleEn: string;
   subtitleVi: string;
@@ -524,7 +842,7 @@ export function printB2BQuoteSheet(opts: {
   mode: 'green_bean' | 'roasted_beans';
   formatPrice: (vnd: number, usd?: number) => string;
   companySettings?: Record<string, string>;
-}): boolean {
+}): string {
   const { lang, mode, products, formatPrice, companySettings } = opts;
   const isVi = lang === 'vi';
   const today = new Date().toISOString().slice(0, 10);
@@ -547,18 +865,29 @@ export function printB2BQuoteSheet(opts: {
             <td style="padding:7px 8px;border-bottom:1px solid #e5e5e5;">${escapeHtml(p.screen_size)} · ${escapeHtml(p.processing_method)}</td>
             <td style="padding:7px 8px;border-bottom:1px solid #e5e5e5;font-size:11px;">${escapeHtml(p.moisture_content)}</td>
             <td style="padding:7px 8px;border-bottom:1px solid #e5e5e5;">${escapeHtml(p.moq || '30 kg')}</td>
-            <td style="padding:7px 8px;border-bottom:1px solid #e5e5e5;text-align:right;font-weight:700;">${escapeHtml(formatPrice(p.price_vnd, p.price_usd))}/kg</td>
+            <td style="padding:7px 8px;border-bottom:1px solid #e5e5e5;text-align:right;font-weight:700;white-space:nowrap;">${escapeHtml(formatSafePrice(formatPrice, p.price_vnd, p.price_usd, isVi))}/kg</td>
           </tr>
         `;
       }
 
       const tiers = Array.isArray(p.pricing_tiers) ? p.pricing_tiers : [];
+      const variants = Array.isArray(p.variants) ? p.variants : [];
       const tierSummary =
         tiers.length > 0
           ? tiers
-              .map((tr) => `${escapeHtml(isVi ? tr.labelVi : tr.labelEn)}: <strong>${escapeHtml(formatPrice(tr.priceVnd, tr.priceUsd))}</strong>`)
+              .map(
+                (tr) =>
+                  `${escapeHtml(isVi ? tr.labelVi : tr.labelEn)}: <strong>${escapeHtml(formatSafePrice(formatPrice, tr.priceVnd, tr.priceUsd, isVi))}</strong>`
+              )
               .join(' &nbsp;|&nbsp; ')
-          : `${escapeHtml(formatPrice(p.price_vnd, p.price_usd))}/kg`;
+          : variants.length > 0
+            ? variants
+                .map(
+                  (v) =>
+                    `${escapeHtml(v.label)}: <strong>${escapeHtml(formatSafePrice(formatPrice, v.priceVnd, v.priceUsd, isVi))}</strong>`
+                )
+                .join(' &nbsp;|&nbsp; ')
+            : `<strong>${escapeHtml(formatSafePrice(formatPrice, p.price_vnd, p.price_usd, isVi))}</strong>`;
 
       return `
         <tr>
@@ -567,8 +896,8 @@ export function printB2BQuoteSheet(opts: {
             ${escapeHtml(p.sku)}
             ${gs1Code ? `<div style="font-size:9.5px;font-weight:500;color:#555;margin-top:2px;">GS1: ${escapeHtml(gs1Code)}</div>` : ''}
           </td>
-          <td style="padding:8px;border-bottom:1px solid #e5e5e5;"><strong>${escapeHtml(name)}</strong><div style="font-size:10.5px;color:#555;">${escapeHtml(p.coffee_type)} · ${escapeHtml(p.screen_size)}</div></td>
-          <td style="padding:8px;border-bottom:1px solid #e5e5e5;font-size:11.5px;">${tierSummary}</td>
+          <td style="padding:8px;border-bottom:1px solid #e5e5e5;"><strong>${escapeHtml(name)}</strong><div style="font-size:10.5px;color:#555;">${escapeHtml([p.coffee_type, p.screen_size].filter(Boolean).join(' · '))}</div></td>
+          <td style="padding:8px;border-bottom:1px solid #e5e5e5;font-size:11.5px;line-height:1.5;">${tierSummary}</td>
         </tr>
       `;
     })
@@ -588,8 +917,8 @@ export function printB2BQuoteSheet(opts: {
       : `<tr>
           <th>#</th>
           <th>SKU</th>
-          <th>${isVi ? 'Dòng Hạt Rang (S18)' : 'Roasted Bean Line'}</th>
-          <th>${isVi ? 'Bảng giá 5 Mức Sản Lượng (theo kg)' : '5-Tier Volume Pricing (per kg)'}</th>
+          <th>${isVi ? 'Dòng Hạt Rang / Espresso' : 'Roasted Bean / Espresso Line'}</th>
+          <th>${isVi ? 'Bảng giá theo sản lượng / quy cách' : 'Volume Tier / Pack Pricing'}</th>
         </tr>`;
 
   const letterheadHtml = renderBrandLogoHeaderHtml({
@@ -605,19 +934,23 @@ export function printB2BQuoteSheet(opts: {
     isVi,
   });
 
-  const html = `<!doctype html>
+  return `<!doctype html>
 <html lang="${lang}">
 <head>
   <meta charset="utf-8" />
   <title>${escapeHtml(isVi ? opts.titleVi : opts.titleEn)} — ${today}</title>
+  ${PRINT_FONT_LINK}
   <style>
     @page { size: A4; margin: 12mm; }
-    body { font-family: 'Plus Jakarta Sans', 'Be Vietnam Pro', Arial, sans-serif; color: #1b1b1b; font-size: 12px; line-height: 1.45; margin: 0; padding: 16px 20px; min-width: 720px; }
-    @media print { body { min-width: 0 !important; width: auto !important; padding: 0 !important; } }
+    * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    html, body { font-family: 'Be Vietnam Pro', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif; color: #1b1b1b; background: #ffffff; font-size: 12px; line-height: 1.45; margin: 0; padding: 16px 20px; }
+    @media screen { body { min-width: 720px; } }
+    @media print { html, body { min-width: 0 !important; width: auto !important; padding: 0 !important; } }
     ${SHARED_LETTERHEAD_CSS}
     table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 11.5px; }
     th { background: #003D25; color: #F8F5EF; text-align: left; padding: 8px; font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.04em; }
-    .note { margin-top: 16px; background: #F8F5EF; border: 1px solid #C6A667; border-left: 4px solid #00552B; border-radius: 6px; padding: 10px 12px; font-size: 11px; color: #333; }
+    tr { break-inside: avoid; page-break-inside: avoid; }
+    .note { margin-top: 16px; background: #F8F5EF; border: 1px solid #C6A667; border-left: 4px solid #00552B; border-radius: 6px; padding: 10px 12px; font-size: 11px; color: #333; break-inside: avoid; }
   </style>
 </head>
 <body>
@@ -642,8 +975,23 @@ export function printB2BQuoteSheet(opts: {
   </div>
 </body>
 </html>`;
+}
 
-  return triggerHiddenIframePrint(html, isVi, `ROAR-B2B-Quote-${mode}-${today}`);
+export function printB2BQuoteSheet(opts: {
+  titleVi: string;
+  titleEn: string;
+  subtitleVi: string;
+  subtitleEn: string;
+  products: Product[];
+  lang: Lang;
+  mode: 'green_bean' | 'roasted_beans';
+  formatPrice: (vnd: number, usd?: number) => string;
+  companySettings?: Record<string, string>;
+}): boolean {
+  const isVi = opts.lang === 'vi';
+  const today = new Date().toISOString().slice(0, 10);
+  const html = buildB2BQuoteSheetHtml(opts);
+  return triggerHiddenIframePrint(html, isVi, `ROAR-B2B-Quote-${opts.mode}-${today}`);
 }
 
 export interface CafeProfitPlanInput {
@@ -842,14 +1190,14 @@ export function printCafeProfitPlan(input: CafeProfitPlanInput, lang: Lang): boo
   return triggerHiddenIframePrint(html, isVi, `ROAR-Cafe-Profit-Plan-${today}`);
 }
 
-export function printBrandCatalogue(opts: {
+export function buildBrandCatalogueHtml(opts: {
   products: Product[];
   lang: Lang;
   formatPrice: (vnd: number, usd?: number) => string;
   companySettings?: Record<string, string>;
   editionLabelVi?: string;
   editionLabelEn?: string;
-}): boolean {
+}): string {
   const { products, lang, formatPrice, companySettings } = opts;
   const isVi = lang === 'vi';
   const today = new Date().toISOString().slice(0, 10);
@@ -878,8 +1226,8 @@ export function printBrandCatalogue(opts: {
     },
     {
       key: 'roasted_beans',
-      titleVi: '2. Cà Phê Hạt Rang Chuẩn Sàng S18 (Bảng Giá 5 Mức Kg · HORECA)',
-      titleEn: '2. Grade S18 Whole Roasted Beans (5-Tier Wholesale Schedule)',
+      titleVi: '2. Cà Phê Hạt Rang Chuẩn Sàng S18 & HORECA',
+      titleEn: '2. Grade S18 Whole Roasted Beans & HORECA',
       descVi: 'Tối ưu cho quán Espresso, cà phê Phin chuyên nghiệp, văn phòng và đối tác phân phối.',
       descEn: 'Tailored for Espresso bars, specialty Phin cafes, offices, and regional distributors.',
       filter: (p) => p.category === 'roasted_beans',
@@ -894,8 +1242,8 @@ export function printBrandCatalogue(opts: {
     },
     {
       key: 'nuts_snacks_cacao',
-      titleVi: '4. Hạt, Đồ Ăn Nhẹ & Cacao Pha Chế (22 Sản Phẩm · 44 Quy Cách)',
-      titleEn: '4. Nuts, Snacks & Cacao Powder (22 SKUs · 44 Active Pack Sizes)',
+      titleVi: '4. Hạt, Đồ Ăn Nhẹ & Cacao Pha Chế',
+      titleEn: '4. Nuts, Snacks & Cacao Powder',
       descVi: 'Hạt điều, mắc ca, hạnh nhân, óc chó, trái cây sấy, granola và bột cacao nguyên chất ăn kèm cà phê.',
       descEn: 'Dry-roasted cashews, macadamias, almonds, walnuts, dried fruit, granola, and pure barista cacao.',
       filter: (p) => p.category === 'nuts_snacks_cacao',
@@ -918,10 +1266,41 @@ export function printBrandCatalogue(opts: {
     },
   ];
 
-  const sectionsHtml = groups
-    .map((group) => {
-      const items = products.filter(group.filter);
-      if (items.length === 0) return '';
+  const assignedSkus = new Set<Product>();
+  const matchedGroups = groups.map((group) => {
+    const items = products.filter((p) => {
+      if (assignedSkus.has(p)) return false;
+      if (group.filter(p)) {
+        assignedSkus.add(p);
+        return true;
+      }
+      return false;
+    });
+    return { group, items };
+  });
+
+  const unmatchedItems = products.filter((p) => !assignedSkus.has(p));
+  if (unmatchedItems.length > 0) {
+    matchedGroups.push({
+      group: {
+        key: 'other',
+        titleVi: '7. Sản Phẩm Khác',
+        titleEn: '7. Additional Products',
+        descVi: 'Các dòng sản phẩm và quy cách bổ sung thuộc danh mục hiện tại.',
+        descEn: 'Additional SKUs and pack formats in the active catalogue.',
+        filter: () => true,
+      },
+      items: unmatchedItems,
+    });
+  }
+
+  let sectionOrder = 0;
+  const sectionsHtml = matchedGroups
+    .filter(({ items }) => items.length > 0)
+    .map(({ group, items }) => {
+      sectionOrder += 1;
+      const baseTitle = isVi ? group.titleVi : group.titleEn;
+      const cleanHeading = `${sectionOrder}. ${baseTitle.replace(/^\d+\.\s*/, '')} (${items.length} SKU)`;
 
       const rows = items
         .map((p, idx) => {
@@ -932,22 +1311,31 @@ export function printBrandCatalogue(opts: {
             .join(' · ');
           const priceStr =
             p.category === 'roasted_beans' && Array.isArray(p.pricing_tiers) && p.pricing_tiers.length > 0
-              ? `${formatPrice(p.pricing_tiers[p.pricing_tiers.length - 1].priceVnd, p.pricing_tiers[p.pricing_tiers.length - 1].priceUsd)} – ${formatPrice(p.pricing_tiers[0].priceVnd, p.pricing_tiers[0].priceUsd)}/kg`
+              ? `${formatSafePrice(formatPrice, p.pricing_tiers[p.pricing_tiers.length - 1].priceVnd, p.pricing_tiers[p.pricing_tiers.length - 1].priceUsd, isVi)} – ${formatSafePrice(formatPrice, p.pricing_tiers[0].priceVnd, p.pricing_tiers[0].priceUsd, isVi)}/kg`
               : p.category === 'green_bean'
-                ? `${formatPrice(p.price_vnd, p.price_usd)}/kg`
-                : formatPrice(p.variants?.[0]?.priceVnd || p.price_vnd, p.variants?.[0]?.priceUsd || p.price_usd);
+                ? `${formatSafePrice(formatPrice, p.price_vnd, p.price_usd, isVi)}/kg`
+                : formatSafePrice(
+                    formatPrice,
+                    p.variants?.[0]?.priceVnd || p.price_vnd,
+                    p.variants?.[0]?.priceUsd || p.price_usd,
+                    isVi
+                  );
 
           const packInfo =
             p.variants && p.variants.length > 0
-              ? p.variants.map((v) => v.label).slice(0, 3).join(' / ')
-              : p.moq || (p.packaging_options || []).slice(0, 2).join(' / ') || 'Standard';
+              ? p.variants
+                  .map((v) => v.label)
+                  .filter(Boolean)
+                  .slice(0, 3)
+                  .join(' / ')
+              : p.moq || (p.packaging_options || []).filter(Boolean).slice(0, 2).join(' / ') || 'Standard';
 
           const gs1Code = p.variants?.[0]?.barcode || p.barcode || '';
           return `
             <tr>
               <td class="col-num">${idx + 1}</td>
               <td class="col-sku">
-                ${escapeHtml(p.sku)}
+                ${escapeHtml(p.sku || '—')}
                 ${gs1Code ? `<div style="font-size:9px;color:#555;font-weight:500;margin-top:2px;">GS1: ${escapeHtml(gs1Code)}</div>` : ''}
               </td>
               <td class="col-name">
@@ -964,7 +1352,7 @@ export function printBrandCatalogue(opts: {
       return `
         <section class="cat-section">
           <div class="cat-head">
-            <h2>${escapeHtml(isVi ? group.titleVi : group.titleEn)}</h2>
+            <h2>${escapeHtml(cleanHeading)}</h2>
             <p>${escapeHtml(isVi ? group.descVi : group.descEn)}</p>
           </div>
           <table class="cat-table">
@@ -989,7 +1377,6 @@ export function printBrandCatalogue(opts: {
         </section>
       `;
     })
-    .filter(Boolean)
     .join('');
 
   const letterheadHtml = renderBrandLogoHeaderHtml({
@@ -1008,16 +1395,17 @@ export function printBrandCatalogue(opts: {
     isVi,
   });
 
-  const html = `<!doctype html>
+  return `<!doctype html>
 <html lang="${lang}">
 <head>
   <meta charset="utf-8" />
   <title>ROAR COFFEE® Official Catalogue — ${today}</title>
+  ${PRINT_FONT_LINK}
   <style>
     @page { size: A4 portrait; margin: 11mm 12mm; }
     * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     html, body {
-      font-family: 'Plus Jakarta Sans', 'Be Vietnam Pro', Arial, sans-serif;
+      font-family: 'Be Vietnam Pro', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif;
       color: #1b1b1b;
       font-size: 11px;
       line-height: 1.42;
@@ -1179,8 +1567,25 @@ export function printBrandCatalogue(opts: {
   </div>
 </body>
 </html>`;
+}
 
-  return triggerHiddenIframePrint(html, isVi, `ROAR-COFFEE-Catalogue-${today}`);
+export function printBrandCatalogue(opts: {
+  products: Product[];
+  lang: Lang;
+  formatPrice: (vnd: number, usd?: number) => string;
+  companySettings?: Record<string, string>;
+  editionLabelVi?: string;
+  editionLabelEn?: string;
+}): boolean {
+  const isVi = opts.lang === 'vi';
+  const today = new Date().toISOString().slice(0, 10);
+  const html = buildBrandCatalogueHtml(opts);
+  const safeSlug =
+    (opts.editionLabelEn || opts.editionLabelVi || 'Catalogue')
+      .replace(/[^a-zA-Z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 32) || 'Catalogue';
+  return triggerHiddenIframePrint(html, isVi, `ROAR-COFFEE-${safeSlug}-${today}`);
 }
 
 export interface DistributorPriceSheetRow {

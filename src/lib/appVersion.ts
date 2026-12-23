@@ -4,9 +4,9 @@
  */
 
 export const APP_NAME = 'ROAR COFFEE — ROAR DOS';
-export const APP_VERSION = '4.0.0-rc.1-vercel';
+export const APP_VERSION = '4.0.0-rc.5-vercel-candidate';
 export const APP_RELEASE_STAGE = 'release-candidate';
-export const APP_RELEASE_CODENAME = 'RC1 Vercel (Security + Experience + Commercial + Ecosystem)';
-export const APP_RELEASE_DATE = '2026-12-22';
-export const APP_PREVIOUS_VERSION = '4.0.0-beta.1-pilot';
+export const APP_RELEASE_CODENAME = 'RC5 Candidate (Data Integrity + Functional Completion + UAT)';
+export const APP_RELEASE_DATE = '2026-12-23';
+export const APP_PREVIOUS_VERSION = '4.0.0-rc.1-vercel';
 export const APP_TAGLINE = 'ROAR Coffee – Khơi bản lĩnh. Đậm chất riêng.';

@@ -40,6 +40,7 @@ export interface TasteProfileRecommendation {
   archetypeKey: string;
   archetypeLabelVi: string;
   summaryVi: string;
+  reasoningVi: string;
   primarySlugs: string[];
   alternativeSlugs: string[];
   recipe: BrewRecipeSpec;
@@ -124,6 +125,7 @@ export function computeRoarTasteProfile(input: TasteSurveyInput): TasteProfileRe
       archetypeLabelVi: 'Chủ Quán / Nhà Pha Chế Chuyên Nghiệp',
       summaryVi:
         'Ưu tiên độ ổn định crema, chi phí/ly tối ưu và độ đậm cân bằng cho cả menu cà phê đen lẫn sữa đá.',
+      reasoningVi: `Chọn theo mục đích kinh doanh quán/nhập định kỳ${wantsWashed ? ' kết hợp gu chua dịu & caramel (ưu tiên chế biến ướt)' : ' kết hợp gu đậm cổ điển (ưu tiên Robusta S18 Natural & Espresso)'}.`,
       primarySlugs: wantsWashed
         ? ['roasted-beans-robusta-s18-cbu', 'roar-espresso-gold']
         : ['roasted-beans-robusta-s18', 'roar-espresso'],
@@ -145,6 +147,7 @@ export function computeRoarTasteProfile(input: TasteSurveyInput): TasteProfileRe
       archetypeLabelVi: 'Người Mê Hương Hoa Trái Cao Nguyên',
       summaryVi:
         'Bạn hợp với vị chua thanh sáng, hương thơm phức hợp và hậu ngọt sạch khi pha Pour-over hoặc Espresso nhẹ.',
+      reasoningVi: `Độ chua ${input.acidity}/5 và sở thích hương ${input.flavorNote === 'floral_fruity' ? 'hoa trái' : input.tasteStyle} phù hợp nhóm Arabica Cầu Đất & Espresso Gold.`,
       primarySlugs: ['roasted-beans-arabica-s18', 'roar-espresso-gold'],
       alternativeSlugs: ['roasted-beans-robusta-s18-cbu', 'roar-phin-heritage'],
       recipe,
@@ -160,6 +163,7 @@ export function computeRoarTasteProfile(input: TasteSurveyInput): TasteProfileRe
       archetypeLabelVi: 'Bản Lĩnh Đậm Sâu',
       summaryVi:
         'Hậu vị sô-cô-la đắng dày, thể chất sánh đậm và hàm lượng caffeine mạnh giúp tỉnh táo trọn ngày.',
+      reasoningVi: `Độ đậm ${input.intensity}/5 với phương pháp ${input.brewMethod} và gu ${input.milkPreference === 'condensed_milk' ? 'sữa đặc' : 'đậm cổ điển'} phù hợp ROAR Đậm / Culi S18.`,
       primarySlugs:
         input.brewMethod === 'phin'
           ? ['roar-dam-bold', 'roasted-beans-culi-s18']
@@ -178,6 +182,7 @@ export function computeRoarTasteProfile(input: TasteSurveyInput): TasteProfileRe
       archetypeLabelVi: 'Gu Mịn Màng & Hậu Ngọt Cân Bằng',
       summaryVi:
         'Lớp crema vàng nâu mượt, vị caramel dịu hòa quyện xuất sắc với sữa tươi hoặc sữa hạt.',
+      reasoningVi: `Gu kết hợp sữa (${input.milkPreference}) cần lớp crema dày dịu, ít gắt đắng nên ưu tiên Espresso Gold & Robusta chế biến ướt.`,
       primarySlugs: ['roar-espresso-gold', 'roasted-beans-robusta-s18-cbu'],
       alternativeSlugs: ['roar-espresso', 'roasted-beans-arabica-s18'],
       recipe,
@@ -192,10 +197,51 @@ export function computeRoarTasteProfile(input: TasteSurveyInput): TasteProfileRe
     archetypeLabelVi: 'Hài Hòa & Nguyên Bản Việt',
     summaryVi:
       'Cân bằng giữa hương thơm rang vừa, độ đậm dễ uống và hậu ngọt kéo dài — lý tưởng dùng hằng ngày.',
+    reasoningVi: `Mức đậm ${input.intensity}/5, ngọt ${input.sweetness}/5, chua ${input.acidity}/5 hợp với dòng cân bằng ROAR Phin & Espresso Gold.`,
     primarySlugs: ['roar-phin-heritage', 'roar-espresso-gold'],
     alternativeSlugs: ['roar-dam-bold', 'roasted-beans-robusta-s18'],
     recipe,
     requiresAiKey: false,
     engineMode: 'deterministic_rule_based',
   };
+}
+
+export interface TasteCatalogMatch {
+  slug: string;
+  sku: string | null;
+  nameVi: string;
+  priceVnd: number | null;
+  overBudget: boolean;
+  budgetDiffVnd: number;
+}
+
+/**
+ * Resolves recommended slugs strictly against live catalog entries (active & sellable).
+ * Never returns discontinued slugs or fabricated prices.
+ */
+export function resolveTasteRecommendationsAgainstCatalog<
+  T extends { slug: string; sku?: string | null; name_vi: string; price_vnd?: number | null; status?: string },
+>(
+  slugs: readonly string[],
+  catalog: readonly T[],
+  budgetVnd: number
+): TasteCatalogMatch[] {
+  const safeBudget = Math.max(0, Number(budgetVnd || 0));
+  const out: TasteCatalogMatch[] = [];
+  for (const slug of slugs) {
+    const hit = catalog.find((p) => p.slug === slug && p.status === 'active');
+    if (!hit) continue;
+    const price = Number(hit.price_vnd);
+    const validPrice = Number.isFinite(price) && price > 0 ? price : null;
+    const overBudget = validPrice !== null && safeBudget > 0 && validPrice > safeBudget;
+    out.push({
+      slug: hit.slug,
+      sku: hit.sku || null,
+      nameVi: hit.name_vi,
+      priceVnd: validPrice,
+      overBudget,
+      budgetDiffVnd: validPrice !== null ? validPrice - safeBudget : 0,
+    });
+  }
+  return out;
 }

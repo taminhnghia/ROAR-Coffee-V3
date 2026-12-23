@@ -550,18 +550,28 @@ export const ShopPage: React.FC<ShopPageProps> = ({ defaultCategory = 'all' }) =
 
               {toolsMenuOpen && (
                 <div className="absolute right-0 mt-1.5 w-64 rounded-lg border border-[#202020]/12 dark:border-white/15 bg-white dark:bg-[#16221C] shadow-lg p-1.5 z-40 space-y-0.5 text-xs">
-                  {products.length > 0 && (
+                  {(displayedProducts.length > 0 || products.length > 0) && (
                     <button
                       type="button"
                       onClick={() => {
                         setToolsMenuOpen(false);
+                        const exportItems = displayedProducts.length > 0 ? displayedProducts : products;
+                        if (exportItems.length === 0) {
+                          showToast(
+                            t(
+                              'Không có sản phẩm nào trong danh mục hiện tại để xuất PDF.',
+                              'No products in the current category to export.'
+                            )
+                          );
+                          return;
+                        }
                         if (category === 'roasted_beans') {
                           printB2BQuoteSheet({
-                            titleVi: 'Bảng Báo Giá Cà Phê Hạt Rang 5 Mức Sản Lượng (kg)',
-                            titleEn: 'Roasted Coffee Beans — 5-Tier Volume Quotation (kg)',
+                            titleVi: 'Bảng Báo Giá Cà Phê Hạt Rang & Espresso (kg / quy cách)',
+                            titleEn: 'Roasted Coffee Beans & Espresso Quotation',
                             subtitleVi: 'Áp dụng cho Quán Cà Phê, HORECA, Văn Phòng & Khách Sỉ ROAR COFFEE',
                             subtitleEn: 'Commercial wholesale schedule for Cafes, HORECA & Offices',
-                            products: products.filter((p) => (p.pricing_tiers?.length || 0) > 0),
+                            products: exportItems,
                             lang,
                             mode: 'roasted_beans',
                             formatPrice,
@@ -569,11 +579,26 @@ export const ShopPage: React.FC<ShopPageProps> = ({ defaultCategory = 'all' }) =
                           });
                           return;
                         }
+                        const catLabels: Record<string, { vi: string; en: string }> = {
+                          roasted: { vi: 'CATALOGUE CÀ PHÊ RANG XAY', en: 'ROASTED COFFEE CATALOGUE' },
+                          drip_bag: { vi: 'CATALOGUE PHIN GIẤY ĐẶC SẢN', en: 'DRIP BAG CATALOGUE' },
+                          instant: { vi: 'CATALOGUE CÀ PHÊ HÒA TAN', en: 'INSTANT COFFEE CATALOGUE' },
+                          nuts_snacks_cacao: {
+                            vi: 'CATALOGUE HẠT, ĐỒ ĂN NHẸ & CACAO',
+                            en: 'NUTS, SNACKS & CACAO CATALOGUE',
+                          },
+                          pepper: { vi: 'CATALOGUE TIÊU TÂY NGUYÊN', en: 'HIGHLAND PEPPER CATALOGUE' },
+                          green_bean: { vi: 'CATALOGUE CÀ PHÊ NHÂN XANH', en: 'GREEN COFFEE CATALOGUE' },
+                          gift_voucher: { vi: 'CATALOGUE QUÀ TẶNG & VOUCHER', en: 'GIFTS & VOUCHERS CATALOGUE' },
+                        };
+                        const label = catLabels[category];
                         printBrandCatalogue({
-                          products,
+                          products: exportItems,
                           lang,
                           formatPrice,
                           companySettings: settings,
+                          editionLabelVi: label?.vi,
+                          editionLabelEn: label?.en,
                         });
                       }}
                       className="w-full flex items-center gap-2 px-2.5 py-2 rounded-md text-left text-[#202020] dark:text-[#F1EFEA] hover:bg-[#F8F5EF] dark:hover:bg-white/5 cursor-pointer"

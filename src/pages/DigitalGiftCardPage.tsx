@@ -503,9 +503,15 @@ export function DigitalGiftCardPage() {
                   Mệnh giá mô phỏng: <strong className="text-sm">{fmtVnd(lookupResult.remaining_balance_vnd)}</strong> /{' '}
                   {fmtVnd(lookupResult.initial_balance_vnd ?? lookupResult.amount_vnd)}
                 </p>
-                <p className="text-[#202020]/65 dark:text-white/65">
-                  Tặng {lookupResult.recipient_name} · Từ {lookupResult.sender_name}
-                </p>
+                {lookupResult.recipient_name || lookupResult.sender_name ? (
+                  <p className="text-[#202020]/65 dark:text-white/65">
+                    Tặng {lookupResult.recipient_name} · Từ {lookupResult.sender_name}
+                  </p>
+                ) : (
+                  <p className="text-[#202020]/65 dark:text-white/65">
+                    Tên người gửi/nhận và lời nhắn đang được ẩn để bảo vệ quyền riêng tư.
+                  </p>
+                )}
                 {lookupResult.message && (
                   <p className="italic text-[#202020]/80 dark:text-white/80 pt-1">“{lookupResult.message}”</p>
                 )}

@@ -136,8 +136,8 @@ test('B05 Vercel Runtime: api/ function count <= 12 Hobby limit with rewrites in
 test('C01 & C03: ROAR PIM covers 13 families; Taste Profile engine runs deterministically without AI key', () => {
   assert.equal(ROAR_PIM_FAMILIES.length, 13);
   const sampleCatalog = buildPimCatalog([
-    { id: 1, slug: 'roar-dam-bold', sku: 'RC-DAM', name_vi: 'ROAR Đậm', name_en: 'ROAR Bold', category: 'roasted', price_vnd: 195000, price_usd: 7.5, image_key: '/assets/roasted-ground/roar-dam-bold.jpg' } as any,
-    { id: 2, slug: 'green-cu-s18-cbu', sku: 'CU-S18-CBU', name_vi: 'Culi S18 CBU', name_en: 'Culi S18 Washed Green', category: 'green_bean', price_vnd: 172000, price_usd: 6.88, image_key: '/assets/green-beans/culi-cbu.jpg' } as any,
+    { id: 1, slug: 'roar-dam-bold', sku: 'RC-DAM', status: 'active', name_vi: 'ROAR Đậm', name_en: 'ROAR Bold', category: 'roasted', price_vnd: 195000, price_usd: 7.5, image_key: '/assets/roasted-ground/roar-dam-bold.jpg' } as any,
+    { id: 2, slug: 'green-cu-s18-cbu', sku: 'CU-S18-CBU', status: 'configurable_on_request', name_vi: 'Culi S18 CBU', name_en: 'Culi S18 Washed Green', category: 'green_bean', price_vnd: 172000, price_usd: 6.88, image_key: '/assets/green-beans/culi-cbu.jpg' } as any,
   ]);
   assert.equal(sampleCatalog.length, 2);
   assert.equal(getPimByFamily(sampleCatalog, 'dam').length, 1);

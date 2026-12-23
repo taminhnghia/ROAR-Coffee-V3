@@ -1,15 +1,17 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Bookmark, Check, Coffee, Flame, RotateCcw, SlidersHorizontal, Sparkles } from 'lucide-react';
 import {
   computeRoarTasteProfile,
+  resolveTasteRecommendationsAgainstCatalog,
   type BrewMethodPref,
   type FlavorNotePref,
   type PurposePref,
   type TasteSurveyInput,
 } from '../lib/coffeePersonalizationEngine';
+import { fetchProductsWithFallback } from '../lib/staticFallback';
 import { useI18n } from '../i18n/I18nContext';
-import { useStore } from '../context/StoreContext';
+import { useStore, type Product } from '../context/StoreContext';
 
 const STORAGE_KEY = 'roar_saved_taste_profile_v1';
 
@@ -55,8 +57,29 @@ export const TasteProfileAdvisor: React.FC = () => {
     return DEFAULT_SURVEY;
   });
   const [savedNotice, setSavedNotice] = useState(false);
+  const [catalog, setCatalog] = useState<Product[]>([]);
+
+  useEffect(() => {
+    fetchProductsWithFallback(new URLSearchParams())
+      .then((list) => setCatalog(Array.isArray(list) ? list : []))
+      .catch(() => setCatalog([]));
+  }, []);
 
   const profile = useMemo(() => computeRoarTasteProfile(survey), [survey]);
+  const primaryMatches = useMemo(
+    () =>
+      catalog.length > 0
+        ? resolveTasteRecommendationsAgainstCatalog(profile.primarySlugs, catalog, survey.budgetVnd)
+        : [],
+    [catalog, profile.primarySlugs, survey.budgetVnd]
+  );
+  const alternativeMatches = useMemo(
+    () =>
+      catalog.length > 0
+        ? resolveTasteRecommendationsAgainstCatalog(profile.alternativeSlugs, catalog, survey.budgetVnd)
+        : [],
+    [catalog, profile.alternativeSlugs, survey.budgetVnd]
+  );
 
   const handleSaveProfile = () => {
     try {
@@ -258,34 +281,62 @@ export const TasteProfileAdvisor: React.FC = () => {
             </p>
             <h3 className="text-lg font-bold text-[#1A1F1C] dark:text-[#F4F1EA]">{profile.archetypeLabelVi}</h3>
             <p className="text-xs leading-relaxed text-[#202020]/75 dark:text-[#F4F1EA]/75">{profile.summaryVi}</p>
+            <p className="text-[11px] leading-relaxed text-[#00552B] dark:text-[#C6A667] bg-[#00552B]/6 dark:bg-[#C6A667]/10 rounded-lg px-3 py-2">
+              <strong>{t('Lý do đề xuất:', 'Why matched:')}</strong> {profile.reasoningVi}
+            </p>
           </div>
 
           <div className="space-y-2 pt-2 border-t border-[#202020]/10 dark:border-white/10">
             <p className="text-[11px] font-semibold uppercase tracking-wider text-[#202020]/60 dark:text-white/60 flex items-center gap-1">
               <Coffee className="w-3.5 h-3.5 text-[#00552B] dark:text-[#C6A667]" />
-              {t('Sản phẩm đề xuất ưu tiên', 'Recommended ROAR Picks')}
+              {t('Sản phẩm đang bán khớp với gu (Master Data)', 'Active Catalog Matches')}
             </p>
-            <div className="flex flex-wrap gap-2">
-              {profile.primarySlugs.map((slug) => (
-                <Link
-                  key={slug}
-                  to={localePath(`/product/${slug}`)}
-                  className="px-3 py-1.5 rounded-lg bg-[#00552B] text-white text-xs font-semibold hover:bg-[#003D25] transition-colors"
+            <div className="space-y-2">
+              {(primaryMatches.length > 0 ? primaryMatches : profile.primarySlugs.map((slug) => ({ slug, sku: null, nameVi: SLUG_LABELS[slug] || slug, priceVnd: null, overBudget: false, budgetDiffVnd: 0 }))).map((item) => (
+                <div
+                  key={item.slug}
+                  className="rounded-lg bg-white dark:bg-[#131E18] border border-[#202020]/10 dark:border-white/10 p-2.5 flex items-center justify-between gap-2 text-xs"
                 >
-                  {SLUG_LABELS[slug] || slug}
-                </Link>
+                  <div className="min-w-0">
+                    <Link
+                      to={localePath(`/product/${item.slug}`)}
+                      className="font-bold text-[#00552B] dark:text-[#C6A667] hover:underline block truncate"
+                    >
+                      {item.nameVi}
+                    </Link>
+                    <p className="text-[11px] text-[#202020]/60 dark:text-white/60 font-mono">
+                      {item.sku || t('Đang tải SKU...', 'Loading SKU...')}
+                      {item.priceVnd !== null ? ` · ${item.priceVnd.toLocaleString('vi-VN')}₫` : ''}
+                    </p>
+                    {item.overBudget && (
+                      <p className="text-[10.5px] text-amber-700 dark:text-amber-300 font-medium">
+                        {t(
+                          `Vượt ngân sách ${item.budgetDiffVnd.toLocaleString('vi-VN')}₫ — cân nhắc gói nhỏ hoặc dòng thay thế.`,
+                          `Over budget by ${item.budgetDiffVnd.toLocaleString('vi-VN')} VND.`
+                        )}
+                      </p>
+                    )}
+                  </div>
+                  <Link
+                    to={localePath(`/product/${item.slug}`)}
+                    className="px-2.5 py-1.5 rounded-md bg-[#00552B] text-white text-[11px] font-semibold whitespace-nowrap shrink-0"
+                  >
+                    {t('Xem SKU', 'View')}
+                  </Link>
+                </div>
               ))}
             </div>
             <p className="text-[11px] text-[#202020]/60 dark:text-white/60 pt-1">
               {t('Gợi ý thay thế:', 'Alternatives:')}{' '}
-              {profile.alternativeSlugs.map((slug, idx) => (
-                <React.Fragment key={slug}>
+              {(alternativeMatches.length > 0 ? alternativeMatches : profile.alternativeSlugs.map((slug) => ({ slug, nameVi: SLUG_LABELS[slug] || slug, priceVnd: null }))).map((item, idx) => (
+                <React.Fragment key={item.slug}>
                   {idx > 0 && ' · '}
                   <Link
-                    to={localePath(`/product/${slug}`)}
+                    to={localePath(`/product/${item.slug}`)}
                     className="underline hover:text-[#00552B] dark:hover:text-[#C6A667]"
                   >
-                    {SLUG_LABELS[slug] || slug}
+                    {item.nameVi}
+                    {item.priceVnd !== null ? ` (${item.priceVnd.toLocaleString('vi-VN')}₫)` : ''}
                   </Link>
                 </React.Fragment>
               ))}
