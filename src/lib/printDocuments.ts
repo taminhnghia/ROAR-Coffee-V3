@@ -139,7 +139,9 @@ const SHARED_LETTERHEAD_CSS = `
 `;
 
 const PRINT_FONT_LINK =
-  '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" />';
+  '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" media="print" onload="this.media=\'all\'" />';
+
+const cachedLogoDataUrls = new Map<string, string | null>();
 
 function formatSafePrice(
   formatPrice: (vnd: number, usd?: number) => string,
@@ -153,6 +155,70 @@ function formatSafePrice(
   }
   const numUsd = Number(usd);
   return formatPrice(numVnd, Number.isFinite(numUsd) && numUsd > 0 ? numUsd : undefined);
+}
+
+function yieldToUi(): Promise<void> {
+  return new Promise((resolve) => {
+    if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+      window.requestAnimationFrame(() => window.setTimeout(resolve, 16));
+    } else {
+      window.setTimeout(resolve, 16);
+    }
+  });
+}
+
+function withTimeout<T>(promise: Promise<T>, ms: number, message: string): Promise<T> {
+  let timer: number | undefined;
+  return new Promise<T>((resolve, reject) => {
+    timer = window.setTimeout(() => reject(new Error(message)), ms);
+    promise.then(
+      (val) => {
+        if (timer !== undefined) window.clearTimeout(timer);
+        resolve(val);
+      },
+      (err) => {
+        if (timer !== undefined) window.clearTimeout(timer);
+        reject(err);
+      }
+    );
+  });
+}
+
+async function resolveInlineLogoDataUrl(url: string): Promise<string | null> {
+  if (!url) return null;
+  if (url.startsWith('data:')) return url;
+  if (cachedLogoDataUrls.has(url)) return cachedLogoDataUrls.get(url) ?? null;
+
+  try {
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = controller ? window.setTimeout(() => controller.abort(), 1800) : undefined;
+    const resp = await fetch(url, {
+      mode: 'cors',
+      credentials: 'omit',
+      signal: controller?.signal,
+    });
+    if (timer !== undefined) window.clearTimeout(timer);
+    if (!resp.ok) {
+      cachedLogoDataUrls.set(url, null);
+      return null;
+    }
+    const blob = await resp.blob();
+    if (!blob || !blob.type.startsWith('image/')) {
+      cachedLogoDataUrls.set(url, null);
+      return null;
+    }
+    const dataUrl = await new Promise<string | null>((resolve) => {
+      const reader = new FileReader();
+      reader.onloadend = () => resolve(typeof reader.result === 'string' ? reader.result : null);
+      reader.onerror = () => resolve(null);
+      reader.readAsDataURL(blob);
+    });
+    cachedLogoDataUrls.set(url, dataUrl);
+    return dataUrl;
+  } catch {
+    cachedLogoDataUrls.set(url, null);
+    return null;
+  }
 }
 
 function scopePrintCss(rawCss: string, scopeSelector: string): string {
@@ -191,52 +257,228 @@ function scopePrintCss(rawCss: string, scopeSelector: string): string {
   return `${strippedAtPage.join('\n')}\n${scopedRules.join('\n')}`;
 }
 
-async function waitForIframeReady(iframe: HTMLIFrameElement, timeoutMs = 3000): Promise<Document> {
-  const start = Date.now();
-  while (Date.now() - start < timeoutMs) {
-    const doc = iframe.contentDocument;
-    if (doc && doc.readyState === 'complete' && doc.body && doc.body.innerHTML.trim().length > 0) {
-      break;
+function sanitizeParsedFragment(doc: Document, container: DocumentFragment | HTMLElement): void {
+  container.querySelectorAll('script, iframe, object, embed, link[rel="import"], link[rel="stylesheet"]').forEach((el) =>
+    el.remove()
+  );
+  container.querySelectorAll('*').forEach((el) => {
+    for (const attr of Array.from(el.attributes)) {
+      const name = attr.name.toLowerCase();
+      const val = attr.value.trim().toLowerCase();
+      if (
+        name.startsWith('on') ||
+        ((name === 'href' || name === 'src' || name === 'formaction') &&
+          (val.startsWith('javascript:') || val.startsWith('vbscript:')))
+      ) {
+        el.removeAttribute(attr.name);
+      }
     }
-    await new Promise((r) => window.setTimeout(r, 80));
-  }
-  const doc = iframe.contentDocument;
-  if (!doc?.body) {
-    throw new Error('Khung xem trước bản in chưa sẵn sàng. Vui lòng thử lại sau 1 giây.');
-  }
-  const imgs = Array.from(doc.querySelectorAll('img'));
-  await Promise.race([
-    Promise.all(
-      imgs.map((img) =>
-        img.complete
-          ? Promise.resolve()
-          : new Promise<void>((resolve) => {
-              img.addEventListener('load', () => resolve(), { once: true });
-              img.addEventListener('error', () => resolve(), { once: true });
-            })
-      )
-    ),
-    new Promise<void>((resolve) => window.setTimeout(resolve, 2000)),
-  ]);
-  try {
-    if ('fonts' in doc && doc.fonts?.ready) {
-      await Promise.race([doc.fonts.ready, new Promise<void>((resolve) => window.setTimeout(resolve, 1200))]);
-    }
-  } catch {
-    // ignore font wait errors
-  }
-  return doc;
+  });
+  void doc;
 }
 
-async function exportIframeDocumentToPdf(
-  iframe: HTMLIFrameElement,
-  filenameBase: string,
-  isVi: boolean
-): Promise<string> {
-  const doc = await waitForIframeReady(iframe);
-  const bodyEl = doc.body;
+function buildIsolatedCaptureHtml(htmlDocument: string, inlineLogo: string | null): string {
+  const styleMatches = Array.from(htmlDocument.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/gi));
+  const rawCss = styleMatches
+    .map((m) => m[1] || '')
+    .join('\n')
+    .replace(/@page\s*\{[^}]*\}/gi, '')
+    .replace(/@media\s+print\s*\{(?:[^{}]*|\{[^{}]*\})*\}/gi, '')
+    .replace(/@media\s+screen\s*\{((?:[^{}]*|\{[^{}]*\})*)\}/gi, '$1');
+  const bodyMatch = htmlDocument.match(/<body[^>]*>([\s\S]*?)<\/body>/i);
+  const parsedDoc = new DOMParser().parseFromString(bodyMatch?.[1] || htmlDocument, 'text/html');
+  sanitizeParsedFragment(parsedDoc, parsedDoc.body);
 
-  const [h2cMod, jspdfMod] = await Promise.all([import('html2canvas'), import('jspdf')]);
+  // Replace logo <img> with cached data URI (or reveal clean text fallback if unavailable)
+  parsedDoc.querySelectorAll('img.roar-logo-img').forEach((img) => {
+    if (inlineLogo) {
+      img.setAttribute('src', inlineLogo);
+      (img as HTMLImageElement).style.display = 'block';
+    } else {
+      (img as HTMLImageElement).removeAttribute('src');
+      (img as HTMLImageElement).style.display = 'none';
+      const fb = img.nextElementSibling as HTMLElement | null;
+      if (fb) fb.style.display = 'inline-block';
+    }
+  });
+
+  // Drop any remaining remote external images so html2canvas can never stall/taint on CORS
+  parsedDoc.querySelectorAll('img').forEach((img) => {
+    const src = (img.getAttribute('src') || '').trim();
+    if (!src || /^https?:\/\//i.test(src)) {
+      if (!src.startsWith(window.location.origin)) {
+        img.remove();
+      }
+    }
+  });
+
+  return `<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0 !important;
+      padding: 0 !important;
+      width: 794px !important;
+      min-width: 0 !important;
+      background: #ffffff !important;
+      color: #1b1b1b !important;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif !important;
+    }
+    ${rawCss}
+    .roar-pdf-page {
+      width: 794px;
+      padding: 20px 24px 18px;
+      background: #ffffff;
+      color: #1b1b1b;
+    }
+    .roar-pdf-page > *:last-child {
+      margin-bottom: 0 !important;
+    }
+  </style>
+</head>
+<body>
+  <div id="roar-pdf-source" class="roar-pdf-page">${parsedDoc.body.innerHTML}</div>
+</body>
+</html>`;
+}
+
+function paginateSourceIntoA4Pages(capDoc: Document, maxPageHeightPx = 1030): HTMLElement[] {
+  const source = capDoc.getElementById('roar-pdf-source');
+  if (!source) return [];
+
+  const totalH = source.scrollHeight || 0;
+  if (totalH <= maxPageHeightPx + 10) {
+    return [source];
+  }
+
+  const measureRoot = capDoc.createElement('div');
+  measureRoot.className = 'roar-pdf-page';
+  measureRoot.style.visibility = 'hidden';
+  measureRoot.style.position = 'absolute';
+  measureRoot.style.left = '0';
+  measureRoot.style.top = '0';
+  capDoc.body.appendChild(measureRoot);
+
+  const pages: HTMLElement[] = [];
+  let currentPage = capDoc.createElement('div');
+  currentPage.className = 'roar-pdf-page';
+  measureRoot.replaceChildren(currentPage);
+
+  const startNewPage = () => {
+    measureRoot.removeChild(currentPage);
+    pages.push(currentPage);
+    currentPage = capDoc.createElement('div');
+    currentPage.className = 'roar-pdf-page';
+    measureRoot.appendChild(currentPage);
+  };
+
+  const fits = (el: HTMLElement) => {
+    return currentPage.children.length === 0 || el.scrollHeight <= maxPageHeightPx;
+  };
+
+  const children = Array.from(source.children) as HTMLElement[];
+
+  for (const child of children) {
+    // Special chunking for multi-row category sections (`.cat-section`) or standalone `<table>`
+    const isCatSection = child.classList.contains('cat-section');
+    const directTable = isCatSection
+      ? (child.querySelector('table') as HTMLTableElement | null)
+      : child.tagName === 'TABLE'
+        ? (child as HTMLTableElement)
+        : null;
+    const tbody = directTable?.querySelector('tbody');
+    const rows = tbody ? (Array.from(tbody.querySelectorAll('tr')) as HTMLTableRowElement[]) : [];
+
+    if (directTable && tbody && rows.length > 0) {
+      const catHead = isCatSection ? (child.querySelector('.cat-head') as HTMLElement | null) : null;
+      const thead = directTable.querySelector('thead');
+      const colgroup = directTable.querySelector('colgroup');
+
+      const makeSectionChunk = (includeHead: boolean) => {
+        const wrapper = isCatSection ? (child.cloneNode(false) as HTMLElement) : null;
+        if (wrapper && includeHead && catHead) {
+          wrapper.appendChild(catHead.cloneNode(true));
+        }
+        const tbl = directTable.cloneNode(false) as HTMLTableElement;
+        if (colgroup) tbl.appendChild(colgroup.cloneNode(true));
+        if (thead) tbl.appendChild(thead.cloneNode(true));
+        const tb = capDoc.createElement('tbody');
+        tbl.appendChild(tb);
+        if (wrapper) {
+          wrapper.appendChild(tbl);
+          return { host: wrapper, tbody: tb };
+        }
+        return { host: tbl, tbody: tb };
+      };
+
+      let chunk = makeSectionChunk(true);
+      currentPage.appendChild(chunk.host);
+
+      // Append first row with heading; if even heading + 1 row overflows existing page, move whole chunk to fresh page
+      const firstRow = rows[0].cloneNode(true);
+      chunk.tbody.appendChild(firstRow);
+      if (currentPage.scrollHeight > maxPageHeightPx && currentPage.children.length > 1) {
+        currentPage.removeChild(chunk.host);
+        startNewPage();
+        currentPage.appendChild(chunk.host);
+      }
+
+      for (let i = 1; i < rows.length; i++) {
+        const rowClone = rows[i].cloneNode(true) as HTMLTableRowElement;
+        chunk.tbody.appendChild(rowClone);
+        if (currentPage.scrollHeight > maxPageHeightPx) {
+          chunk.tbody.removeChild(rowClone);
+          startNewPage();
+          chunk = makeSectionChunk(false);
+          currentPage.appendChild(chunk.host);
+          chunk.tbody.appendChild(rowClone);
+        }
+      }
+      continue;
+    }
+
+    // Regular atomic block (letterhead, cover-strip, oem-box, note, sign-grid, etc.)
+    const clone = child.cloneNode(true) as HTMLElement;
+    currentPage.appendChild(clone);
+    if (!fits(currentPage)) {
+      currentPage.removeChild(clone);
+      startNewPage();
+      currentPage.appendChild(clone);
+    }
+  }
+
+  if (currentPage.children.length > 0) {
+    measureRoot.removeChild(currentPage);
+    pages.push(currentPage);
+  }
+  measureRoot.remove();
+
+  // Mount final clean pages directly inside capDoc.body for html2canvas capture
+  capDoc.body.replaceChildren(...pages);
+  return pages;
+}
+
+async function exportHtmlDocumentToPdf(opts: {
+  htmlDocument: string;
+  filenameBase: string;
+  isVi: boolean;
+  onProgress?: (msg: string) => void;
+  isCancelled?: () => boolean;
+}): Promise<{ fileName: string; blob: Blob; pageCount: number }> {
+  const { htmlDocument, filenameBase, isVi, onProgress, isCancelled } = opts;
+
+  onProgress?.(isVi ? 'Đang nạp bộ xuất PDF...' : 'Loading PDF engine...');
+  const [h2cMod, jspdfMod, inlineLogo] = await Promise.all([
+    import('html2canvas'),
+    import('jspdf'),
+    resolveInlineLogoDataUrl(resolveBrandLogoUrl('horizontal')),
+  ]);
+
+  if (isCancelled?.()) throw new Error('CANCELLED');
+
   const html2canvas =
     (h2cMod as unknown as { default?: typeof import('html2canvas')['default'] })?.default ??
     (h2cMod as unknown as { default?: typeof import('html2canvas')['default'] }) ??
@@ -251,125 +493,121 @@ async function exportIframeDocumentToPdf(
     );
   }
 
-  const targetWidthPx = 794; // A4 portrait at 96 DPI
-  const renderWidth = Math.max(bodyEl.scrollWidth || 0, targetWidthPx);
+  // Create clean, isolated, zero-external-link hidden iframe so html2canvas never stalls or hits Tailwind oklch()
+  const capFrame = document.createElement('iframe');
+  capFrame.setAttribute('aria-hidden', 'true');
+  capFrame.style.cssText =
+    'position:fixed;left:-10000px;top:0;width:794px;height:1123px;border:0;opacity:0;pointer-events:none;background:#fff;';
+  document.body.appendChild(capFrame);
 
-  const renderCanvas = async (skipExternalImages: boolean) => {
-    const canvas = await html2canvas(bodyEl, {
-      scale: 2,
-      useCORS: true,
-      allowTaint: false,
-      backgroundColor: '#ffffff',
-      logging: false,
-      windowWidth: renderWidth,
-      windowHeight: Math.max(bodyEl.scrollHeight || 0, 1123),
-      ignoreElements: skipExternalImages
-        ? (el) => {
-            if (el.tagName === 'IMG') {
-              const src = (el as HTMLImageElement).getAttribute('src') || '';
-              return /^https?:\/\//i.test(src) && !src.startsWith(window.location.origin);
-            }
-            return false;
-          }
-        : undefined,
-      onclone: (clonedDoc) => {
-        clonedDoc.documentElement.style.background = '#ffffff';
-        clonedDoc.documentElement.style.colorScheme = 'light';
-        clonedDoc.body.style.background = '#ffffff';
-        clonedDoc.body.style.color = '#1b1b1b';
-        clonedDoc.body.style.minWidth = '0px';
-        clonedDoc.body.style.width = `${renderWidth}px`;
-        clonedDoc.body.style.margin = '0px';
-        clonedDoc.body.style.padding = '16px 20px';
-        clonedDoc.body.style.boxSizing = 'border-box';
-      },
-    });
-    canvas.toDataURL('image/png');
-    return canvas;
-  };
-
-  let fullCanvas: HTMLCanvasElement;
   try {
-    fullCanvas = await renderCanvas(false);
-  } catch {
-    fullCanvas = await renderCanvas(true);
-  }
+    const capHtml = buildIsolatedCaptureHtml(htmlDocument, inlineLogo);
+    capFrame.srcdoc = capHtml;
 
-  const bodyRect = bodyEl.getBoundingClientRect();
-  const safeBreaksCssPx = Array.from(
-    bodyEl.querySelectorAll('tr, .roar-letterhead, .cover-strip, .cat-head, .oem-box, .note, .note-box, .cta-box, .sign-grid')
-  )
-    .map((el) => Math.round(el.getBoundingClientRect().bottom - bodyRect.top))
-    .filter((y) => y > 0)
-    .sort((a, b) => a - b);
-
-  const cssToCanvasScale = fullCanvas.width / Math.max(1, renderWidth);
-  const pageWidthMm = 210;
-  const pageHeightMm = 297;
-  const marginXMm = 10;
-  const marginTopMm = 10;
-  const marginBottomMm = 12;
-  const innerWidthMm = pageWidthMm - marginXMm * 2;
-  const innerHeightMm = pageHeightMm - marginTopMm - marginBottomMm;
-  const pxPerMm = fullCanvas.width / innerWidthMm;
-  const maxSliceHeightPx = Math.max(120, Math.floor(innerHeightMm * pxPerMm));
-  const minSliceHeightPx = Math.floor(maxSliceHeightPx * 0.45);
-
-  const pdf = new JsPdfCtor({
-    orientation: 'portrait',
-    unit: 'mm',
-    format: 'a4',
-    compress: true,
-  });
-
-  const slices: Array<{ startY: number; height: number }> = [];
-  let offsetY = 0;
-  while (offsetY < fullCanvas.height - 2) {
-    const remaining = fullCanvas.height - offsetY;
-    if (remaining <= maxSliceHeightPx) {
-      slices.push({ startY: offsetY, height: remaining });
-      break;
+    const start = Date.now();
+    while (Date.now() - start < 2500) {
+      const d = capFrame.contentDocument;
+      if (d && d.readyState === 'complete' && d.getElementById('roar-pdf-source')) break;
+      await new Promise((r) => window.setTimeout(r, 40));
     }
-    const idealEndY = offsetY + maxSliceHeightPx;
-    let bestEndY = idealEndY;
-    for (let i = safeBreaksCssPx.length - 1; i >= 0; i--) {
-      const candidateY = Math.round(safeBreaksCssPx[i] * cssToCanvasScale);
-      if (candidateY <= idealEndY && candidateY >= offsetY + minSliceHeightPx) {
-        bestEndY = candidateY;
-        break;
-      }
-    }
-    const sliceH = Math.max(80, bestEndY - offsetY);
-    slices.push({ startY: offsetY, height: sliceH });
-    offsetY += sliceH;
-  }
 
-  const totalPages = slices.length;
-  for (let i = 0; i < totalPages; i++) {
-    const { startY, height } = slices[i];
-    const sliceCanvas = document.createElement('canvas');
-    sliceCanvas.width = fullCanvas.width;
-    sliceCanvas.height = height;
-    const ctx = sliceCanvas.getContext('2d');
-    if (ctx) {
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(0, 0, sliceCanvas.width, sliceCanvas.height);
-      ctx.drawImage(fullCanvas, 0, startY, fullCanvas.width, height, 0, 0, fullCanvas.width, height);
+    const capDoc = capFrame.contentDocument;
+    if (!capDoc?.body) {
+      throw new Error(isVi ? 'Không thể khởi tạo khung kết xuất PDF.' : 'Could not initialize PDF render frame.');
+    }
+
+    await yieldToUi();
+    const pages = paginateSourceIntoA4Pages(capDoc, 1020);
+    if (pages.length === 0) {
+      throw new Error(isVi ? 'Tài liệu không có nội dung để xuất.' : 'Document has no content to export.');
+    }
+
+    const pageWidthMm = 210;
+    const pageHeightMm = 297;
+    const marginXMm = 6;
+    const marginTopMm = 6;
+    const marginBottomMm = 9;
+    const innerWidthMm = pageWidthMm - marginXMm * 2;
+    const maxInnerHeightMm = pageHeightMm - marginTopMm - marginBottomMm;
+
+    const pdf = new JsPdfCtor({
+      orientation: 'portrait',
+      unit: 'mm',
+      format: 'a4',
+      compress: true,
+    });
+
+    for (let i = 0; i < pages.length; i++) {
+      if (isCancelled?.()) throw new Error('CANCELLED');
+      onProgress?.(
+        isVi
+          ? `Đang tạo PDF chuẩn A4 — trang ${i + 1} / ${pages.length}...`
+          : `Rendering A4 PDF — page ${i + 1} / ${pages.length}...`
+      );
+      await yieldToUi();
+
+      const pageEl = pages[i];
+      const pageHeightPx = Math.max(200, Math.min(pageEl.scrollHeight || 1020, 1800));
+      const canvas = await withTimeout(
+        html2canvas(pageEl, {
+          scale: 1.5,
+          useCORS: false,
+          allowTaint: false,
+          backgroundColor: '#ffffff',
+          logging: false,
+          width: 794,
+          height: pageHeightPx,
+          windowWidth: 794,
+          windowHeight: pageHeightPx,
+          onclone: (clonedDoc) => {
+            clonedDoc.querySelectorAll('link[rel="stylesheet"], script').forEach((n) => n.remove());
+            clonedDoc.documentElement.style.background = '#ffffff';
+            clonedDoc.body.style.background = '#ffffff';
+            clonedDoc.body.style.margin = '0px';
+            clonedDoc.body.style.padding = '0px';
+          },
+        }),
+        9000,
+        isVi ? `Quá thời gian ở trang ${i + 1}` : `Timed out rendering page ${i + 1}`
+      );
+
       if (i > 0) pdf.addPage('a4', 'portrait');
-      const sliceHeightMm = height / pxPerMm;
-      pdf.addImage(sliceCanvas.toDataURL('image/jpeg', 0.94), 'JPEG', marginXMm, marginTopMm, innerWidthMm, sliceHeightMm, undefined, 'FAST');
+      const renderedMmH = (canvas.height / canvas.width) * innerWidthMm;
+      const drawH = Math.min(renderedMmH, maxInnerHeightMm);
+      const drawW = renderedMmH > maxInnerHeightMm ? (canvas.width / canvas.height) * maxInnerHeightMm : innerWidthMm;
+      const drawX = marginXMm + (innerWidthMm - drawW) / 2;
+
+      pdf.addImage(canvas.toDataURL('image/jpeg', 0.9), 'JPEG', drawX, marginTopMm, drawW, drawH, undefined, 'FAST');
       pdf.setFontSize(8);
       pdf.setTextColor(120, 120, 120);
-      pdf.text(`ROAR COFFEE® · roarcoffee.vn`, marginXMm, pageHeightMm - 5);
-      pdf.text(`${isVi ? 'Trang' : 'Page'} ${i + 1} / ${totalPages}`, pageWidthMm - marginXMm, pageHeightMm - 5, {
+      pdf.text('ROAR COFFEE® · roarcoffee.vn', marginXMm + 2, pageHeightMm - 4.5);
+      pdf.text(`${isVi ? 'Trang' : 'Page'} ${i + 1} / ${pages.length}`, pageWidthMm - marginXMm - 2, pageHeightMm - 4.5, {
         align: 'right',
       });
-    }
-  }
 
-  const cleanName = `${filenameBase.replace(/[^a-zA-Z0-9_-]/g, '-').replace(/-+/g, '-')}.pdf`;
-  pdf.save(cleanName);
-  return cleanName;
+      // Release canvas backing memory immediately for mobile Safari / low-RAM stability
+      canvas.width = 0;
+      canvas.height = 0;
+    }
+
+    const cleanName = `${filenameBase.replace(/[^a-zA-Z0-9_-]/g, '-').replace(/-+/g, '-')}.pdf`;
+    const blob = pdf.output('blob');
+    return { fileName: cleanName, blob, pageCount: pages.length };
+  } finally {
+    capFrame.remove();
+  }
+}
+
+function triggerBlobDownload(blob: Blob, fileName: string): string {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = fileName;
+  a.style.display = 'none';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  return url;
 }
 
 function triggerHiddenIframePrint(htmlDocument: string, isVi = true, filenameBase = 'ROAR-Document'): boolean {
@@ -421,22 +659,8 @@ function triggerHiddenIframePrint(htmlDocument: string, isVi = true, filenameBas
     scoped.textContent = scopePrintCss(combinedRawCss, '#roar-print-direct-sheet');
     directSheet.appendChild(scoped);
   }
-  const rawPrintBody = bodyMatch?.[1] || htmlDocument;
-  const parsedDoc = new DOMParser().parseFromString(rawPrintBody, 'text/html');
-  parsedDoc.querySelectorAll('script, iframe, object, embed, link[rel="import"]').forEach((el) => el.remove());
-  parsedDoc.querySelectorAll('*').forEach((el) => {
-    for (const attr of Array.from(el.attributes)) {
-      const name = attr.name.toLowerCase();
-      const val = attr.value.trim().toLowerCase();
-      if (
-        name.startsWith('on') ||
-        ((name === 'href' || name === 'src' || name === 'formaction') &&
-          (val.startsWith('javascript:') || val.startsWith('vbscript:')))
-      ) {
-        el.removeAttribute(attr.name);
-      }
-    }
-  });
+  const parsedDoc = new DOMParser().parseFromString(bodyMatch?.[1] || htmlDocument, 'text/html');
+  sanitizeParsedFragment(parsedDoc, parsedDoc.body);
   const contentWrap = document.createElement('div');
   while (parsedDoc.body.firstChild) {
     contentWrap.appendChild(document.importNode(parsedDoc.body.firstChild, true));
@@ -444,12 +668,16 @@ function triggerHiddenIframePrint(htmlDocument: string, isVi = true, filenameBas
   directSheet.appendChild(contentWrap);
   document.body.appendChild(directSheet);
 
+  const objectUrlsToRevoke: string[] = [];
+  let cancelled = false;
+  let exporting = false;
+
   const overlay = document.createElement('div');
   overlay.id = 'roar-print-overlay';
   overlay.setAttribute('role', 'dialog');
   overlay.setAttribute('aria-modal', 'true');
   overlay.style.cssText =
-    'position:fixed;inset:0;z-index:99999;background:rgba(10,16,13,0.78);backdrop-filter:blur(4px);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:12px;';
+    'position:fixed;inset:0;z-index:99999;background:rgba(10,16,13,0.84);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:12px;';
 
   const card = document.createElement('div');
   card.style.cssText =
@@ -478,10 +706,22 @@ function triggerHiddenIframePrint(htmlDocument: string, isVi = true, filenameBas
 
   const statusBar = document.createElement('div');
   statusBar.style.cssText =
-    'display:none;padding:8px 16px;font-size:12px;font-weight:600;border-bottom:1px solid rgba(0,0,0,0.08);background:#F8F5EF;color:#003D25;';
-  const setStatus = (msg: string, tone: 'info' | 'ok' | 'error' = 'info') => {
-    statusBar.style.display = msg ? 'block' : 'none';
-    statusBar.textContent = msg;
+    'display:none;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:8px 16px;font-size:12px;font-weight:600;border-bottom:1px solid rgba(0,0,0,0.08);background:#F8F5EF;color:#003D25;';
+  const setStatus = (msg: string, tone: 'info' | 'ok' | 'error' = 'info', link?: { href: string; download: string; label: string }) => {
+    statusBar.replaceChildren();
+    statusBar.style.display = msg ? 'flex' : 'none';
+    const textSpan = document.createElement('span');
+    textSpan.textContent = msg;
+    statusBar.appendChild(textSpan);
+    if (link) {
+      const a = document.createElement('a');
+      a.href = link.href;
+      a.download = link.download;
+      a.textContent = link.label;
+      a.style.cssText =
+        'color:#00552B;text-decoration:underline;font-weight:800;white-space:nowrap;';
+      statusBar.appendChild(a);
+    }
     if (tone === 'error') {
       statusBar.style.background = '#FEF2F2';
       statusBar.style.color = '#991B1B';
@@ -506,24 +746,49 @@ function triggerHiddenIframePrint(htmlDocument: string, isVi = true, filenameBas
   pdfBtn.style.cssText =
     'padding:8px 14px;border-radius:8px;border:0;background:#C6A667;color:#111111;font-weight:800;font-size:12px;cursor:pointer;';
   pdfBtn.onclick = async () => {
-    if (pdfBtn.disabled) return;
+    if (exporting) return;
+    exporting = true;
+    cancelled = false;
     pdfBtn.disabled = true;
-    pdfBtn.style.opacity = '0.7';
+    pdfBtn.style.opacity = '0.75';
     const origLabel = pdfBtn.textContent;
     pdfBtn.textContent = isVi ? 'Đang tạo PDF...' : 'Generating PDF...';
-    setStatus(isVi ? 'Đang kết xuất PDF chuẩn A4 (giữ trọn dấu tiếng Việt)...' : 'Rendering crisp A4 PDF...', 'info');
+    setStatus(isVi ? 'Đang chuẩn bị bản PDF chuẩn A4...' : 'Preparing A4 PDF...', 'info');
     try {
-      const fileName = await exportIframeDocumentToPdf(iframe, filenameBase, isVi);
-      setStatus(isVi ? `Đã tải xuống tệp PDF: ${fileName}` : `Downloaded PDF: ${fileName}`, 'ok');
-    } catch (err) {
-      const detail = err instanceof Error ? err.message : '';
+      const { fileName, blob, pageCount } = await exportHtmlDocumentToPdf({
+        htmlDocument,
+        filenameBase,
+        isVi,
+        onProgress: (msg) => setStatus(msg, 'info'),
+        isCancelled: () => cancelled,
+      });
+      const blobUrl = triggerBlobDownload(blob, fileName);
+      objectUrlsToRevoke.push(blobUrl);
       setStatus(
         isVi
-          ? `Không thể tạo PDF trực tiếp${detail ? ` (${detail})` : ''}. Vui lòng thử "In trực tiếp" hoặc "Tải (.html)".`
-          : `Could not generate PDF directly${detail ? ` (${detail})` : ''}. Please try Print or Download (.html).`,
-        'error'
+          ? `Đã tạo PDF (${pageCount} trang): ${fileName}`
+          : `PDF ready (${pageCount} pages): ${fileName}`,
+        'ok',
+        {
+          href: blobUrl,
+          download: fileName,
+          label: isVi ? 'Tải lại file' : 'Download again',
+        }
       );
+    } catch (err) {
+      if (err instanceof Error && err.message === 'CANCELLED') {
+        setStatus(isVi ? 'Đã hủy tạo PDF.' : 'PDF export cancelled.', 'info');
+      } else {
+        const detail = err instanceof Error ? err.message : '';
+        setStatus(
+          isVi
+            ? `Không thể tạo PDF trực tiếp${detail ? ` (${detail})` : ''}. Vui lòng dùng nút "Tải (.html)" rồi mở in PDF trên trình duyệt.`
+            : `Could not generate PDF directly${detail ? ` (${detail})` : ''}. Please use "Save (.html)" and print from browser.`,
+          'error'
+        );
+      }
     } finally {
+      exporting = false;
       pdfBtn.disabled = false;
       pdfBtn.style.opacity = '1';
       pdfBtn.textContent = origLabel;
@@ -536,39 +801,19 @@ function triggerHiddenIframePrint(htmlDocument: string, isVi = true, filenameBas
   printBtn.style.cssText =
     'padding:8px 12px;border-radius:8px;border:1px solid rgba(255,255,255,0.34);background:rgba(255,255,255,0.12);color:#fff;font-weight:700;font-size:12px;cursor:pointer;';
   printBtn.onclick = () => {
-    let beforePrintFired = false;
-    const onBeforePrint = () => {
-      beforePrintFired = true;
-    };
-    window.addEventListener('beforeprint', onBeforePrint, { once: true });
-    let threw = false;
+    // Call window.print() strictly ONCE — never fire a second overlapping iframe.print() call that can deadlock browsers.
     try {
       document.body.classList.add('roar-direct-print-active');
       window.focus();
       window.print();
     } catch {
-      threw = true;
+      setStatus(
+        isVi
+          ? 'Trình duyệt hoặc khung xem trước đang chặn hộp thoại in — hãy bấm "Tải PDF (.pdf)" hoặc "Tải (.html)".'
+          : 'Print dialog is blocked in this browser — click "Download PDF" or "Save (.html)".',
+        'info'
+      );
     }
-    window.setTimeout(() => {
-      window.removeEventListener('beforeprint', onBeforePrint);
-      if (threw || !beforePrintFired) {
-        try {
-          if (iframe.contentWindow) {
-            iframe.contentWindow.focus();
-            iframe.contentWindow.print();
-            return;
-          }
-        } catch {
-          // ignore
-        }
-        setStatus(
-          isVi
-            ? 'Trình duyệt hoặc khung xem trước đang chặn hộp thoại in — hãy bấm "Tải PDF (.pdf)" để lưu file PDF ngay.'
-            : 'Print dialog is blocked in this preview — click "Download PDF" to save the file directly.',
-          'info'
-        );
-      }
-    }, 350);
   };
 
   const downloadBtn = document.createElement('button');
@@ -577,16 +822,15 @@ function triggerHiddenIframePrint(htmlDocument: string, isVi = true, filenameBas
   downloadBtn.style.cssText =
     'padding:8px 12px;border-radius:8px;border:1px solid rgba(255,255,255,0.28);background:rgba(255,255,255,0.08);color:#fff;font-weight:600;font-size:12px;cursor:pointer;';
   downloadBtn.onclick = () => {
+    const fileName = `${filenameBase.replace(/[^a-zA-Z0-9_-]/g, '-')}.html`;
     const blob = new Blob([htmlDocument], { type: 'text/html;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${filenameBase.replace(/[^a-zA-Z0-9_-]/g, '-')}.html`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1500);
-    setStatus(isVi ? 'Đã tải bản lưu HTML — mở bằng trình duyệt để xem hoặc in bất cứ lúc nào.' : 'Saved HTML copy.', 'ok');
+    const url = triggerBlobDownload(blob, fileName);
+    objectUrlsToRevoke.push(url);
+    setStatus(
+      isVi ? 'Đã tải bản lưu HTML — mở bằng trình duyệt để xem hoặc lưu PDF nhanh.' : 'Saved HTML copy.',
+      'ok',
+      { href: url, download: fileName, label: isVi ? 'Tải lại' : 'Download again' }
+    );
   };
 
   const closeBtn = document.createElement('button');
@@ -596,10 +840,14 @@ function triggerHiddenIframePrint(htmlDocument: string, isVi = true, filenameBas
     'padding:8px 12px;border-radius:8px;border:1px solid rgba(255,255,255,0.22);background:transparent;color:#F8F5EF;font-weight:600;font-size:12px;cursor:pointer;';
 
   const cleanup = () => {
+    cancelled = true;
     window.removeEventListener('keydown', onKeyDown);
     document.body.classList.remove('roar-direct-print-active');
     overlay.remove();
     directSheet.remove();
+    for (const u of objectUrlsToRevoke) {
+      window.setTimeout(() => URL.revokeObjectURL(u), 2000);
+    }
   };
 
   const onKeyDown = (e: KeyboardEvent) => {
