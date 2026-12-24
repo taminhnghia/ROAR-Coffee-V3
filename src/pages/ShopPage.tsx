@@ -565,41 +565,50 @@ export const ShopPage: React.FC<ShopPageProps> = ({ defaultCategory = 'all' }) =
                           );
                           return;
                         }
-                        if (category === 'roasted_beans') {
-                          printB2BQuoteSheet({
-                            titleVi: 'Bảng Báo Giá Cà Phê Hạt Rang & Espresso (kg / quy cách)',
-                            titleEn: 'Roasted Coffee Beans & Espresso Quotation',
-                            subtitleVi: 'Áp dụng cho Quán Cà Phê, HORECA, Văn Phòng & Khách Sỉ ROAR COFFEE',
-                            subtitleEn: 'Commercial wholesale schedule for Cafes, HORECA & Offices',
+                        try {
+                          if (category === 'roasted_beans') {
+                            printB2BQuoteSheet({
+                              titleVi: 'Bảng Báo Giá Cà Phê Hạt Rang & Espresso (kg / quy cách)',
+                              titleEn: 'Roasted Coffee Beans & Espresso Quotation',
+                              subtitleVi: 'Áp dụng cho Quán Cà Phê, HORECA, Văn Phòng & Khách Sỉ ROAR COFFEE',
+                              subtitleEn: 'Commercial wholesale schedule for Cafes, HORECA & Offices',
+                              products: exportItems,
+                              lang,
+                              mode: 'roasted_beans',
+                              formatPrice,
+                              companySettings: settings,
+                            });
+                            return;
+                          }
+                          const catLabels: Record<string, { vi: string; en: string }> = {
+                            roasted: { vi: 'CATALOGUE CÀ PHÊ RANG XAY', en: 'ROASTED COFFEE CATALOGUE' },
+                            drip_bag: { vi: 'CATALOGUE PHIN GIẤY ĐẶC SẢN', en: 'DRIP BAG CATALOGUE' },
+                            instant: { vi: 'CATALOGUE CÀ PHÊ HÒA TAN', en: 'INSTANT COFFEE CATALOGUE' },
+                            nuts_snacks_cacao: {
+                              vi: 'CATALOGUE HẠT, ĐỒ ĂN NHẸ & CACAO',
+                              en: 'NUTS, SNACKS & CACAO CATALOGUE',
+                            },
+                            pepper: { vi: 'CATALOGUE TIÊU TÂY NGUYÊN', en: 'HIGHLAND PEPPER CATALOGUE' },
+                            green_bean: { vi: 'CATALOGUE CÀ PHÊ NHÂN XANH', en: 'GREEN COFFEE CATALOGUE' },
+                            gift_voucher: { vi: 'CATALOGUE QUÀ TẶNG & VOUCHER', en: 'GIFTS & VOUCHERS CATALOGUE' },
+                          };
+                          const label = catLabels[category];
+                          printBrandCatalogue({
                             products: exportItems,
                             lang,
-                            mode: 'roasted_beans',
                             formatPrice,
                             companySettings: settings,
+                            editionLabelVi: label?.vi,
+                            editionLabelEn: label?.en,
                           });
-                          return;
+                        } catch {
+                          showToast(
+                            t(
+                              'Không thể mở khung xuất PDF lúc này. Vui lòng thử lại.',
+                              'Could not open PDF preview right now. Please try again.'
+                            )
+                          );
                         }
-                        const catLabels: Record<string, { vi: string; en: string }> = {
-                          roasted: { vi: 'CATALOGUE CÀ PHÊ RANG XAY', en: 'ROASTED COFFEE CATALOGUE' },
-                          drip_bag: { vi: 'CATALOGUE PHIN GIẤY ĐẶC SẢN', en: 'DRIP BAG CATALOGUE' },
-                          instant: { vi: 'CATALOGUE CÀ PHÊ HÒA TAN', en: 'INSTANT COFFEE CATALOGUE' },
-                          nuts_snacks_cacao: {
-                            vi: 'CATALOGUE HẠT, ĐỒ ĂN NHẸ & CACAO',
-                            en: 'NUTS, SNACKS & CACAO CATALOGUE',
-                          },
-                          pepper: { vi: 'CATALOGUE TIÊU TÂY NGUYÊN', en: 'HIGHLAND PEPPER CATALOGUE' },
-                          green_bean: { vi: 'CATALOGUE CÀ PHÊ NHÂN XANH', en: 'GREEN COFFEE CATALOGUE' },
-                          gift_voucher: { vi: 'CATALOGUE QUÀ TẶNG & VOUCHER', en: 'GIFTS & VOUCHERS CATALOGUE' },
-                        };
-                        const label = catLabels[category];
-                        printBrandCatalogue({
-                          products: exportItems,
-                          lang,
-                          formatPrice,
-                          companySettings: settings,
-                          editionLabelVi: label?.vi,
-                          editionLabelEn: label?.en,
-                        });
                       }}
                       className="w-full flex items-center gap-2 px-2.5 py-2 rounded-md text-left text-[#202020] dark:text-[#F1EFEA] hover:bg-[#F8F5EF] dark:hover:bg-white/5 cursor-pointer"
                     >

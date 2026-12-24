@@ -138,10 +138,16 @@ const SHARED_LETTERHEAD_CSS = `
   }
 `;
 
-const PRINT_FONT_LINK =
-  '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" media="print" onload="this.media=\'all\'" />';
+// Zero external blocking stylesheets inside printable iframe HTML so print preview never stalls offline/PWA
+const PRINT_FONT_LINK = '';
+
+const PDF_REGULAR_FONT_URL = '/assets/fonts/roar-sans-regular.ttf';
+const PDF_BOLD_FONT_URL = '/assets/fonts/roar-sans-bold.ttf';
+const PDF_FONT_FAMILY = 'RoarSans';
 
 const cachedLogoDataUrls = new Map<string, string | null>();
+const cachedFontBase64 = new Map<string, string>();
+let cachedPdfLogoDims: { w: number; h: number } | null = null;
 
 function formatSafePrice(
   formatPrice: (vnd: number, usd?: number) => string,
@@ -157,31 +163,38 @@ function formatSafePrice(
   return formatPrice(numVnd, Number.isFinite(numUsd) && numUsd > 0 ? numUsd : undefined);
 }
 
-function yieldToUi(): Promise<void> {
-  return new Promise((resolve) => {
-    if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
-      window.requestAnimationFrame(() => window.setTimeout(resolve, 16));
-    } else {
-      window.setTimeout(resolve, 16);
-    }
-  });
+function arrayBufferToBase64(buffer: ArrayBuffer): string {
+  const bytes = new Uint8Array(buffer);
+  const chunkSize = 0x8000;
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    const slice = bytes.subarray(i, i + chunkSize);
+    binary += String.fromCharCode.apply(null, Array.from(slice));
+  }
+  return btoa(binary);
 }
 
-function withTimeout<T>(promise: Promise<T>, ms: number, message: string): Promise<T> {
-  let timer: number | undefined;
-  return new Promise<T>((resolve, reject) => {
-    timer = window.setTimeout(() => reject(new Error(message)), ms);
-    promise.then(
-      (val) => {
-        if (timer !== undefined) window.clearTimeout(timer);
-        resolve(val);
-      },
-      (err) => {
-        if (timer !== undefined) window.clearTimeout(timer);
-        reject(err);
-      }
-    );
-  });
+async function fetchFontBase64(url: string): Promise<string> {
+  const cached = cachedFontBase64.get(url);
+  if (cached) return cached;
+
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = controller ? window.setTimeout(() => controller.abort(), 6000) : undefined;
+  try {
+    const resp = await fetch(url, { credentials: 'omit', signal: controller?.signal });
+    if (!resp.ok) {
+      throw new Error(`HTTP ${resp.status} loading font`);
+    }
+    const buf = await resp.arrayBuffer();
+    if (!buf || buf.byteLength < 1000) {
+      throw new Error('Invalid font payload');
+    }
+    const b64 = arrayBufferToBase64(buf);
+    cachedFontBase64.set(url, b64);
+    return b64;
+  } finally {
+    if (timer !== undefined) window.clearTimeout(timer);
+  }
 }
 
 async function resolveInlineLogoDataUrl(url: string): Promise<string | null> {
@@ -191,7 +204,7 @@ async function resolveInlineLogoDataUrl(url: string): Promise<string | null> {
 
   try {
     const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-    const timer = controller ? window.setTimeout(() => controller.abort(), 1800) : undefined;
+    const timer = controller ? window.setTimeout(() => controller.abort(), 2000) : undefined;
     const resp = await fetch(url, {
       mode: 'cors',
       credentials: 'omit',
@@ -213,389 +226,731 @@ async function resolveInlineLogoDataUrl(url: string): Promise<string | null> {
       reader.onerror = () => resolve(null);
       reader.readAsDataURL(blob);
     });
-    cachedLogoDataUrls.set(url, dataUrl);
-    return dataUrl;
+    let finalDataUrl: string | null = null;
+    if (dataUrl && typeof Image !== 'undefined') {
+      finalDataUrl = await new Promise<string | null>((resolve) => {
+        const img = new Image();
+        const t = window.setTimeout(() => resolve(null), 1200);
+        img.onload = () => {
+          window.clearTimeout(t);
+          if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+            cachedPdfLogoDims = { w: img.naturalWidth, h: img.naturalHeight };
+            try {
+              const maxW = 480;
+              const scale = img.naturalWidth > maxW ? maxW / img.naturalWidth : 1;
+              const cw = Math.max(1, Math.round(img.naturalWidth * scale));
+              const ch = Math.max(1, Math.round(img.naturalHeight * scale));
+              const canvas = document.createElement('canvas');
+              canvas.width = cw;
+              canvas.height = ch;
+              const ctx = canvas.getContext('2d');
+              if (ctx) {
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(0, 0, cw, ch);
+                ctx.drawImage(img, 0, 0, cw, ch);
+                const jpegUrl = canvas.toDataURL('image/jpeg', 0.92);
+                canvas.width = 0;
+                canvas.height = 0;
+                resolve(jpegUrl);
+                return;
+              }
+            } catch {
+              // Fall through to text letterhead if canvas conversion fails
+            }
+          }
+          resolve(null);
+        };
+        img.onerror = () => {
+          window.clearTimeout(t);
+          resolve(null);
+        };
+        img.src = dataUrl;
+      });
+    }
+    cachedLogoDataUrls.set(url, finalDataUrl);
+    return finalDataUrl;
   } catch {
     cachedLogoDataUrls.set(url, null);
     return null;
   }
 }
 
-function scopePrintCss(rawCss: string, scopeSelector: string): string {
-  const strippedAtPage: string[] = [];
-  let css = rawCss.replace(/@page\s*\{[^}]*\}/gi, (match) => {
-    strippedAtPage.push(match);
-    return '';
-  });
-  css = css.replace(/@media\s+screen\s*\{(?:[^{}]*|\{[^{}]*\})*\}/gi, '');
-  css = css.replace(/@media\s+print\s*\{((?:[^{}]*|\{[^{}]*\})*)\}/gi, '$1');
-
-  const scopedRules: string[] = [];
-  const ruleRegex = /([^{}]+)\{([^{}]*)\}/g;
-  let match: RegExpExecArray | null;
-  while ((match = ruleRegex.exec(css)) !== null) {
-    const rawSelectors = match[1].trim();
-    const declarations = match[2].trim();
-    if (!rawSelectors || !declarations || rawSelectors.startsWith('@')) continue;
-    const scopedSelectors = rawSelectors
-      .split(',')
-      .map((sel) => {
-        const s = sel.trim();
-        if (!s) return '';
-        if (/^(html|body|:root)(\s|$|\[|\.|#|:)/i.test(s)) {
-          const rest = s.replace(/^(html|body|:root)/i, '').trim();
-          return rest ? `${scopeSelector} ${rest}` : scopeSelector;
-        }
-        return `${scopeSelector} ${s}`;
-      })
-      .filter(Boolean)
-      .join(', ');
-    if (scopedSelectors) {
-      scopedRules.push(`${scopedSelectors} { ${declarations} }`);
-    }
-  }
-  return `${strippedAtPage.join('\n')}\n${scopedRules.join('\n')}`;
+export interface StructuredPdfSection {
+  title?: string;
+  description?: string;
+  columns: Array<{
+    header: string;
+    widthMm: number;
+    align?: 'left' | 'center' | 'right';
+    bold?: boolean;
+    color?: [number, number, number];
+  }>;
+  rows: string[][];
 }
 
-function sanitizeParsedFragment(doc: Document, container: DocumentFragment | HTMLElement): void {
-  container.querySelectorAll('script, iframe, object, embed, link[rel="import"], link[rel="stylesheet"]').forEach((el) =>
-    el.remove()
-  );
-  container.querySelectorAll('*').forEach((el) => {
-    for (const attr of Array.from(el.attributes)) {
-      const name = attr.name.toLowerCase();
-      const val = attr.value.trim().toLowerCase();
-      if (
-        name.startsWith('on') ||
-        ((name === 'href' || name === 'src' || name === 'formaction') &&
-          (val.startsWith('javascript:') || val.startsWith('vbscript:')))
-      ) {
-        el.removeAttribute(attr.name);
-      }
-    }
-  });
-  void doc;
-}
-
-function buildIsolatedCaptureHtml(htmlDocument: string, inlineLogo: string | null): string {
-  const styleMatches = Array.from(htmlDocument.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/gi));
-  const rawCss = styleMatches
-    .map((m) => m[1] || '')
-    .join('\n')
-    .replace(/@page\s*\{[^}]*\}/gi, '')
-    .replace(/@media\s+print\s*\{(?:[^{}]*|\{[^{}]*\})*\}/gi, '')
-    .replace(/@media\s+screen\s*\{((?:[^{}]*|\{[^{}]*\})*)\}/gi, '$1');
-  const bodyMatch = htmlDocument.match(/<body[^>]*>([\s\S]*?)<\/body>/i);
-  const parsedDoc = new DOMParser().parseFromString(bodyMatch?.[1] || htmlDocument, 'text/html');
-  sanitizeParsedFragment(parsedDoc, parsedDoc.body);
-
-  // Replace logo <img> with cached data URI (or reveal clean text fallback if unavailable)
-  parsedDoc.querySelectorAll('img.roar-logo-img').forEach((img) => {
-    if (inlineLogo) {
-      img.setAttribute('src', inlineLogo);
-      (img as HTMLImageElement).style.display = 'block';
-    } else {
-      (img as HTMLImageElement).removeAttribute('src');
-      (img as HTMLImageElement).style.display = 'none';
-      const fb = img.nextElementSibling as HTMLElement | null;
-      if (fb) fb.style.display = 'inline-block';
-    }
-  });
-
-  // Drop any remaining remote external images so html2canvas can never stall/taint on CORS
-  parsedDoc.querySelectorAll('img').forEach((img) => {
-    const src = (img.getAttribute('src') || '').trim();
-    if (!src || /^https?:\/\//i.test(src)) {
-      if (!src.startsWith(window.location.origin)) {
-        img.remove();
-      }
-    }
-  });
-
-  return `<!doctype html>
-<html lang="vi">
-<head>
-  <meta charset="utf-8" />
-  <style>
-    * { box-sizing: border-box; }
-    html, body {
-      margin: 0 !important;
-      padding: 0 !important;
-      width: 794px !important;
-      min-width: 0 !important;
-      background: #ffffff !important;
-      color: #1b1b1b !important;
-      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif !important;
-    }
-    ${rawCss}
-    .roar-pdf-page {
-      width: 794px;
-      padding: 20px 24px 18px;
-      background: #ffffff;
-      color: #1b1b1b;
-    }
-    .roar-pdf-page > *:last-child {
-      margin-bottom: 0 !important;
-    }
-  </style>
-</head>
-<body>
-  <div id="roar-pdf-source" class="roar-pdf-page">${parsedDoc.body.innerHTML}</div>
-</body>
-</html>`;
-}
-
-function paginateSourceIntoA4Pages(capDoc: Document, maxPageHeightPx = 1030): HTMLElement[] {
-  const source = capDoc.getElementById('roar-pdf-source');
-  if (!source) return [];
-
-  const totalH = source.scrollHeight || 0;
-  if (totalH <= maxPageHeightPx + 10) {
-    return [source];
-  }
-
-  const measureRoot = capDoc.createElement('div');
-  measureRoot.className = 'roar-pdf-page';
-  measureRoot.style.visibility = 'hidden';
-  measureRoot.style.position = 'absolute';
-  measureRoot.style.left = '0';
-  measureRoot.style.top = '0';
-  capDoc.body.appendChild(measureRoot);
-
-  const pages: HTMLElement[] = [];
-  let currentPage = capDoc.createElement('div');
-  currentPage.className = 'roar-pdf-page';
-  measureRoot.replaceChildren(currentPage);
-
-  const startNewPage = () => {
-    measureRoot.removeChild(currentPage);
-    pages.push(currentPage);
-    currentPage = capDoc.createElement('div');
-    currentPage.className = 'roar-pdf-page';
-    measureRoot.appendChild(currentPage);
-  };
-
-  const fits = (el: HTMLElement) => {
-    return currentPage.children.length === 0 || el.scrollHeight <= maxPageHeightPx;
-  };
-
-  const children = Array.from(source.children) as HTMLElement[];
-
-  for (const child of children) {
-    // Special chunking for multi-row category sections (`.cat-section`) or standalone `<table>`
-    const isCatSection = child.classList.contains('cat-section');
-    const directTable = isCatSection
-      ? (child.querySelector('table') as HTMLTableElement | null)
-      : child.tagName === 'TABLE'
-        ? (child as HTMLTableElement)
-        : null;
-    const tbody = directTable?.querySelector('tbody');
-    const rows = tbody ? (Array.from(tbody.querySelectorAll('tr')) as HTMLTableRowElement[]) : [];
-
-    if (directTable && tbody && rows.length > 0) {
-      const catHead = isCatSection ? (child.querySelector('.cat-head') as HTMLElement | null) : null;
-      const thead = directTable.querySelector('thead');
-      const colgroup = directTable.querySelector('colgroup');
-
-      const makeSectionChunk = (includeHead: boolean) => {
-        const wrapper = isCatSection ? (child.cloneNode(false) as HTMLElement) : null;
-        if (wrapper && includeHead && catHead) {
-          wrapper.appendChild(catHead.cloneNode(true));
-        }
-        const tbl = directTable.cloneNode(false) as HTMLTableElement;
-        if (colgroup) tbl.appendChild(colgroup.cloneNode(true));
-        if (thead) tbl.appendChild(thead.cloneNode(true));
-        const tb = capDoc.createElement('tbody');
-        tbl.appendChild(tb);
-        if (wrapper) {
-          wrapper.appendChild(tbl);
-          return { host: wrapper, tbody: tb };
-        }
-        return { host: tbl, tbody: tb };
-      };
-
-      let chunk = makeSectionChunk(true);
-      currentPage.appendChild(chunk.host);
-
-      // Append first row with heading; if even heading + 1 row overflows existing page, move whole chunk to fresh page
-      const firstRow = rows[0].cloneNode(true);
-      chunk.tbody.appendChild(firstRow);
-      if (currentPage.scrollHeight > maxPageHeightPx && currentPage.children.length > 1) {
-        currentPage.removeChild(chunk.host);
-        startNewPage();
-        currentPage.appendChild(chunk.host);
-      }
-
-      for (let i = 1; i < rows.length; i++) {
-        const rowClone = rows[i].cloneNode(true) as HTMLTableRowElement;
-        chunk.tbody.appendChild(rowClone);
-        if (currentPage.scrollHeight > maxPageHeightPx) {
-          chunk.tbody.removeChild(rowClone);
-          startNewPage();
-          chunk = makeSectionChunk(false);
-          currentPage.appendChild(chunk.host);
-          chunk.tbody.appendChild(rowClone);
-        }
-      }
-      continue;
-    }
-
-    // Regular atomic block (letterhead, cover-strip, oem-box, note, sign-grid, etc.)
-    const clone = child.cloneNode(true) as HTMLElement;
-    currentPage.appendChild(clone);
-    if (!fits(currentPage)) {
-      currentPage.removeChild(clone);
-      startNewPage();
-      currentPage.appendChild(clone);
-    }
-  }
-
-  if (currentPage.children.length > 0) {
-    measureRoot.removeChild(currentPage);
-    pages.push(currentPage);
-  }
-  measureRoot.remove();
-
-  // Mount final clean pages directly inside capDoc.body for html2canvas capture
-  capDoc.body.replaceChildren(...pages);
-  return pages;
-}
-
-async function exportHtmlDocumentToPdf(opts: {
-  htmlDocument: string;
-  filenameBase: string;
+export interface StructuredPdfSpec {
+  docBadge: string;
+  subtitle?: string;
+  contactLine?: string;
+  rightMetaLines: string[];
+  pillars?: Array<{ code: string; sub: string }>;
+  infoBoxes?: Array<{ title: string; lines: string[] }>;
+  kpis?: Array<{ label: string; value: string; sub?: string; dark?: boolean }>;
+  sections: StructuredPdfSection[];
+  totals?: Array<{ label: string; value: string; final?: boolean }>;
+  noteBox?: { title: string; body: string; variant?: 'cream' | 'dark'; rightLine1?: string; rightLine2?: string };
+  signatures?: Array<{ title: string; subtitle: string }>;
   isVi: boolean;
+}
+
+function stripTagsText(raw: string | null | undefined): string {
+  return String(raw ?? '')
+    .replace(/\u00a0/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function getElementMultilineText(el: Element | null | undefined): string {
+  if (!el) return '';
+  const clone = el.cloneNode(true) as HTMLElement;
+  clone.querySelectorAll('br').forEach((br) => br.replaceWith('\n'));
+  clone.querySelectorAll('div, p, li').forEach((blk) => {
+    if (blk.nextSibling) blk.after('\n');
+  });
+  return (clone.textContent || '')
+    .replace(/\u00a0/g, ' ')
+    .split('\n')
+    .map((line) => line.replace(/\s+/g, ' ').trim())
+    .filter(Boolean)
+    .join('\n');
+}
+
+function parseHtmlToStructuredPdf(htmlDocument: string, isVi: boolean): StructuredPdfSpec {
+  const doc = new DOMParser().parseFromString(htmlDocument, 'text/html');
+  const docBadge =
+    stripTagsText(doc.querySelector('.roar-doc-badge')?.textContent) ||
+    (isVi ? 'TÀI LIỆU ROAR COFFEE®' : 'ROAR COFFEE® DOCUMENT');
+  const subtitle = stripTagsText(doc.querySelector('.roar-subline')?.textContent) || undefined;
+  const contactLine = stripTagsText(doc.querySelector('.roar-contact-line')?.textContent) || undefined;
+  const rightMetaLines = Array.from(doc.querySelectorAll('.roar-meta-line'))
+    .map((el) => stripTagsText(el.textContent))
+    .filter(Boolean);
+
+  const pillars = Array.from(doc.querySelectorAll('.cover-strip .pillar'))
+    .map((el) => ({
+      code: stripTagsText(el.querySelector('.pillar-code')?.textContent),
+      sub: stripTagsText(el.querySelector('.pillar-sub')?.textContent),
+    }))
+    .filter((p) => p.code);
+
+  const kpis = Array.from(doc.querySelectorAll('.kpi-grid .kpi, .kpi-grid .kpi-card'))
+    .map((el) => ({
+      label: stripTagsText(el.querySelector('.kpi-label')?.textContent),
+      value: stripTagsText(el.querySelector('.kpi-val')?.textContent),
+      sub: stripTagsText(el.querySelector('.kpi-sub')?.textContent) || undefined,
+      dark: el.classList.contains('kpi-dark'),
+    }))
+    .filter((k) => k.label || k.value);
+
+  const infoBoxes = Array.from(doc.querySelectorAll('.meta-box > div')).map((col) => {
+    const lines = getElementMultilineText(col).split('\n').filter(Boolean);
+    return {
+      title: lines[0] || '',
+      lines: lines.slice(1),
+    };
+  });
+
+  const contentWidthMm = 186;
+  const sections: StructuredPdfSection[] = [];
+
+  const parseTableSection = (table: HTMLTableElement, title?: string, description?: string) => {
+    const headerCells = Array.from(table.querySelectorAll('thead th'));
+    const headers = headerCells.map((th) => stripTagsText(th.textContent));
+    const colCount = Math.max(
+      headers.length,
+      table.querySelector('tbody tr')?.querySelectorAll('td, th').length || 0
+    );
+    if (colCount === 0) return;
+
+    const aligns = Array.from({ length: colCount }, (_, i) => {
+      const th = headerCells[i] as HTMLElement | undefined;
+      const cls = th?.className || '';
+      const sty = th?.getAttribute('style') || '';
+      if (/text-align\s*:\s*right/i.test(sty) || /\bnum\b/.test(cls)) return 'right' as const;
+      if (/text-align\s*:\s*center/i.test(sty)) return 'center' as const;
+      return 'left' as const;
+    });
+
+    const colEls = Array.from(table.querySelectorAll('colgroup col'));
+    let widthsMm: number[];
+    if (colEls.length === colCount) {
+      const pcts = colEls.map((c) => {
+        const m = (c.getAttribute('style') || '').match(/width\s*:\s*([\d.]+)%/i);
+        return m ? Number(m[1]) : 100 / colCount;
+      });
+      const sum = pcts.reduce((a, b) => a + b, 0) || 100;
+      widthsMm = pcts.map((p) => (p / sum) * contentWidthMm);
+    } else if (colCount === 5) {
+      widthsMm = [9, 30, 74, 41, 32];
+    } else if (colCount === 4) {
+      widthsMm = [10, 32, 62, 82];
+    } else if (colCount === 3) {
+      widthsMm = [68, 78, 40];
+    } else if (colCount === 7) {
+      widthsMm = [8, 28, 46, 32, 24, 16, 32];
+    } else if (colCount === 8) {
+      widthsMm = [8, 24, 52, 16, 16, 20, 25, 25];
+    } else {
+      widthsMm = Array.from({ length: colCount }, () => contentWidthMm / colCount);
+    }
+
+    const bodyRows = Array.from(table.querySelectorAll('tbody tr')).map((tr) =>
+      Array.from(tr.querySelectorAll('td, th')).map((cell) => getElementMultilineText(cell))
+    );
+
+    if (bodyRows.length === 0) return;
+
+    sections.push({
+      title: title || undefined,
+      description: description || undefined,
+      columns: Array.from({ length: colCount }, (_, i) => ({
+        header: headers[i] || '',
+        widthMm: widthsMm[i],
+        align: aligns[i],
+      })),
+      rows: bodyRows,
+    });
+  };
+
+  let pendingTitle = '';
+  Array.from(doc.body.children).forEach((child) => {
+    if (child.classList.contains('section-title')) {
+      pendingTitle = stripTagsText(child.textContent);
+      return;
+    }
+    if (child.classList.contains('cat-section')) {
+      const t = stripTagsText(child.querySelector('.cat-head h2')?.textContent);
+      const d = stripTagsText(child.querySelector('.cat-head p')?.textContent);
+      const tbl = child.querySelector('table') as HTMLTableElement | null;
+      if (tbl) parseTableSection(tbl, t, d);
+      pendingTitle = '';
+      return;
+    }
+    if (child.tagName === 'TABLE') {
+      parseTableSection(child as HTMLTableElement, pendingTitle || undefined);
+      pendingTitle = '';
+    }
+  });
+
+  const totals = Array.from(doc.querySelectorAll('.totals .totals-row, .total-box .total-row'))
+    .map((row) => {
+      const spans = row.querySelectorAll('span, strong');
+      return {
+        label: stripTagsText(spans[0]?.textContent),
+        value: stripTagsText(spans[1]?.textContent),
+        final: row.classList.contains('totals-final') || row.classList.contains('total-grand'),
+      };
+    })
+    .filter((t) => t.label || t.value);
+
+  const oemEl = doc.querySelector('.oem-box');
+  const noteEl = doc.querySelector('.note, .note-box, .cta-box');
+  let noteBox: StructuredPdfSpec['noteBox'];
+  if (oemEl) {
+    const blocks = oemEl.querySelectorAll(':scope > div');
+    const leftText = getElementMultilineText(blocks[0]);
+    const [firstLine, ...rest] = leftText.split('\n');
+    const rightLines = getElementMultilineText(blocks[1]).split('\n').filter(Boolean);
+    noteBox = {
+      title: firstLine || '',
+      body: rest.join(' '),
+      variant: 'dark',
+      rightLine1: rightLines[0],
+      rightLine2: rightLines[1],
+    };
+  } else if (noteEl) {
+    const full = getElementMultilineText(noteEl);
+    const [firstLine, ...rest] = full.split('\n');
+    noteBox = {
+      title: firstLine || '',
+      body: rest.join('\n'),
+      variant: 'cream',
+    };
+  }
+
+  const signatures = Array.from(doc.querySelectorAll('.sign-grid > div, .footer-sign > div'))
+    .map((el) => ({
+      title: stripTagsText(el.querySelector('strong')?.textContent),
+      subtitle: stripTagsText(el.querySelector('.sign-line')?.textContent),
+    }))
+    .filter((s) => s.title || s.subtitle);
+
+  return {
+    docBadge,
+    subtitle,
+    contactLine,
+    rightMetaLines,
+    pillars: pillars.length > 0 ? pillars : undefined,
+    infoBoxes: infoBoxes.length > 0 ? infoBoxes : undefined,
+    kpis: kpis.length > 0 ? kpis : undefined,
+    sections,
+    totals: totals.length > 0 ? totals : undefined,
+    noteBox,
+    signatures: signatures.length > 0 ? signatures : undefined,
+    isVi,
+  };
+}
+
+async function exportStructuredVectorPdf(opts: {
+  spec: StructuredPdfSpec;
+  filenameBase: string;
   onProgress?: (msg: string) => void;
   isCancelled?: () => boolean;
 }): Promise<{ fileName: string; blob: Blob; pageCount: number }> {
-  const { htmlDocument, filenameBase, isVi, onProgress, isCancelled } = opts;
+  const { spec, filenameBase, onProgress, isCancelled } = opts;
+  const isVi = spec.isVi;
 
-  onProgress?.(isVi ? 'Đang nạp bộ xuất PDF...' : 'Loading PDF engine...');
-  const [h2cMod, jspdfMod, inlineLogo] = await Promise.all([
-    import('html2canvas'),
+  onProgress?.(isVi ? 'Đang nạp bộ xuất PDF & font tiếng Việt...' : 'Loading PDF engine & fonts...');
+
+  const [jspdfMod, autoTableMod, regularB64, boldB64, logoDataUrl] = await Promise.all([
     import('jspdf'),
+    import('jspdf-autotable'),
+    fetchFontBase64(PDF_REGULAR_FONT_URL),
+    fetchFontBase64(PDF_BOLD_FONT_URL),
     resolveInlineLogoDataUrl(resolveBrandLogoUrl('horizontal')),
   ]);
 
   if (isCancelled?.()) throw new Error('CANCELLED');
 
-  const html2canvas =
-    (h2cMod as unknown as { default?: typeof import('html2canvas')['default'] })?.default ??
-    (h2cMod as unknown as { default?: typeof import('html2canvas')['default'] }) ??
-    (window as unknown as { html2canvas?: typeof import('html2canvas')['default'] }).html2canvas;
   const JsPdfCtor =
     (jspdfMod as unknown as { jsPDF?: typeof import('jspdf')['jsPDF']; default?: typeof import('jspdf')['jsPDF'] })
       ?.jsPDF ?? (jspdfMod as unknown as { default?: typeof import('jspdf')['jsPDF'] })?.default;
+  const autoTableFn =
+    (autoTableMod as unknown as { default?: typeof import('jspdf-autotable')['default']; autoTable?: typeof import('jspdf-autotable')['default'] })
+      ?.default ?? (autoTableMod as unknown as { autoTable?: typeof import('jspdf-autotable')['default'] })?.autoTable;
 
-  if (typeof html2canvas !== 'function' || typeof JsPdfCtor !== 'function') {
-    throw new Error(
-      isVi ? 'Không thể nạp bộ xuất PDF (html2canvas/jsPDF).' : 'Failed to load PDF engine (html2canvas/jsPDF).'
+  if (typeof JsPdfCtor !== 'function' || typeof autoTableFn !== 'function') {
+    throw new Error(isVi ? 'Không thể nạp bộ xuất PDF (jsPDF).' : 'Failed to load PDF engine (jsPDF).');
+  }
+
+  onProgress?.(isVi ? 'Đang dựng PDF chuẩn A4...' : 'Building vector A4 PDF...');
+
+  const pdf = new JsPdfCtor({
+    orientation: 'portrait',
+    unit: 'mm',
+    format: 'a4',
+    compress: true,
+  });
+
+  pdf.addFileToVFS('roar-sans-regular.ttf', regularB64);
+  pdf.addFont('roar-sans-regular.ttf', PDF_FONT_FAMILY, 'normal');
+  pdf.addFileToVFS('roar-sans-bold.ttf', boldB64);
+  pdf.addFont('roar-sans-bold.ttf', PDF_FONT_FAMILY, 'bold');
+  pdf.setFont(PDF_FONT_FAMILY, 'normal');
+
+  const pageW = 210;
+  const pageH = 297;
+  const marginX = 12;
+  const contentW = pageW - marginX * 2; // 186mm
+  const bottomLimit = pageH - 14;
+  let y = 12;
+
+  const ensureSpace = (neededMm: number) => {
+    if (y + neededMm > bottomLimit) {
+      pdf.addPage('a4', 'portrait');
+      y = 12;
+    }
+  };
+
+  // --- Official ROAR COFFEE® Vector Letterhead ---
+  const rightBoxW = 72;
+  const leftMaxW = contentW - rightBoxW - 6;
+  let leftY = y;
+
+  if (logoDataUrl) {
+    const ratio = cachedPdfLogoDims ? cachedPdfLogoDims.w / cachedPdfLogoDims.h : 4.2;
+    const targetH = 12.5;
+    const targetW = Math.min(54, targetH * ratio);
+    try {
+      const imgFmt = logoDataUrl.startsWith('data:image/jpeg') ? 'JPEG' : 'PNG';
+      pdf.addImage(logoDataUrl, imgFmt, marginX, leftY, targetW, targetW / ratio, undefined, 'FAST');
+      leftY += targetW / ratio + 2.5;
+    } catch {
+      pdf.setFont(PDF_FONT_FAMILY, 'bold');
+      pdf.setFontSize(14);
+      pdf.setTextColor(0, 85, 43);
+      pdf.text('ROAR COFFEE®', marginX, leftY + 5);
+      leftY += 8;
+    }
+  } else {
+    pdf.setFont(PDF_FONT_FAMILY, 'bold');
+    pdf.setFontSize(14);
+    pdf.setTextColor(0, 85, 43);
+    pdf.text('ROAR COFFEE®', marginX, leftY + 5);
+    leftY += 8;
+  }
+
+  pdf.setFont(PDF_FONT_FAMILY, 'bold');
+  pdf.setFontSize(6.5);
+  pdf.setTextColor(140, 109, 44);
+  pdf.text(
+    isVi ? 'KHƠI BẢN LĨNH · ĐẬM CHẤT RIÊNG' : 'IGNITING COURAGE · DEFINING CHARACTER',
+    marginX,
+    leftY + 2
+  );
+  leftY += 5.5;
+
+  if (spec.subtitle) {
+    pdf.setFont(PDF_FONT_FAMILY, 'bold');
+    pdf.setFontSize(9.5);
+    pdf.setTextColor(20, 20, 20);
+    const subLines = pdf.splitTextToSize(spec.subtitle, leftMaxW);
+    pdf.text(subLines, marginX, leftY + 2);
+    leftY += subLines.length * 4.2 + 1;
+  }
+
+  if (spec.contactLine) {
+    pdf.setFont(PDF_FONT_FAMILY, 'normal');
+    pdf.setFontSize(7.2);
+    pdf.setTextColor(82, 82, 82);
+    const contactLines = pdf.splitTextToSize(spec.contactLine, leftMaxW);
+    pdf.text(contactLines, marginX, leftY + 1.5);
+    leftY += contactLines.length * 3.3;
+  }
+
+  // Right badge + metadata
+  let rightY = y;
+  pdf.setFont(PDF_FONT_FAMILY, 'bold');
+  pdf.setFontSize(7.2);
+  const badgeText = spec.docBadge.toUpperCase();
+  const badgeLines = pdf.splitTextToSize(badgeText, rightBoxW - 6);
+  const maxBadgeLineW = Math.max(...badgeLines.map((l: string) => pdf.getTextWidth(l)), 36);
+  const badgeW = Math.min(rightBoxW, maxBadgeLineW + 7);
+  const badgeH = badgeLines.length * 3.5 + 3.4;
+  pdf.setFillColor(0, 61, 37);
+  pdf.setDrawColor(198, 166, 103);
+  pdf.setLineWidth(0.35);
+  pdf.roundedRect(pageW - marginX - badgeW, rightY, badgeW, badgeH, 1.5, 1.5, 'FD');
+  pdf.setTextColor(243, 217, 155);
+  pdf.text(badgeLines, pageW - marginX - badgeW / 2, rightY + 4, { align: 'center' });
+  rightY += badgeH + 3.8;
+
+  pdf.setFont(PDF_FONT_FAMILY, 'normal');
+  pdf.setFontSize(7.2);
+  pdf.setTextColor(63, 63, 70);
+  for (const meta of spec.rightMetaLines) {
+    const ml = pdf.splitTextToSize(meta, rightBoxW);
+    pdf.text(ml, pageW - marginX, rightY, { align: 'right' });
+    rightY += ml.length * 3.4;
+  }
+
+  y = Math.max(leftY, rightY) + 3.5;
+  // Double brand rule (green + gold)
+  pdf.setDrawColor(0, 85, 43);
+  pdf.setLineWidth(0.75);
+  pdf.line(marginX, y, pageW - marginX, y);
+  pdf.setDrawColor(198, 166, 103);
+  pdf.setLineWidth(0.4);
+  pdf.line(marginX, y + 1.2, pageW - marginX, y + 1.2);
+  y += 5;
+
+  // --- Optional 4-Pillar Cover Strip ---
+  if (spec.pillars && spec.pillars.length > 0) {
+    const gap = 3;
+    const count = spec.pillars.length;
+    const boxW = (contentW - gap * (count - 1)) / count;
+    const boxH = 14.5;
+    ensureSpace(boxH + 3);
+    spec.pillars.forEach((p, idx) => {
+      const bx = marginX + idx * (boxW + gap);
+      pdf.setFillColor(248, 245, 239);
+      pdf.setDrawColor(226, 221, 210);
+      pdf.setLineWidth(0.25);
+      pdf.roundedRect(bx, y, boxW, boxH, 1.2, 1.2, 'FD');
+      pdf.setFillColor(0, 85, 43);
+      pdf.rect(bx, y, boxW, 0.9, 'F');
+      pdf.setFont(PDF_FONT_FAMILY, 'bold');
+      pdf.setFontSize(7.2);
+      pdf.setTextColor(0, 85, 43);
+      pdf.text(p.code, bx + 2.5, y + 4.8);
+      pdf.setFont(PDF_FONT_FAMILY, 'normal');
+      pdf.setFontSize(6.2);
+      pdf.setTextColor(85, 85, 85);
+      const sl = pdf.splitTextToSize(p.sub, boxW - 5);
+      pdf.text(sl.slice(0, 2), bx + 2.5, y + 8.3);
+    });
+    y += boxH + 5;
+  }
+
+  // --- Optional Customer/Meta Info Boxes ---
+  if (spec.infoBoxes && spec.infoBoxes.length > 0) {
+    const gap = 4;
+    const cols = Math.min(2, spec.infoBoxes.length);
+    const boxW = (contentW - gap * (cols - 1)) / cols;
+    const boxLines = spec.infoBoxes.map((b) => ({
+      title: b.title,
+      wrapped: b.lines.flatMap((line) => pdf.splitTextToSize(line, boxW - 6) as string[]),
+    }));
+    const maxLines = Math.max(...boxLines.map((b) => b.wrapped.length), 1);
+    const boxH = 8 + maxLines * 3.6;
+    ensureSpace(boxH + 4);
+    boxLines.forEach((b, idx) => {
+      const bx = marginX + (idx % cols) * (boxW + gap);
+      pdf.setFillColor(248, 245, 239);
+      pdf.setDrawColor(226, 221, 210);
+      pdf.roundedRect(bx, y, boxW, boxH, 1.5, 1.5, 'FD');
+      pdf.setFont(PDF_FONT_FAMILY, 'bold');
+      pdf.setFontSize(7.8);
+      pdf.setTextColor(0, 61, 37);
+      pdf.text(b.title, bx + 3, y + 5);
+      pdf.setFont(PDF_FONT_FAMILY, 'normal');
+      pdf.setFontSize(7.1);
+      pdf.setTextColor(40, 40, 40);
+      pdf.text(b.wrapped, bx + 3, y + 9);
+    });
+    y += boxH + 5;
+  }
+
+  // --- Optional KPI Strip ---
+  if (spec.kpis && spec.kpis.length > 0) {
+    const cols = Math.min(spec.kpis.length >= 4 ? 4 : 3, spec.kpis.length);
+    const gap = 3;
+    const boxW = (contentW - gap * (cols - 1)) / cols;
+    const boxH = 16;
+    for (let i = 0; i < spec.kpis.length; i += cols) {
+      ensureSpace(boxH + 3);
+      const rowItems = spec.kpis.slice(i, i + cols);
+      rowItems.forEach((k, cIdx) => {
+        const bx = marginX + cIdx * (boxW + gap);
+        if (k.dark) {
+          pdf.setFillColor(0, 61, 37);
+          pdf.setDrawColor(0, 61, 37);
+        } else {
+          pdf.setFillColor(248, 245, 239);
+          pdf.setDrawColor(226, 221, 210);
+        }
+        pdf.roundedRect(bx, y, boxW, boxH, 1.2, 1.2, 'FD');
+        pdf.setFont(PDF_FONT_FAMILY, 'bold');
+        pdf.setFontSize(6.2);
+        pdf.setTextColor(k.dark ? 198 : 82, k.dark ? 166 : 82, k.dark ? 103 : 82);
+        pdf.text(pdf.splitTextToSize(k.label.toUpperCase(), boxW - 5)[0] || '', bx + 2.5, y + 4.8);
+        pdf.setFont(PDF_FONT_FAMILY, 'bold');
+        pdf.setFontSize(8.8);
+        pdf.setTextColor(k.dark ? 255 : 0, k.dark ? 255 : 85, k.dark ? 255 : 43);
+        pdf.text(pdf.splitTextToSize(k.value, boxW - 5)[0] || '', bx + 2.5, y + 10);
+        if (k.sub) {
+          pdf.setFont(PDF_FONT_FAMILY, 'normal');
+          pdf.setFontSize(6.2);
+          pdf.setTextColor(k.dark ? 243 : 90, k.dark ? 217 : 90, k.dark ? 155 : 90);
+          pdf.text(pdf.splitTextToSize(k.sub, boxW - 5)[0] || '', bx + 2.5, y + 13.7);
+        }
+      });
+      y += boxH + 3.5;
+    }
+    y += 1.5;
+  }
+
+  // --- Data Table Sections (autoTable with repeating headers) ---
+  for (const section of spec.sections) {
+    if (isCancelled?.()) throw new Error('CANCELLED');
+    const headerNeeded = (section.title ? 12 : 0) + (section.description ? 5 : 0) + 16;
+    ensureSpace(headerNeeded);
+
+    if (section.title) {
+      pdf.setFont(PDF_FONT_FAMILY, 'bold');
+      pdf.setFontSize(8.8);
+      pdf.setTextColor(0, 61, 37);
+      const tLines = pdf.splitTextToSize(section.title.toUpperCase(), contentW);
+      pdf.text(tLines, marginX, y + 3.5);
+      y += tLines.length * 4 + 0.8;
+    }
+    if (section.description) {
+      pdf.setFont(PDF_FONT_FAMILY, 'normal');
+      pdf.setFontSize(7.1);
+      pdf.setTextColor(87, 83, 78);
+      const dLines = pdf.splitTextToSize(section.description, contentW);
+      pdf.text(dLines, marginX, y + 2.5);
+      y += dLines.length * 3.2 + 1.5;
+    }
+
+    const colStyles: Record<number, Record<string, unknown>> = {};
+    section.columns.forEach((col, i) => {
+      colStyles[i] = {
+        cellWidth: col.widthMm,
+        halign: col.align || 'left',
+        fontStyle: col.bold ? 'bold' : 'normal',
+        textColor: col.color || [27, 27, 27],
+      };
+    });
+
+    autoTableFn(pdf, {
+      startY: y,
+      margin: { left: marginX, right: marginX, top: 12, bottom: 13 },
+      head: [section.columns.map((c) => c.header)],
+      body: section.rows,
+      theme: 'grid',
+      showHead: 'everyPage',
+      rowPageBreak: 'avoid',
+      styles: {
+        font: PDF_FONT_FAMILY,
+        fontSize: 7.2,
+        cellPadding: { top: 2.1, right: 2.1, bottom: 2.1, left: 2.1 },
+        lineColor: [232, 227, 217],
+        lineWidth: 0.2,
+        textColor: [27, 27, 27],
+        overflow: 'linebreak',
+        valign: 'top',
+      },
+      headStyles: {
+        font: PDF_FONT_FAMILY,
+        fontStyle: 'bold',
+        fontSize: 6.9,
+        fillColor: [0, 61, 37],
+        textColor: [248, 245, 239],
+        cellPadding: { top: 2.3, right: 2.1, bottom: 2.3, left: 2.1 },
+      },
+      alternateRowStyles: {
+        fillColor: [252, 251, 248],
+      },
+      columnStyles: colStyles as never,
+    });
+
+    const lastAuto = (pdf as unknown as { lastAutoTable?: { finalY?: number } }).lastAutoTable;
+    y = (lastAuto?.finalY ?? y + 10) + 5;
+  }
+
+  // --- Optional Totals Block ---
+  if (spec.totals && spec.totals.length > 0) {
+    const totalsW = 78;
+    const totalsX = pageW - marginX - totalsW;
+    const totalH = spec.totals.length * 5.6 + 6;
+    ensureSpace(totalH + 4);
+    spec.totals.forEach((tr) => {
+      if (tr.final) {
+        pdf.setDrawColor(0, 85, 43);
+        pdf.setLineWidth(0.5);
+        pdf.line(totalsX, y - 0.5, pageW - marginX, y - 0.5);
+        pdf.setFont(PDF_FONT_FAMILY, 'bold');
+        pdf.setFontSize(9.2);
+        pdf.setTextColor(0, 85, 43);
+        y += 3.6;
+      } else {
+        pdf.setFont(PDF_FONT_FAMILY, 'normal');
+        pdf.setFontSize(7.8);
+        pdf.setTextColor(40, 40, 40);
+        y += 2.6;
+      }
+      pdf.text(tr.label, totalsX, y);
+      pdf.text(tr.value, pageW - marginX, y, { align: 'right' });
+      y += 2.6;
+    });
+    y += 4;
+  }
+
+  // --- Optional Note / OEM Footer Box ---
+  if (spec.noteBox) {
+    const isDark = spec.noteBox.variant === 'dark';
+    const textW = isDark && spec.noteBox.rightLine1 ? contentW - 38 : contentW - 10;
+    pdf.setFont(PDF_FONT_FAMILY, 'bold');
+    pdf.setFontSize(7.6);
+    const titleLines = pdf.splitTextToSize(spec.noteBox.title, textW);
+    pdf.setFont(PDF_FONT_FAMILY, 'normal');
+    pdf.setFontSize(7.1);
+    const bodyLines = spec.noteBox.body ? pdf.splitTextToSize(spec.noteBox.body, textW) : [];
+    const boxH = Math.max(15, titleLines.length * 3.8 + bodyLines.length * 3.4 + 7);
+    ensureSpace(boxH + 4);
+
+    if (isDark) {
+      pdf.setFillColor(0, 61, 37);
+      pdf.setDrawColor(198, 166, 103);
+      pdf.setLineWidth(0.4);
+      pdf.roundedRect(marginX, y, contentW, boxH, 1.8, 1.8, 'FD');
+      pdf.setFont(PDF_FONT_FAMILY, 'bold');
+      pdf.setFontSize(7.6);
+      pdf.setTextColor(243, 217, 155);
+      pdf.text(titleLines, marginX + 4, y + 5.2);
+      pdf.setFont(PDF_FONT_FAMILY, 'normal');
+      pdf.setFontSize(7);
+      pdf.setTextColor(248, 245, 239);
+      if (bodyLines.length > 0) {
+        pdf.text(bodyLines, marginX + 4, y + 5.2 + titleLines.length * 3.8 + 0.5);
+      }
+      if (spec.noteBox.rightLine1) {
+        pdf.setFont(PDF_FONT_FAMILY, 'bold');
+        pdf.setFontSize(7.8);
+        pdf.setTextColor(243, 217, 155);
+        pdf.text(spec.noteBox.rightLine1, pageW - marginX - 4, y + boxH / 2 - 0.5, { align: 'right' });
+      }
+      if (spec.noteBox.rightLine2) {
+        pdf.setFont(PDF_FONT_FAMILY, 'normal');
+        pdf.setFontSize(7);
+        pdf.setTextColor(230, 230, 220);
+        pdf.text(spec.noteBox.rightLine2, pageW - marginX - 4, y + boxH / 2 + 3.4, { align: 'right' });
+      }
+    } else {
+      pdf.setFillColor(248, 245, 239);
+      pdf.setDrawColor(198, 166, 103);
+      pdf.setLineWidth(0.3);
+      pdf.roundedRect(marginX, y, contentW, boxH, 1.5, 1.5, 'FD');
+      pdf.setFillColor(0, 85, 43);
+      pdf.rect(marginX, y, 1.4, boxH, 'F');
+      pdf.setFont(PDF_FONT_FAMILY, 'bold');
+      pdf.setFontSize(7.5);
+      pdf.setTextColor(0, 61, 37);
+      pdf.text(titleLines, marginX + 4.5, y + 5);
+      pdf.setFont(PDF_FONT_FAMILY, 'normal');
+      pdf.setFontSize(7);
+      pdf.setTextColor(51, 51, 51);
+      if (bodyLines.length > 0) {
+        pdf.text(bodyLines, marginX + 4.5, y + 5 + titleLines.length * 3.8 + 0.5);
+      }
+    }
+    y += boxH + 5;
+  }
+
+  // --- Optional Signatures Grid ---
+  if (spec.signatures && spec.signatures.length > 0) {
+    ensureSpace(26);
+    const cols = spec.signatures.length;
+    const colW = contentW / cols;
+    spec.signatures.forEach((sig, i) => {
+      const cx = marginX + colW * i + colW / 2;
+      pdf.setFont(PDF_FONT_FAMILY, 'bold');
+      pdf.setFontSize(7.6);
+      pdf.setTextColor(27, 27, 27);
+      pdf.text(sig.title, cx, y + 4, { align: 'center' });
+      pdf.setDrawColor(161, 161, 170);
+      pdf.setLineWidth(0.25);
+      pdf.line(cx - 28, y + 19, cx + 28, y + 19);
+      pdf.setFont(PDF_FONT_FAMILY, 'normal');
+      pdf.setFontSize(6.9);
+      pdf.setTextColor(82, 82, 91);
+      pdf.text(sig.subtitle, cx, y + 23, { align: 'center' });
+    });
+  }
+
+  // --- Page Footers ---
+  const pageCount = pdf.getNumberOfPages();
+  for (let i = 1; i <= pageCount; i++) {
+    pdf.setPage(i);
+    pdf.setDrawColor(225, 220, 210);
+    pdf.setLineWidth(0.2);
+    pdf.line(marginX, pageH - 9.5, pageW - marginX, pageH - 9.5);
+    pdf.setFont(PDF_FONT_FAMILY, 'normal');
+    pdf.setFontSize(7);
+    pdf.setTextColor(115, 115, 115);
+    pdf.text('ROAR COFFEE® · roarcoffee.vn', marginX, pageH - 5.5);
+    pdf.text(
+      `${isVi ? 'Trang' : 'Page'} ${i} / ${pageCount}`,
+      pageW - marginX,
+      pageH - 5.5,
+      { align: 'right' }
     );
   }
 
-  // Create clean, isolated, zero-external-link hidden iframe so html2canvas never stalls or hits Tailwind oklch()
-  const capFrame = document.createElement('iframe');
-  capFrame.setAttribute('aria-hidden', 'true');
-  capFrame.style.cssText =
-    'position:fixed;left:-10000px;top:0;width:794px;height:1123px;border:0;opacity:0;pointer-events:none;background:#fff;';
-  document.body.appendChild(capFrame);
-
-  try {
-    const capHtml = buildIsolatedCaptureHtml(htmlDocument, inlineLogo);
-    capFrame.srcdoc = capHtml;
-
-    const start = Date.now();
-    while (Date.now() - start < 2500) {
-      const d = capFrame.contentDocument;
-      if (d && d.readyState === 'complete' && d.getElementById('roar-pdf-source')) break;
-      await new Promise((r) => window.setTimeout(r, 40));
-    }
-
-    const capDoc = capFrame.contentDocument;
-    if (!capDoc?.body) {
-      throw new Error(isVi ? 'Không thể khởi tạo khung kết xuất PDF.' : 'Could not initialize PDF render frame.');
-    }
-
-    await yieldToUi();
-    const pages = paginateSourceIntoA4Pages(capDoc, 1020);
-    if (pages.length === 0) {
-      throw new Error(isVi ? 'Tài liệu không có nội dung để xuất.' : 'Document has no content to export.');
-    }
-
-    const pageWidthMm = 210;
-    const pageHeightMm = 297;
-    const marginXMm = 6;
-    const marginTopMm = 6;
-    const marginBottomMm = 9;
-    const innerWidthMm = pageWidthMm - marginXMm * 2;
-    const maxInnerHeightMm = pageHeightMm - marginTopMm - marginBottomMm;
-
-    const pdf = new JsPdfCtor({
-      orientation: 'portrait',
-      unit: 'mm',
-      format: 'a4',
-      compress: true,
-    });
-
-    for (let i = 0; i < pages.length; i++) {
-      if (isCancelled?.()) throw new Error('CANCELLED');
-      onProgress?.(
-        isVi
-          ? `Đang tạo PDF chuẩn A4 — trang ${i + 1} / ${pages.length}...`
-          : `Rendering A4 PDF — page ${i + 1} / ${pages.length}...`
-      );
-      await yieldToUi();
-
-      const pageEl = pages[i];
-      const pageHeightPx = Math.max(200, Math.min(pageEl.scrollHeight || 1020, 1800));
-      const canvas = await withTimeout(
-        html2canvas(pageEl, {
-          scale: 1.5,
-          useCORS: false,
-          allowTaint: false,
-          backgroundColor: '#ffffff',
-          logging: false,
-          width: 794,
-          height: pageHeightPx,
-          windowWidth: 794,
-          windowHeight: pageHeightPx,
-          onclone: (clonedDoc) => {
-            clonedDoc.querySelectorAll('link[rel="stylesheet"], script').forEach((n) => n.remove());
-            clonedDoc.documentElement.style.background = '#ffffff';
-            clonedDoc.body.style.background = '#ffffff';
-            clonedDoc.body.style.margin = '0px';
-            clonedDoc.body.style.padding = '0px';
-          },
-        }),
-        9000,
-        isVi ? `Quá thời gian ở trang ${i + 1}` : `Timed out rendering page ${i + 1}`
-      );
-
-      if (i > 0) pdf.addPage('a4', 'portrait');
-      const renderedMmH = (canvas.height / canvas.width) * innerWidthMm;
-      const drawH = Math.min(renderedMmH, maxInnerHeightMm);
-      const drawW = renderedMmH > maxInnerHeightMm ? (canvas.width / canvas.height) * maxInnerHeightMm : innerWidthMm;
-      const drawX = marginXMm + (innerWidthMm - drawW) / 2;
-
-      pdf.addImage(canvas.toDataURL('image/jpeg', 0.9), 'JPEG', drawX, marginTopMm, drawW, drawH, undefined, 'FAST');
-      pdf.setFontSize(8);
-      pdf.setTextColor(120, 120, 120);
-      pdf.text('ROAR COFFEE® · roarcoffee.vn', marginXMm + 2, pageHeightMm - 4.5);
-      pdf.text(`${isVi ? 'Trang' : 'Page'} ${i + 1} / ${pages.length}`, pageWidthMm - marginXMm - 2, pageHeightMm - 4.5, {
-        align: 'right',
-      });
-
-      // Release canvas backing memory immediately for mobile Safari / low-RAM stability
-      canvas.width = 0;
-      canvas.height = 0;
-    }
-
-    const cleanName = `${filenameBase.replace(/[^a-zA-Z0-9_-]/g, '-').replace(/-+/g, '-')}.pdf`;
-    const blob = pdf.output('blob');
-    return { fileName: cleanName, blob, pageCount: pages.length };
-  } finally {
-    capFrame.remove();
-  }
+  const cleanName = `${filenameBase.replace(/[^a-zA-Z0-9_-]/g, '-').replace(/-+/g, '-')}.pdf`;
+  const blob = pdf.output('blob');
+  return { fileName: cleanName, blob, pageCount };
 }
 
 function triggerBlobDownload(blob: Blob, fileName: string): string {
@@ -610,63 +965,19 @@ function triggerBlobDownload(blob: Blob, fileName: string): string {
   return url;
 }
 
-function triggerHiddenIframePrint(htmlDocument: string, isVi = true, filenameBase = 'ROAR-Document'): boolean {
+function triggerHiddenIframePrint(
+  htmlDocument: string,
+  isVi = true,
+  filenameBase = 'ROAR-Document',
+  structuredPdfSpec?: StructuredPdfSpec
+): boolean {
   if (typeof document === 'undefined') return false;
   const existing = document.getElementById('roar-print-overlay');
   if (existing) existing.remove();
 
-  let printStyle = document.getElementById('roar-print-media-style') as HTMLStyleElement | null;
-  if (!printStyle) {
-    printStyle = document.createElement('style');
-    printStyle.id = 'roar-print-media-style';
-    document.head.appendChild(printStyle);
-  }
-  printStyle.textContent = `
-    @media print {
-      html, body, html.dark, html.dark body {
-        background: #ffffff !important;
-        color: #1b1b1b !important;
-        color-scheme: light !important;
-      }
-      body.roar-direct-print-active > *:not(#roar-print-direct-sheet) { display: none !important; }
-      body.roar-direct-print-active > #roar-print-direct-sheet {
-        display: block !important;
-        position: static !important;
-        width: 100% !important;
-        min-width: 0 !important;
-        background: #ffffff !important;
-        color: #1b1b1b !important;
-        color-scheme: light !important;
-        padding: 0 !important;
-        margin: 0 !important;
-        font-family: 'Be Vietnam Pro', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif !important;
-      }
-    }
-    #roar-print-direct-sheet { display: none; }
-  `;
-  document.body.classList.add('roar-direct-print-active');
-
-  const existingDirect = document.getElementById('roar-print-direct-sheet');
-  if (existingDirect) existingDirect.remove();
-  const directSheet = document.createElement('div');
-  directSheet.id = 'roar-print-direct-sheet';
-  const bodyMatch = htmlDocument.match(/<body[^>]*>([\s\S]*?)<\/body>/i);
-  const styleMatches = Array.from(htmlDocument.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/gi));
-  const combinedRawCss = styleMatches.map((m) => m[1] || '').join('\n');
-  if (combinedRawCss.trim()) {
-    const scoped = document.createElement('style');
-    scoped.media = 'print';
-    scoped.textContent = scopePrintCss(combinedRawCss, '#roar-print-direct-sheet');
-    directSheet.appendChild(scoped);
-  }
-  const parsedDoc = new DOMParser().parseFromString(bodyMatch?.[1] || htmlDocument, 'text/html');
-  sanitizeParsedFragment(parsedDoc, parsedDoc.body);
-  const contentWrap = document.createElement('div');
-  while (parsedDoc.body.firstChild) {
-    contentWrap.appendChild(document.importNode(parsedDoc.body.firstChild, true));
-  }
-  directSheet.appendChild(contentWrap);
-  document.body.appendChild(directSheet);
+  // Clean up any legacy direct-print class/sheet from older builds so React SPA never gets stuck hidden/frozen
+  document.body.classList.remove('roar-direct-print-active');
+  document.getElementById('roar-print-direct-sheet')?.remove();
 
   const objectUrlsToRevoke: string[] = [];
   let cancelled = false;
@@ -707,7 +1018,11 @@ function triggerHiddenIframePrint(htmlDocument: string, isVi = true, filenameBas
   const statusBar = document.createElement('div');
   statusBar.style.cssText =
     'display:none;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:8px 16px;font-size:12px;font-weight:600;border-bottom:1px solid rgba(0,0,0,0.08);background:#F8F5EF;color:#003D25;';
-  const setStatus = (msg: string, tone: 'info' | 'ok' | 'error' = 'info', link?: { href: string; download: string; label: string }) => {
+  const setStatus = (
+    msg: string,
+    tone: 'info' | 'ok' | 'error' = 'info',
+    link?: { href: string; download: string; label: string }
+  ) => {
     statusBar.replaceChildren();
     statusBar.style.display = msg ? 'flex' : 'none';
     const textSpan = document.createElement('span');
@@ -718,8 +1033,7 @@ function triggerHiddenIframePrint(htmlDocument: string, isVi = true, filenameBas
       a.href = link.href;
       a.download = link.download;
       a.textContent = link.label;
-      a.style.cssText =
-        'color:#00552B;text-decoration:underline;font-weight:800;white-space:nowrap;';
+      a.style.cssText = 'color:#00552B;text-decoration:underline;font-weight:800;white-space:nowrap;';
       statusBar.appendChild(a);
     }
     if (tone === 'error') {
@@ -753,12 +1067,12 @@ function triggerHiddenIframePrint(htmlDocument: string, isVi = true, filenameBas
     pdfBtn.style.opacity = '0.75';
     const origLabel = pdfBtn.textContent;
     pdfBtn.textContent = isVi ? 'Đang tạo PDF...' : 'Generating PDF...';
-    setStatus(isVi ? 'Đang chuẩn bị bản PDF chuẩn A4...' : 'Preparing A4 PDF...', 'info');
+    setStatus(isVi ? 'Đang tạo file PDF vector chuẩn A4...' : 'Generating vector A4 PDF...', 'info');
     try {
-      const { fileName, blob, pageCount } = await exportHtmlDocumentToPdf({
-        htmlDocument,
+      const spec = structuredPdfSpec ?? parseHtmlToStructuredPdf(htmlDocument, isVi);
+      const { fileName, blob, pageCount } = await exportStructuredVectorPdf({
+        spec,
         filenameBase,
-        isVi,
         onProgress: (msg) => setStatus(msg, 'info'),
         isCancelled: () => cancelled,
       });
@@ -782,8 +1096,8 @@ function triggerHiddenIframePrint(htmlDocument: string, isVi = true, filenameBas
         const detail = err instanceof Error ? err.message : '';
         setStatus(
           isVi
-            ? `Không thể tạo PDF trực tiếp${detail ? ` (${detail})` : ''}. Vui lòng dùng nút "Tải (.html)" rồi mở in PDF trên trình duyệt.`
-            : `Could not generate PDF directly${detail ? ` (${detail})` : ''}. Please use "Save (.html)" and print from browser.`,
+            ? `Không thể tạo PDF${detail ? ` (${detail})` : ''}. Vui lòng bấm "In trực tiếp" hoặc "Tải (.html)".`
+            : `Could not generate PDF${detail ? ` (${detail})` : ''}. Please use "Print" or "Save (.html)".`,
           'error'
         );
       }
@@ -801,15 +1115,16 @@ function triggerHiddenIframePrint(htmlDocument: string, isVi = true, filenameBas
   printBtn.style.cssText =
     'padding:8px 12px;border-radius:8px;border:1px solid rgba(255,255,255,0.34);background:rgba(255,255,255,0.12);color:#fff;font-weight:700;font-size:12px;cursor:pointer;';
   printBtn.onclick = () => {
-    // Call window.print() strictly ONCE — never fire a second overlapping iframe.print() call that can deadlock browsers.
+    // Print strictly inside the lightweight isolated pure-HTML iframe — NEVER calls window.print() on the heavy React SPA.
     try {
-      document.body.classList.add('roar-direct-print-active');
-      window.focus();
-      window.print();
+      const win = iframe.contentWindow;
+      if (!win) throw new Error('No iframe window');
+      win.focus();
+      win.print();
     } catch {
       setStatus(
         isVi
-          ? 'Trình duyệt hoặc khung xem trước đang chặn hộp thoại in — hãy bấm "Tải PDF (.pdf)" hoặc "Tải (.html)".'
+          ? 'Trình duyệt đang chặn hộp thoại in — hãy bấm "Tải PDF (.pdf)" (xuất nhanh không treo máy) hoặc "Tải (.html)".'
           : 'Print dialog is blocked in this browser — click "Download PDF" or "Save (.html)".',
         'info'
       );
@@ -842,9 +1157,7 @@ function triggerHiddenIframePrint(htmlDocument: string, isVi = true, filenameBas
   const cleanup = () => {
     cancelled = true;
     window.removeEventListener('keydown', onKeyDown);
-    document.body.classList.remove('roar-direct-print-active');
     overlay.remove();
-    directSheet.remove();
     for (const u of objectUrlsToRevoke) {
       window.setTimeout(() => URL.revokeObjectURL(u), 2000);
     }
@@ -1225,6 +1538,105 @@ export function buildB2BQuoteSheetHtml(opts: {
 </html>`;
 }
 
+export function buildB2BQuoteSheetSpec(opts: {
+  titleVi: string;
+  titleEn: string;
+  subtitleVi: string;
+  subtitleEn: string;
+  products: Product[];
+  lang: Lang;
+  mode: 'green_bean' | 'roasted_beans';
+  formatPrice: (vnd: number, usd?: number) => string;
+  companySettings?: Record<string, string>;
+}): StructuredPdfSpec {
+  const { lang, mode, products, formatPrice, companySettings } = opts;
+  const isVi = lang === 'vi';
+  const today = new Date().toISOString().slice(0, 10);
+  const b2bEmail = companySettings?.b2b_email || 'b2b@roarcoffee.vn';
+  const hotline = companySettings?.hotline || companySettings?.zalo_phone || '0904 313 192';
+
+  const section: StructuredPdfSection =
+    mode === 'green_bean'
+      ? {
+          columns: [
+            { header: '#', widthMm: 8, align: 'center' },
+            { header: 'SKU', widthMm: 29, bold: true, color: [0, 85, 43] },
+            { header: isVi ? 'Tên lô & Vùng trồng' : 'Lot & Origin', widthMm: 47 },
+            { header: isVi ? 'Sàng & Chế biến' : 'Screen / Proc', widthMm: 30 },
+            { header: isVi ? 'Độ ẩm / Tỷ trọng' : 'Moisture', widthMm: 24 },
+            { header: 'MOQ', widthMm: 16 },
+            { header: isVi ? 'Giá tham chiếu' : 'Ref. Price', widthMm: 32, align: 'right', bold: true, color: [0, 61, 37] },
+          ],
+          rows: products.map((p, idx) => {
+            const gs1Code = p.variants?.[0]?.barcode || p.barcode || '';
+            const name = isVi ? p.name_vi : p.name_en;
+            return [
+              String(idx + 1),
+              [p.sku || '—', gs1Code ? `GS1: ${gs1Code}` : ''].filter(Boolean).join('\n'),
+              [name, p.origin_region || ''].filter(Boolean).join('\n'),
+              [p.screen_size, p.processing_method].filter(Boolean).join(' · '),
+              p.moisture_content || '—',
+              p.moq || '30 kg',
+              `${formatSafePrice(formatPrice, p.price_vnd, p.price_usd, isVi)}/kg`,
+            ];
+          }),
+        }
+      : {
+          columns: [
+            { header: '#', widthMm: 9, align: 'center' },
+            { header: 'SKU', widthMm: 34, bold: true, color: [0, 85, 43] },
+            { header: isVi ? 'Dòng Hạt Rang / Espresso' : 'Roasted Bean / Espresso Line', widthMm: 61 },
+            { header: isVi ? 'Bảng giá theo sản lượng / quy cách' : 'Volume Tier / Pack Pricing', widthMm: 82 },
+          ],
+          rows: products.map((p, idx) => {
+            const gs1Code = p.variants?.[0]?.barcode || p.barcode || '';
+            const name = isVi ? p.name_vi : p.name_en;
+            const tiers = Array.isArray(p.pricing_tiers) ? p.pricing_tiers : [];
+            const variants = Array.isArray(p.variants) ? p.variants : [];
+            const tierSummary =
+              tiers.length > 0
+                ? tiers
+                    .map(
+                      (tr) =>
+                        `${isVi ? tr.labelVi : tr.labelEn}: ${formatSafePrice(formatPrice, tr.priceVnd, tr.priceUsd, isVi)}`
+                    )
+                    .join('  |  ')
+                : variants.length > 0
+                  ? variants
+                      .map((v) => `${v.label}: ${formatSafePrice(formatPrice, v.priceVnd, v.priceUsd, isVi)}`)
+                      .join('  |  ')
+                  : formatSafePrice(formatPrice, p.price_vnd, p.price_usd, isVi);
+            return [
+              String(idx + 1),
+              [p.sku || '—', gs1Code ? `GS1: ${gs1Code}` : ''].filter(Boolean).join('\n'),
+              [name, [p.coffee_type, p.screen_size].filter(Boolean).join(' · ')].filter(Boolean).join('\n'),
+              tierSummary,
+            ];
+          }),
+        };
+
+  return {
+    docBadge: isVi ? 'BẢNG BÁO GIÁ THƯƠNG MẠI B2B' : 'B2B COMMERCIAL QUOTATION',
+    subtitle: isVi ? opts.titleVi : opts.titleEn,
+    contactLine: isVi ? opts.subtitleVi : opts.subtitleEn,
+    rightMetaLines: [
+      `${isVi ? 'Ngày xuất:' : 'Issued:'} ${today}`,
+      `B2B Desk: ${b2bEmail}`,
+      `Hotline: ${hotline}`,
+      `${isVi ? 'Số dòng:' : 'SKUs:'} ${products.length}`,
+    ],
+    sections: section.rows.length > 0 ? [section] : [],
+    noteBox: {
+      title: isVi ? 'Ghi chú Thương mại & COA:' : 'Commercial & COA Terms:',
+      body: isVi
+        ? `Giá trên là giá tham chiếu tại thời điểm xuất bảng báo giá. Bao bì tiêu chuẩn 30kg / 60kg / 69kg / 1.000kg hoặc đóng gói theo hợp đồng OEM. Vui lòng liên hệ ${b2bEmail} để chốt sản lượng và COA lô hàng.`
+        : `Prices shown reflect current reference schedules. Standard commercial bags (30/60/69/1,000kg) or OEM private-label packing available. Contact ${b2bEmail} to lock volume allocations and lot COA.`,
+      variant: 'cream',
+    },
+    isVi,
+  };
+}
+
 export function printB2BQuoteSheet(opts: {
   titleVi: string;
   titleEn: string;
@@ -1239,7 +1651,8 @@ export function printB2BQuoteSheet(opts: {
   const isVi = opts.lang === 'vi';
   const today = new Date().toISOString().slice(0, 10);
   const html = buildB2BQuoteSheetHtml(opts);
-  return triggerHiddenIframePrint(html, isVi, `ROAR-B2B-Quote-${opts.mode}-${today}`);
+  const spec = buildB2BQuoteSheetSpec(opts);
+  return triggerHiddenIframePrint(html, isVi, `ROAR-B2B-Quote-${opts.mode}-${today}`, spec);
 }
 
 export interface CafeProfitPlanInput {
@@ -1817,6 +2230,198 @@ export function buildBrandCatalogueHtml(opts: {
 </html>`;
 }
 
+export function buildBrandCatalogueSpec(opts: {
+  products: Product[];
+  lang: Lang;
+  formatPrice: (vnd: number, usd?: number) => string;
+  companySettings?: Record<string, string>;
+  editionLabelVi?: string;
+  editionLabelEn?: string;
+}): StructuredPdfSpec {
+  const { products, lang, formatPrice, companySettings } = opts;
+  const isVi = lang === 'vi';
+  const today = new Date().toISOString().slice(0, 10);
+  const contactEmail = companySettings?.contact_email || 'hello@roarcoffee.vn';
+  const b2bEmail = companySettings?.b2b_email || 'b2b@roarcoffee.vn';
+  const hotline = companySettings?.hotline || companySettings?.zalo_phone || '0904 313 192';
+  const office = isVi
+    ? companySettings?.office_address_vi || 'TP. Hồ Chí Minh, Việt Nam'
+    : companySettings?.office_address_en || 'Ho Chi Minh City, Vietnam';
+
+  const groups: Array<{
+    key: string;
+    titleVi: string;
+    titleEn: string;
+    descVi: string;
+    descEn: string;
+    filter: (p: Product) => boolean;
+  }> = [
+    {
+      key: 'roasted',
+      titleVi: '1. Cà Phê Rang Xay · Bộ Sưu Tập 8 Linh Vật ROAR',
+      titleEn: '1. Roasted Coffee · 8 ROAR Mascot Collections',
+      descVi: '100% rang mộc thuần khiết, đóng gói túi van 1 chiều bảo toàn hương vị nguyên bản.',
+      descEn: '100% pure roast, packed in one-way aroma valve bags for peak freshness.',
+      filter: (p) => p.category === 'roasted' || String(p.category) === 'signature_reserve',
+    },
+    {
+      key: 'roasted_beans',
+      titleVi: '2. Cà Phê Hạt Rang Chuẩn Sàng S18 & HORECA',
+      titleEn: '2. Grade S18 Whole Roasted Beans & HORECA',
+      descVi: 'Tối ưu cho quán Espresso, cà phê Phin chuyên nghiệp, văn phòng và đối tác phân phối.',
+      descEn: 'Tailored for Espresso bars, specialty Phin cafes, offices, and regional distributors.',
+      filter: (p) => p.category === 'roasted_beans',
+    },
+    {
+      key: 'drip_instant',
+      titleVi: '3. Phin Giấy Đặc Sản & Cà Phê Hòa Tan Silver / Gold',
+      titleEn: '3. Specialty Drip Bags & Instant Silver / Gold',
+      descVi: 'Pha nhanh 60 giây chuẩn vị cao nguyên cho văn phòng, du lịch và quà tặng.',
+      descEn: '60-second convenience crafted for modern workspaces, travel, and gifting.',
+      filter: (p) => p.category === 'drip_bag' || p.category === 'instant',
+    },
+    {
+      key: 'nuts_snacks_cacao',
+      titleVi: '4. Hạt, Đồ Ăn Nhẹ & Cacao Pha Chế',
+      titleEn: '4. Nuts, Snacks & Cacao Powder',
+      descVi: 'Hạt điều, mắc ca, hạnh nhân, óc chó, trái cây sấy, granola và bột cacao nguyên chất ăn kèm cà phê.',
+      descEn: 'Dry-roasted cashews, macadamias, almonds, walnuts, dried fruit, granola, and pure barista cacao.',
+      filter: (p) => p.category === 'nuts_snacks_cacao',
+    },
+    {
+      key: 'pepper_gifts',
+      titleVi: '5. Hồ Tiêu Tây Nguyên & Thẻ Quà Tặng ROAR Gift Voucher',
+      titleEn: '5. Highland Pepper & ROAR Gift Vouchers',
+      descVi: 'Đặc sản nông sản vùng bazan và bộ E-Voucher / Thẻ cứng ép kim doanh nghiệp.',
+      descEn: 'Basalt highland spices and corporate foil-stamped / instant E-Voucher gifting.',
+      filter: (p) => p.category === 'pepper' || p.sub_category === 'Gift Voucher' || String(p.category) === 'gift_voucher',
+    },
+    {
+      key: 'green_bean',
+      titleVi: '6. Ma Trận Cà Phê Nhân Xanh B2B & Xuất Khẩu (S14 · S16 · S18)',
+      titleEn: '6. B2B & Export Green Coffee Matrix (S14 · S16 · S18)',
+      descVi: 'Chuẩn Natural, Honey và CBU Washed — cung ứng bao 30kg / 60kg / 69kg / Big Bag 1.000kg kèm COA.',
+      descEn: 'Standardized Natural, Honey, and CBU Washed lots — 30/60/69kg & 1,000kg Big Bags with COA.',
+      filter: (p) => p.category === 'green_bean',
+    },
+  ];
+
+  const assignedSkus = new Set<Product>();
+  const matchedGroups = groups.map((group) => {
+    const items = products.filter((p) => {
+      if (assignedSkus.has(p)) return false;
+      if (group.filter(p)) {
+        assignedSkus.add(p);
+        return true;
+      }
+      return false;
+    });
+    return { group, items };
+  });
+
+  const unmatchedItems = products.filter((p) => !assignedSkus.has(p));
+  if (unmatchedItems.length > 0) {
+    matchedGroups.push({
+      group: {
+        key: 'other',
+        titleVi: '7. Sản Phẩm Khác',
+        titleEn: '7. Additional Products',
+        descVi: 'Các dòng sản phẩm và quy cách bổ sung thuộc danh mục hiện tại.',
+        descEn: 'Additional SKUs and pack formats in the active catalogue.',
+        filter: () => true,
+      },
+      items: unmatchedItems,
+    });
+  }
+
+  let sectionOrder = 0;
+  const sections: StructuredPdfSection[] = matchedGroups
+    .filter(({ items }) => items.length > 0)
+    .map(({ group, items }) => {
+      sectionOrder += 1;
+      const baseTitle = isVi ? group.titleVi : group.titleEn;
+      return {
+        title: `${sectionOrder}. ${baseTitle.replace(/^\d+\.\s*/, '')} (${items.length} SKU)`,
+        description: isVi ? group.descVi : group.descEn,
+        columns: [
+          { header: '#', widthMm: 8, align: 'center' },
+          { header: 'SKU', widthMm: 30, bold: true, color: [0, 85, 43] },
+          { header: isVi ? 'Sản phẩm & Hồ sơ hạt' : 'Product & Specification', widthMm: 73 },
+          { header: isVi ? 'Quy cách / MOQ' : 'Pack / MOQ', widthMm: 42 },
+          { header: isVi ? 'Giá tham chiếu' : 'Ref. Price', widthMm: 33, align: 'right', bold: true, color: [0, 61, 37] },
+        ],
+        rows: items.map((p, idx) => {
+          const name = isVi ? p.name_vi : p.name_en;
+          const originOrType = [p.coffee_type, p.screen_size, p.processing_method || p.origin_region]
+            .filter(Boolean)
+            .slice(0, 3)
+            .join(' · ');
+          const priceStr =
+            p.category === 'roasted_beans' && Array.isArray(p.pricing_tiers) && p.pricing_tiers.length > 0
+              ? `${formatSafePrice(formatPrice, p.pricing_tiers[p.pricing_tiers.length - 1].priceVnd, p.pricing_tiers[p.pricing_tiers.length - 1].priceUsd, isVi)} – ${formatSafePrice(formatPrice, p.pricing_tiers[0].priceVnd, p.pricing_tiers[0].priceUsd, isVi)}/kg`
+              : p.category === 'green_bean'
+                ? `${formatSafePrice(formatPrice, p.price_vnd, p.price_usd, isVi)}/kg`
+                : formatSafePrice(
+                    formatPrice,
+                    p.variants?.[0]?.priceVnd || p.price_vnd,
+                    p.variants?.[0]?.priceUsd || p.price_usd,
+                    isVi
+                  );
+          const packInfo =
+            p.variants && p.variants.length > 0
+              ? p.variants
+                  .map((v) => v.label)
+                  .filter(Boolean)
+                  .slice(0, 3)
+                  .join(' / ')
+              : p.moq || (p.packaging_options || []).filter(Boolean).slice(0, 2).join(' / ') || 'Standard';
+          const gs1Code = p.variants?.[0]?.barcode || p.barcode || '';
+          return [
+            String(idx + 1),
+            [p.sku || '—', gs1Code ? `GS1: ${gs1Code}` : ''].filter(Boolean).join('\n'),
+            [name, originOrType].filter(Boolean).join('\n'),
+            packInfo,
+            priceStr,
+          ];
+        }),
+      };
+    });
+
+  return {
+    docBadge: isVi
+      ? opts.editionLabelVi || 'OFFICIAL PRODUCT CATALOGUE'
+      : opts.editionLabelEn || 'OFFICIAL PRODUCT CATALOGUE',
+    subtitle: isVi
+      ? 'Hồ Sơ Năng Lực & Danh Mục Sản Phẩm Chính Thức ROAR COFFEE®'
+      : 'ROAR COFFEE® Official Brand & Commercial Product Catalogue',
+    contactLine: `${office} · Retail: ${contactEmail} · B2B: ${b2bEmail} · Hotline: ${hotline}`,
+    rightMetaLines: [
+      `${isVi ? 'Phiên bản:' : 'Edition:'} ${today}`,
+      `${isVi ? 'Tổng danh mục:' : 'Catalog SKUs:'} ${products.length} SKUs`,
+      `Website: roarcoffee.vn`,
+    ],
+    pillars: [
+      { code: 'R · ROOTS', sub: isVi ? 'Rễ từ đất đỏ bazan Tây Nguyên & Cầu Đất' : 'Rooted in Central Highlands basalt & Cau Dat' },
+      { code: 'O · ORIGINALITY', sub: isVi ? '8 Linh Vật cá tính · 100% rang mộc' : '8 Mascot archetypes · 100% pure roasting' },
+      { code: 'A · ARTISTRY', sub: isVi ? 'Hồ sơ rang chuẩn hóa · Sàng S14/S16/S18' : 'Calibrated roast curves · Grade S14/S16/S18' },
+      { code: 'R · REFINEMENT', sub: isVi ? 'Kiểm soát Aw < 0.60 · COA truy xuất lô' : 'Controlled Aw < 0.60 · Lot COA traceability' },
+    ],
+    sections,
+    noteBox: {
+      title: isVi
+        ? 'HỢP TÁC BÁN SỈ HORECA · GIA CÔNG OEM / PRIVATE LABEL · XUẤT KHẨU'
+        : 'HORECA WHOLESALE · OEM / PRIVATE LABEL · EXPORT DESK',
+      body: isVi
+        ? `Gửi yêu cầu mẫu thử rang xay, báo giá container nhân xanh hoặc tư vấn mở quán tại ${b2bEmail} · Hotline/Zalo: ${hotline}.`
+        : `Request roasted sample kits, green container quotations, or private-label MOQ schedules at ${b2bEmail} · Hotline: ${hotline}.`,
+      variant: 'dark',
+      rightLine1: 'roarcoffee.vn',
+      rightLine2: today,
+    },
+    isVi,
+  };
+}
+
 export function printBrandCatalogue(opts: {
   products: Product[];
   lang: Lang;
@@ -1828,12 +2433,13 @@ export function printBrandCatalogue(opts: {
   const isVi = opts.lang === 'vi';
   const today = new Date().toISOString().slice(0, 10);
   const html = buildBrandCatalogueHtml(opts);
+  const spec = buildBrandCatalogueSpec(opts);
   const safeSlug =
     (opts.editionLabelEn || opts.editionLabelVi || 'Catalogue')
       .replace(/[^a-zA-Z0-9]+/g, '-')
       .replace(/^-+|-+$/g, '')
       .slice(0, 32) || 'Catalogue';
-  return triggerHiddenIframePrint(html, isVi, `ROAR-COFFEE-${safeSlug}-${today}`);
+  return triggerHiddenIframePrint(html, isVi, `ROAR-COFFEE-${safeSlug}-${today}`, spec);
 }
 
 export interface DistributorPriceSheetRow {
