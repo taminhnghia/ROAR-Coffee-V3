@@ -34,6 +34,7 @@ import { registerVisitAnalyticsRoutes } from './server/analyticsVisits.ts';
 import { registerBaristaLensRoutes } from './server/baristaLensRoutes.ts';
 import { registerRecoveryEngineRoutes } from './server/recoveryEngineRoutes.ts';
 import { registerAlpha3StableRoutes } from './server/services/registerAlpha3StableRoutes.ts';
+import { registerProductionOpsRoutes } from './server/productionOpsRoutes.ts';
 import { registerOrderInCanonicalLifecycle } from './server/services/roarDomainServices.ts';
 import { registerLogisticsZnsRoutes, type LogisticsZnsController } from './server/logisticsZnsRoutes.ts';
 import { registerMultiBranchRoutes } from './server/multiBranchRoutes.ts';
@@ -16010,6 +16011,8 @@ registerAlpha3StableRoutes(app, {
   isExternalDataDir: IS_EXTERNAL_DATA_DIR,
   isAuthSecretConfigured: IS_AUTH_SECRET_CONFIGURED,
 });
+
+registerProductionOpsRoutes(app, db);
 
 // Global JSON Error Middleware (catches malformed JSON 400 and unexpected API errors cleanly)
 app.use((err: any, req: express.Request, res: express.Response, next: express.NextFunction) => {

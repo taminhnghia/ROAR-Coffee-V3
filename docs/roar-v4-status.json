@@ -1,52 +1,46 @@
 {
-  "product": "ROAR COFFEE — ROAR DOS",
-  "tagline": "ROAR Coffee – Khơi bản lĩnh. Đậm chất riêng.",
-  "taglineEn": "Igniting Courage. Defining Character.",
+  "project": "ROAR DOS 4.0",
+  "repository": "https://github.com/taminhnghia/ROAR-Coffee-V3.git",
+  "domain": "https://roarcoffee.vn",
   "version": "4.0.0-rc.5-vercel-candidate",
-  "previousVersion": "4.0.0-rc.1-vercel",
-  "releaseStatus": "RC5 Candidate (live Vercel & GitHub CI not yet verified)",
-  "updatedAt": "2026-12-23T00:27:28Z",
+  "updatedAt": "2026-12-24T11:00:00Z",
+  "milestone": "prompt11_production_infrastructure_prep",
   "productionReady": false,
-  "productionActivationLocked": true,
-  "vercelStableVerified": false,
-  "strategy": "vercel-first-commercial-production-later",
-  "gates": {
-    "typecheck": "pass",
-    "viteBuild": "pass",
-    "unitAndIntegrationTests": { "status": "pass", "passed": 37, "total": 37 },
-    "vercelSmokeTest": "pass",
-    "dbValidate": "pass",
-    "dbReconcile": "pass",
-    "brandMasterAndPimIntegrity": "pass",
-    "giftCardPrivacyFix": "pass",
-    "dependencyAudit": {
-      "status": "warnings",
-      "tool": "bun audit",
-      "total": 13,
-      "critical": 1,
-      "high": 7,
-      "moderate": 4,
-      "low": 1
-    },
-    "vercelServerlessCap": {
-      "filesCount": 11,
-      "hobbyLimit": 12,
-      "withinCap": true
-    },
-    "browserAutomationUat": "not_verified_in_sandbox",
-    "githubCiVerified": false,
-    "liveVercelDeployVerified": false,
-    "liveDomainRoarcoffeeVnVerified": false
+  "commercialActivationLocked": true,
+  "featureFlags": {
+    "COMMERCIAL_TRANSACTIONS_ENABLED": false,
+    "PAYMENT_ENABLED": false,
+    "EMAIL_ENABLED": false,
+    "EMAIL_INBOUND_ENABLED": false
   },
-  "dataSnapshot": {
-    "sqliteProductsTotal": 96,
-    "pimConfirmedActive": 69,
-    "pimInquiryOnly": 27,
-    "pimUnclassified": 12,
-    "pimMissingOrigin": 10,
-    "pimHighConflicts": 0,
-    "pimMediumConflicts": 22,
-    "publicAssetsTotalFiles": 206,
-    "damApprovalStatus": "pending_review"
+  "vercelFunctionsCount": 12,
+  "vercelHobbyLimit": 12,
+  "database": {
+    "target": "supabase_postgresql",
+    "migrationSql": "supabase/migrations/001_roar_production_schema.sql",
+    "rollbackSql": "supabase/migrations/001_roar_production_rollback.sql",
+    "migrationCli": "scripts/roar-pg-migrate.ts",
+    "primaryWriteSourceDefault": "sqlite_dev_only"
+  },
+  "payment": {
+    "provider": "payos",
+    "authProviderPreserved": "firebase_auth",
+    "unsupportedProviders": ["vnpay", "momo"],
+    "autoRefundSupported": false
+  },
+  "email": {
+    "provider": "resend",
+    "templateRange": "EM001-EM020",
+    "languages": ["vi", "en"],
+    "sendingSubdomainRecommended": "mail.roarcoffee.vn",
+    "receivingSubdomainRecommended": "inbox.roarcoffee.vn"
+  },
+  "dependencyAudit": {
+    "tool": "bun audit",
+    "total": 13,
+    "critical": 1,
+    "high": 7,
+    "moderate": 4,
+    "low": 1
   }
 }

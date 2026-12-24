@@ -43,6 +43,18 @@
       "destination": "/api/gift/digital-cards?action=$1"
     },
     {
+      "source": "/api/payment/(create|webhook|status|cancel)",
+      "destination": "/api/production?domain=payment&action=$1"
+    },
+    {
+      "source": "/api/email/(webhook|send|messages)",
+      "destination": "/api/production?domain=email&action=$1"
+    },
+    {
+      "source": "/api/production/(status|probe)",
+      "destination": "/api/production?domain=production&action=$1"
+    },
+    {
       "source": "/(shop|b2b|coffee-lab|gift|gia-thi-truong|lich-nhac-giong-noi|play|he-thong-cua-hang|tinh-calo-ly-ca-phe|soi-nhan-ca-phe-sach|ca-phe-du-lich|can-pha-che-bluetooth|kiem-dinh-nhan-xanh|eudr-xuat-khau|cham-diem-mat-bang-quan|tinh-gia-san-tmdt|thiet-ke-tem-nhan-ca-phe|phan-tich-me-rang-ror|chon-may-pha-ca-phe|mua-ngay|landing|uu-dai-ca-phe-rang)",
       "has": [
         {

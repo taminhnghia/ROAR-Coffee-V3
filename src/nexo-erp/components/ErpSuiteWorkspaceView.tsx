@@ -220,6 +220,9 @@ import { ErpModuleDashboard } from './erp/ErpModuleDashboard';
 const ErpDriveBackupModal = lazyNamedWithRetry(() => import('./erp/ErpDriveBackupModal'), 'ErpDriveBackupModal');
 const ErpCustomerFlowHubModal = lazyNamedWithRetry(() => import('./erp/ErpCustomerFlowHubModal'), 'ErpCustomerFlowHubModal');
 const ErpMasterSetupPanel = lazyNamedWithRetry(() => import('./erp/ErpMasterSetupPanel'), 'ErpMasterSetupPanel');
+const ErpPaymentOperatingCenterPanel = lazyNamedWithRetry(() => import('./erp/ErpPaymentOperatingCenterPanel'), 'ErpPaymentOperatingCenterPanel');
+const ErpMailCenterPanel = lazyNamedWithRetry(() => import('./erp/ErpMailCenterPanel'), 'ErpMailCenterPanel');
+const ErpProductionConfigCenterPanel = lazyNamedWithRetry(() => import('./erp/ErpProductionConfigCenterPanel'), 'ErpProductionConfigCenterPanel');
 import { ErpModuleSettingsAndReportBar } from './erp/ErpModuleSettingsAndReportBar';
 import {
   ErpInterlinkFooterPanel,
@@ -829,6 +832,9 @@ export const ErpSuiteWorkspaceView: React.FC<ErpSuiteWorkspaceViewProps> = ({
 }) => {
   const [roleHomeOpen, setRoleHomeOpen] = useState<boolean>(defaultRoleHomeOpen);
   const [setupInitialTab, setSetupInitialTab] = useState<MasterSetupTabId>('variables');
+  const [setupSubView, setSetupSubView] = useState<'master' | 'production_gates'>('master');
+  const [cashSubView, setCashSubView] = useState<'treasury' | 'payment_center'>('treasury');
+  const [discussSubView, setDiscussSubView] = useState<'collab' | 'mail_center'>('collab');
   useEffect(() => {
     setRoleHomeOpen(defaultRoleHomeOpen);
   }, [defaultRoleHomeOpen]);
@@ -3296,14 +3302,44 @@ export const ErpSuiteWorkspaceView: React.FC<ErpSuiteWorkspaceViewProps> = ({
             }
           >
           {effectiveActive === 'system_setup' && (
-            <ErpMasterSetupPanel
-              state={state}
-              isManager={effectiveIsManager}
-              rbac={effectiveRbac}
-              onStateUpdated={mergeErpState}
-              initialTab={setupInitialTab}
-              onOpenModule={handleOpenErpModule}
-            />
+            <div className="space-y-3">
+              <div className="flex flex-wrap gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setSetupSubView('master')}
+                  className={`rounded-md px-3 py-1.5 text-xs font-semibold cursor-pointer ${
+                    setupSubView === 'master'
+                      ? 'bg-[#003D25] text-white'
+                      : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200'
+                  }`}
+                >
+                  Thiết lập ERP & Biến số
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSetupSubView('production_gates')}
+                  className={`rounded-md px-3 py-1.5 text-xs font-semibold cursor-pointer ${
+                    setupSubView === 'production_gates'
+                      ? 'bg-[#003D25] text-white'
+                      : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200'
+                  }`}
+                >
+                  Cấu hình Production & 14 Cổng kích hoạt
+                </button>
+              </div>
+              {setupSubView === 'production_gates' ? (
+                <ErpProductionConfigCenterPanel />
+              ) : (
+                <ErpMasterSetupPanel
+                  state={state}
+                  isManager={effectiveIsManager}
+                  rbac={effectiveRbac}
+                  onStateUpdated={mergeErpState}
+                  initialTab={setupInitialTab}
+                  onOpenModule={handleOpenErpModule}
+                />
+              )}
+            </div>
           )}
 
           {effectiveActive === 'sales_fmcg' && (
@@ -3327,14 +3363,44 @@ export const ErpSuiteWorkspaceView: React.FC<ErpSuiteWorkspaceViewProps> = ({
           )}
 
           {effectiveActive === 'cash_treasury' && (
-            <ErpCashTreasuryPanel
-              state={state}
-              onStateChange={mergeErpState}
-              onNavigateModule={handleOpenErpModule}
-              isManager={effectiveIsManager}
-              currentUserName={currentUserName}
-              onOpenDetail={handleOpenDetailGuarded}
-            />
+            <div className="space-y-3">
+              <div className="flex flex-wrap gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setCashSubView('treasury')}
+                  className={`rounded-md px-3 py-1.5 text-xs font-semibold cursor-pointer ${
+                    cashSubView === 'treasury'
+                      ? 'bg-[#003D25] text-white'
+                      : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200'
+                  }`}
+                >
+                  Két tiền mặt & Thu chi
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCashSubView('payment_center')}
+                  className={`rounded-md px-3 py-1.5 text-xs font-semibold cursor-pointer ${
+                    cashSubView === 'payment_center'
+                      ? 'bg-[#003D25] text-white'
+                      : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200'
+                  }`}
+                >
+                  Payment Operating Center (payOS VietQR)
+                </button>
+              </div>
+              {cashSubView === 'payment_center' ? (
+                <ErpPaymentOperatingCenterPanel isManager={effectiveIsManager} />
+              ) : (
+                <ErpCashTreasuryPanel
+                  state={state}
+                  onStateChange={mergeErpState}
+                  onNavigateModule={handleOpenErpModule}
+                  isManager={effectiveIsManager}
+                  currentUserName={currentUserName}
+                  onOpenDetail={handleOpenDetailGuarded}
+                />
+              )}
+            </div>
           )}
 
           {effectiveActive === 'chain_ops' && (
@@ -3509,19 +3575,51 @@ export const ErpSuiteWorkspaceView: React.FC<ErpSuiteWorkspaceViewProps> = ({
           {(effectiveActive === 'discuss' ||
             effectiveActive === 'knowledge_lms' ||
             effectiveActive === 'events_surveys') && (
-            <ErpCollabModulesPanel
-              activeSubModule={effectiveActive}
-              state={state}
-              onStateChange={mergeErpState}
-              onRefreshState={handleRefreshStateSilent}
-              isManager={isManager}
-              currentUserName={currentUserName}
-              autoJoinMeetRoomId={pendingGlobalJoinRoomId || autoJoinMeetRoomId}
-              onClearAutoJoinMeet={() => {
-                setPendingGlobalJoinRoomId(null);
-                onClearAutoJoinMeet?.();
-              }}
-            />
+            <div className="space-y-3">
+              {effectiveActive === 'discuss' && (
+                <div className="flex flex-wrap gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setDiscussSubView('collab')}
+                    className={`rounded-md px-3 py-1.5 text-xs font-semibold cursor-pointer ${
+                      discussSubView === 'collab'
+                        ? 'bg-[#003D25] text-white'
+                        : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200'
+                    }`}
+                  >
+                    Trao đổi nội bộ & Họp
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDiscussSubView('mail_center')}
+                    className={`rounded-md px-3 py-1.5 text-xs font-semibold cursor-pointer ${
+                      discussSubView === 'mail_center'
+                        ? 'bg-[#003D25] text-white'
+                        : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200'
+                    }`}
+                  >
+                    ROAR Mail Center (Resend)
+                  </button>
+                </div>
+              )}
+              {effectiveActive === 'discuss' && discussSubView === 'mail_center' ? (
+                <ErpMailCenterPanel />
+              ) : (
+                <ErpCollabModulesPanel
+                  activeSubModule={effectiveActive}
+                  state={state}
+                  onStateChange={mergeErpState}
+                  onRefreshState={handleRefreshStateSilent}
+                  isManager={isManager}
+                  currentUserName={currentUserName}
+                  autoJoinMeetRoomId={pendingGlobalJoinRoomId || autoJoinMeetRoomId}
+                  onClearAutoJoinMeet={() => {
+                    setPendingGlobalJoinRoomId(null);
+                    onClearAutoJoinMeet?.();
+                  }}
+                />
+              )}
+            </div>
           )}
 
           {(effectiveActive === 'approvals' || effectiveActive === 'esign') && (
