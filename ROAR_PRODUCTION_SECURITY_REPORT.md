@@ -1,10 +1,10 @@
 # ROAR Production Security Report
 
-**Date:** 2026-12-24  
-**Scope:** ROAR DOS 4.0 Commercial Production Preparation (`roarcoffee.vn`)
+**Date:** 2026-12-25  
+**Scope:** ROAR DOS 4.0 Real Production Integration & Commercial Acceptance (`roarcoffee.vn` — Prompt 12)
 
-## 1. Dependency Audit (`bun audit` — live read-only scan)
-Total reported advisories: **13 (1 critical, 7 high, 4 moderate, 1 low)**
+## 1. Dependency Audit (`bun audit` — live read-only scan after adding `pg`)
+Total reported advisories: **13 (1 critical, 7 high, 4 moderate, 1 low)** — installing `pg@8.23.1` and `@types/pg@8.23.1` introduced **0** new advisories.
 
 | Package | Severity | Dependency Chain | Runtime Exposure & Mitigation |
 |---|---|---|---|
@@ -16,12 +16,11 @@ Total reported advisories: **13 (1 critical, 7 high, 4 moderate, 1 low)**
 | `minimatch@11/10/5/3` | 2 moderate | `eslint`, `vite-plugin-pwa`, `exceljs` | ReDoS/escape quirks in glob tooling; not fed user-controlled patterns in production. |
 | `uuid@8.3.2` | 1 moderate | `exceljs > uuid` | Bounds check only when passing external `buf` to v3/v5/v6; ROAR uses `node:crypto` `randomUUID()`. |
 
-> **Note:** No blind mass-upgrades were executed so existing compatibility (`firebase`, `exceljs`, `vite-plugin-pwa`) remains unbroken.
+> **Honest Status:** `ROAR_SECURITY_AUDIT_VERIFIED` defaults to `false`. Security verification is never hardcoded to `true` and awaits formal owner risk-acceptance or upstream upgrades.
 
-## 2. Implemented Production Security Controls
-- **Secret Boundaries:** All Supabase, payOS, and Resend keys remain strictly server-side (`process.env`); UI config center returns masked hints only.
-- **Webhook Integrity:** payOS HMAC-SHA256 sorted key=value verification + Resend Svix HMAC-SHA256 with 5-minute replay window, both using `crypto.timingSafeEqual`.
-- **Payment Integrity:** Server-side price lookup from `orders.total`, idempotency keys, orderCode/amount/currency/paymentLinkId checks, never marking Paid from `returnUrl`, separation of duties on refunds.
-- **Email & Attachment Safety:** Strict HTML sanitizer stripping active content/event handlers/unsafe URIs, remote tracking pixels blocked by default, executable/HTML/SVG attachments blocked, auto-reply loop prevention.
-- **Activation Locks:** All 4 feature flags default to `false`; API keys alone never unlock real commercial transactions.
-- **Vercel & Auth:** Hobby 12-function limit respected (`12/12`), Firebase Auth preserved, deny-by-default RBAC on ERP/admin endpoints, default-deny RLS in PostgreSQL migration.
+## 2. Implemented Prompt 12 Production Security Controls
+- **Authentication:** Preserves Firebase Auth with server-side RS256 ID token verification against Google's JWKS alongside `roar_session` HMAC tokens. Protected payment/email/production endpoints deny by default (`401`/`403`).
+- **Payment Integrity:** Order ownership enforcement, server-side pricing, scoped idempotency hashes, duplicate active link guards, strict `returnUrl`/`cancelUrl` allowlist, rate limiting, and atomic PostgreSQL webhook transactions (`FOR UPDATE` lock → deduplicate → ledger capture → order update → EM006 outbox → `COMMIT` before HTTP 200; retryable `503` on DB failure).
+- **Email & Inbound Integrity:** Exact raw request bytes Svix HMAC-SHA256 verification (both Vercel `bodyParser: false` and Express `verify` rawBody capture — never re-serializes JSON), 5-minute replay window, strict HTML sanitization, remote tracking-pixel blocking, attachment validation/SHA-256 + private Supabase Storage upload, auto-reply loop prevention, and `CRON_SECRET`/Admin-gated durable outbox worker (`/api/email/drain`).
+- **Database Integrity:** Real `pg` Pool suitable for Vercel serverless, parameterized `$1,$2,...` queries across all repositories, forbids silent fallback to ephemeral SQLite in production, and never treats HTTP 404 REST probes as readiness.
+- **Honest Verification Matrix:** 15 independent verification states clearly separate `Configured` from `Verified`, with zero full secret exposure.

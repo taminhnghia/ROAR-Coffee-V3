@@ -182,7 +182,17 @@ fs.mkdirSync(EXPORTS_DIR, { recursive: true });
 
 app.disable('x-powered-by');
 app.set('trust proxy', 1);
-app.use(express.json({ limit: '10mb' }));
+app.use(
+  express.json({
+    limit: '10mb',
+    verify: (req, _res, buf) => {
+      const url = req.url || '';
+      if (url.includes('/webhook')) {
+        (req as unknown as { rawBody?: string }).rawBody = buf.toString('utf8');
+      }
+    },
+  })
+);
 app.use('/uploads', express.static(UPLOADS_DIR, { maxAge: '7d', etag: true }));
 app.use('/exports', express.static(EXPORTS_DIR, { maxAge: '1d', etag: true }));
 app.use(attachAuth);

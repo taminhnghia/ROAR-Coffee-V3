@@ -3,8 +3,8 @@
   "repository": "https://github.com/taminhnghia/ROAR-Coffee-V3.git",
   "domain": "https://roarcoffee.vn",
   "version": "4.0.0-rc.5-vercel-candidate",
-  "updatedAt": "2026-12-24T11:00:00Z",
-  "milestone": "prompt11_production_infrastructure_prep",
+  "updatedAt": "2026-12-25T15:20:00Z",
+  "milestone": "prompt12_real_production_integration",
   "productionReady": false,
   "commercialActivationLocked": true,
   "featureFlags": {
@@ -13,25 +13,32 @@
     "EMAIL_ENABLED": false,
     "EMAIL_INBOUND_ENABLED": false
   },
+  "verificationStatesCount": 15,
   "vercelFunctionsCount": 12,
   "vercelHobbyLimit": 12,
   "database": {
     "target": "supabase_postgresql",
+    "driver": "pg",
     "migrationSql": "supabase/migrations/001_roar_production_schema.sql",
     "rollbackSql": "supabase/migrations/001_roar_production_rollback.sql",
     "migrationCli": "scripts/roar-pg-migrate.ts",
-    "primaryWriteSourceDefault": "sqlite_dev_only"
+    "primaryWriteSourceDefault": "sqlite_dev_only",
+    "productionFallbackToSqliteForbidden": true
   },
   "payment": {
     "provider": "payos",
-    "authProviderPreserved": "firebase_auth",
+    "authProviderPreserved": "firebase_auth_rs256",
     "unsupportedProviders": ["vnpay", "momo"],
-    "autoRefundSupported": false
+    "autoRefundSupported": false,
+    "atomicWebhookCommitBeforeAck": true
   },
   "email": {
     "provider": "resend",
     "templateRange": "EM001-EM020",
     "languages": ["vi", "en"],
+    "departmentMailboxesCount": 11,
+    "rawBodySvixVerification": true,
+    "durableOutboxDrainEndpoint": "/api/email/drain",
     "sendingSubdomainRecommended": "mail.roarcoffee.vn",
     "receivingSubdomainRecommended": "inbox.roarcoffee.vn"
   },

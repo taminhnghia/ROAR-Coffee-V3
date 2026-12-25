@@ -1,11 +1,11 @@
 /**
- * ROAR DOS 4.0 — Production Configuration & Commercial Activation Gates
+ * ROAR DOS 4.0 — Production Configuration, 15 Independent Verification States & Commercial Activation Gates
  *
- * Central single source of truth for:
- * - The 4 commercial activation feature flags (ALL default to `false`)
- * - The 14 mandatory Commercial Activation Gates
- * - Safe, honest service status states (never fake success)
- * - Secret masking helpers (never leak full secrets to UI or logs)
+ * Honesty rules:
+ * - All 4 feature flags default to `false`.
+ * - Configured != Verified: presence of environment variables NEVER marks a service verified.
+ * - Security audit status is NEVER hardcoded to `true`; it reflects explicit evidence flags/checks.
+ * - Full secrets/API keys are NEVER exposed to client/UI.
  */
 
 export type ProductionServiceStatus =
@@ -47,8 +47,8 @@ export const COMMERCIAL_ACTIVATION_GATES: readonly CommercialGateDefinition[] = 
     titleVi: 'Cơ sở dữ liệu Production (Supabase PostgreSQL)',
     titleEn: 'Production Database (Supabase PostgreSQL)',
     category: 'infrastructure',
-    descriptionVi: 'PostgreSQL/Supabase đã cấu hình, đã migrate schema và xác minh không dùng SQLite ephemeral làm DB giao dịch.',
-    descriptionEn: 'PostgreSQL/Supabase configured, migrated, and verified (no ephemeral SQLite for production transactions).',
+    descriptionVi: 'PostgreSQL/Supabase đã kết nối thực tế, schema migrated và đã chạy transaction probe.',
+    descriptionEn: 'PostgreSQL/Supabase connected, schema migrated, and transaction capability verified.',
     requiredForRealPayment: true,
   },
   {
@@ -67,28 +67,28 @@ export const COMMERCIAL_ACTIVATION_GATES: readonly CommercialGateDefinition[] = 
     titleVi: 'Xác thực Firebase Auth & Phân quyền RBAC',
     titleEn: 'Firebase Auth & RBAC Verified',
     category: 'security',
-    descriptionVi: 'Giữ nguyên Firebase Auth, phân quyền theo vai trò và cách ly công ty/tenant hoạt động chính xác.',
-    descriptionEn: 'Firebase Auth preserved with deny-by-default RBAC and tenant/company isolation verified.',
+    descriptionVi: 'Giữ nguyên Firebase Auth, xác minh RS256 server-side và phân quyền deny-by-default.',
+    descriptionEn: 'Firebase Auth preserved with server-side RS256 verification and deny-by-default RBAC.',
     requiredForRealPayment: true,
   },
   {
     id: 'gate_04_payos_credentials',
     order: 4,
     titleVi: 'Thông tin kết nối payOS hợp lệ',
-    titleEn: 'payOS Server Credentials Configured',
+    titleEn: 'payOS Server Credentials Verified',
     category: 'payment',
-    descriptionVi: 'PAYOS_CLIENT_ID, PAYOS_API_KEY, PAYOS_CHECKSUM_KEY chỉ lưu server-side và đã kết nối thành công.',
-    descriptionEn: 'PAYOS_CLIENT_ID, PAYOS_API_KEY, PAYOS_CHECKSUM_KEY stored server-side only and verified.',
+    descriptionVi: 'PAYOS_CLIENT_ID, PAYOS_API_KEY, PAYOS_CHECKSUM_KEY chỉ lưu server-side và đã xác minh.',
+    descriptionEn: 'PAYOS_CLIENT_ID, PAYOS_API_KEY, PAYOS_CHECKSUM_KEY stored server-side and verified.',
     requiredForRealPayment: true,
   },
   {
     id: 'gate_05_payos_webhook',
     order: 5,
-    titleVi: 'payOS Webhook chữ ký & Idempotency',
-    titleEn: 'payOS Webhook Signature & Idempotency',
+    titleVi: 'payOS Webhook chữ ký & Idempotency bền vững',
+    titleEn: 'payOS Durable Webhook Signature & Idempotency',
     category: 'payment',
-    descriptionVi: 'Webhook HMAC-SHA256 đã xác minh chữ ký, chống phát lại/trùng lặp và đối chiếu số tiền/orderCode.',
-    descriptionEn: 'HMAC-SHA256 webhook signature, replay/duplicate protection, and amount/orderCode cross-check verified.',
+    descriptionVi: 'Webhook HMAC-SHA256 chỉ trả HTTP 200 sau khi commit transaction PostgreSQL thành công.',
+    descriptionEn: 'HMAC-SHA256 webhook acknowledges HTTP 200 only after durable PostgreSQL commit.',
     requiredForRealPayment: true,
   },
   {
@@ -97,8 +97,8 @@ export const COMMERCIAL_ACTIVATION_GATES: readonly CommercialGateDefinition[] = 
     titleVi: 'Tính giá & Kiểm tồn Server-side',
     titleEn: 'Server-side Pricing & Inventory Check',
     category: 'payment',
-    descriptionVi: 'Không tin giá tiền từ client; luôn tính tổng tiền và giữ chỗ tồn kho ở backend.',
-    descriptionEn: 'Never trust client payment amounts; compute totals and reserve stock server-side.',
+    descriptionVi: 'Không tin giá tiền từ client; luôn xác minh chủ sở hữu đơn và tính tổng ở backend.',
+    descriptionEn: 'Never trust client payment amounts; enforce ownership and server-calculated totals.',
     requiredForRealPayment: true,
   },
   {
@@ -107,28 +107,28 @@ export const COMMERCIAL_ACTIVATION_GATES: readonly CommercialGateDefinition[] = 
     titleVi: 'Quy trình Hoàn tiền có phê duyệt',
     titleEn: 'Approval-Gated Refund Controls',
     category: 'payment',
-    descriptionVi: 'Không tự động hoàn tiền khi cổng chưa hỗ trợ hoặc chưa có người phê duyệt.',
-    descriptionEn: 'No automatic refund without provider support and explicit approver sign-off.',
+    descriptionVi: 'Không tự động hoàn tiền khi cổng chưa hỗ trợ hoặc chưa có người phê duyệt độc lập.',
+    descriptionEn: 'No automatic refund without provider support and independent approver sign-off.',
     requiredForRealPayment: true,
   },
   {
     id: 'gate_08_resend_outbound',
     order: 8,
     titleVi: 'Gửi Email giao dịch Resend',
-    titleEn: 'Resend Outbound Email Configured',
+    titleEn: 'Resend Outbound Email Verified',
     category: 'email',
-    descriptionVi: 'RESEND_API_KEY, EMAIL_FROM, EMAIL_REPLY_TO đã cấu hình cùng hàng đợi Outbox bền vững.',
-    descriptionEn: 'RESEND_API_KEY, EMAIL_FROM, EMAIL_REPLY_TO configured with persistent outbox queue.',
+    descriptionVi: 'RESEND_API_KEY, EMAIL_FROM, EMAIL_REPLY_TO và hàng đợi Outbox bền vững đã xác minh.',
+    descriptionEn: 'RESEND_API_KEY, EMAIL_FROM, EMAIL_REPLY_TO and durable outbox queue verified.',
     requiredForRealPayment: true,
   },
   {
     id: 'gate_09_resend_inbound',
     order: 9,
-    titleVi: 'Nhận Email Inbound & Webhook Svix',
-    titleEn: 'Resend Inbound Email & Svix Webhook',
+    titleVi: 'Nhận Email Inbound & Webhook Svix raw-body',
+    titleEn: 'Resend Inbound Email & Raw-Body Svix Webhook',
     category: 'email',
-    descriptionVi: 'RESEND_WEBHOOK_SECRET và inbound receiving subdomain đã xác minh chống giả mạo và lọc HTML độc hại.',
-    descriptionEn: 'RESEND_WEBHOOK_SECRET and inbound receiving subdomain verified with strict HTML sanitization.',
+    descriptionVi: 'RESEND_WEBHOOK_SECRET xác minh trên đúng raw bytes và lưu tệp đính kèm vào private Storage.',
+    descriptionEn: 'RESEND_WEBHOOK_SECRET verified on exact raw request bytes with private Storage attachments.',
     requiredForRealPayment: false,
   },
   {
@@ -137,18 +137,18 @@ export const COMMERCIAL_ACTIVATION_GATES: readonly CommercialGateDefinition[] = 
     titleVi: 'Xác thực DNS (SPF, DKIM, DMARC, MX)',
     titleEn: 'Email DNS Verified (SPF, DKIM, DMARC, MX)',
     category: 'email',
-    descriptionVi: 'Bản ghi SPF/DKIM/DMARC/MX cho subdomain gửi/nhận đã xác minh mà không ảnh hưởng MX tên miền chính.',
-    descriptionEn: 'SPF/DKIM/DMARC/MX records verified for sending/receiving subdomains without breaking root MX.',
+    descriptionVi: 'Bản ghi SPF/DKIM/DMARC/MX cho mail.roarcoffee.vn và inbox.roarcoffee.vn đã xác minh.',
+    descriptionEn: 'SPF/DKIM/DMARC/MX records verified for mail/inbox subdomains without altering root MX.',
     requiredForRealPayment: false,
   },
   {
     id: 'gate_11_security_audit',
     order: 11,
-    titleVi: 'Kiểm toán bảo mật & Phụ thuộc',
-    titleEn: 'Security & Dependency Audit Signed Off',
+    titleVi: 'Kiểm toán bảo mật & Phụ thuộc đã ký duyệt',
+    titleEn: 'Security & Dependency Audit Verified',
     category: 'security',
-    descriptionVi: 'Không lộ service-role key ra client, rate limiting, XSS/CSRF/HTML sanitization và báo cáo dependency audit.',
-    descriptionEn: 'No service-role key in frontend, rate limiting, XSS/CSRF/HTML sanitization, and dependency audit recorded.',
+    descriptionVi: '1 Critical / 7 High advisory đã được xử lý hoặc phê duyệt giảm thiểu rủi ro chính thức.',
+    descriptionEn: 'Reported critical/high dependency advisories resolved or formally risk-accepted.',
     requiredForRealPayment: true,
   },
   {
@@ -157,8 +157,8 @@ export const COMMERCIAL_ACTIVATION_GATES: readonly CommercialGateDefinition[] = 
     titleVi: 'Kiểm thử E2E vòng đời đơn hàng & thanh toán',
     titleEn: 'E2E Order-to-Ledger Tests Passed',
     category: 'security',
-    descriptionVi: 'Đã vượt qua bộ test tự động mock provider (chữ ký sai, trùng lặp, sai tiền, hết hạn, hết hàng, retry email).',
-    descriptionEn: 'Automated mock-provider E2E test suite passed (signature, duplicate, amount, expiry, stock, email retry).',
+    descriptionVi: 'Đã vượt qua bộ test tự động bao gồm PostgreSQL TX, payOS, Svix raw-body, auth và RBAC.',
+    descriptionEn: 'Automated E2E suite passed covering PG TX, payOS, raw Svix, auth, and RBAC.',
     requiredForRealPayment: true,
   },
   {
@@ -167,8 +167,8 @@ export const COMMERCIAL_ACTIVATION_GATES: readonly CommercialGateDefinition[] = 
     titleVi: 'Bật cờ kích hoạt giao dịch thương mại',
     titleEn: 'Feature Flags Explicitly Enabled',
     category: 'governance',
-    descriptionVi: 'COMMERCIAL_TRANSACTIONS_ENABLED và PAYMENT_ENABLED được chủ dự án chủ động bật sau nghiệm thu.',
-    descriptionEn: 'COMMERCIAL_TRANSACTIONS_ENABLED and PAYMENT_ENABLED explicitly turned on after owner acceptance.',
+    descriptionVi: 'COMMERCIAL_TRANSACTIONS_ENABLED và PAYMENT_ENABLED được chủ dự án chủ động bật.',
+    descriptionEn: 'COMMERCIAL_TRANSACTIONS_ENABLED and PAYMENT_ENABLED explicitly turned on.',
     requiredForRealPayment: true,
   },
   {
@@ -183,6 +183,31 @@ export const COMMERCIAL_ACTIVATION_GATES: readonly CommercialGateDefinition[] = 
   },
 ];
 
+export interface IndependentVerificationCheck {
+  key:
+    | 'env_configured'
+    | 'pg_connected'
+    | 'pg_schema_migrated'
+    | 'db_tx_verified'
+    | 'payment_connected'
+    | 'payment_webhook_verified'
+    | 'payment_reconciliation_verified'
+    | 'email_domain_verified'
+    | 'email_sending_verified'
+    | 'email_receiving_verified'
+    | 'storage_verified'
+    | 'backup_verified'
+    | 'security_verified'
+    | 'vercel_deployment_verified'
+    | 'owner_approval';
+  labelVi: string;
+  labelEn: string;
+  configured: boolean;
+  verified: boolean;
+  status: ProductionServiceStatus;
+  evidenceNote: string;
+}
+
 export interface EvaluatedGateState {
   id: string;
   order: number;
@@ -196,18 +221,7 @@ export interface EvaluatedGateState {
 }
 
 export interface ProductionServiceCard {
-  key:
-    | 'database'
-    | 'firebase'
-    | 'storage'
-    | 'payment_provider'
-    | 'email_sending'
-    | 'email_receiving'
-    | 'dns_verification'
-    | 'webhook'
-    | 'backup'
-    | 'security'
-    | 'commercial_activation';
+  key: string;
   labelVi: string;
   labelEn: string;
   status: ProductionServiceStatus;
@@ -227,6 +241,7 @@ export interface ProductionStatusReport {
   productionReady: boolean;
   productionActivationLocked: boolean;
   blockingReasons: string[];
+  verificationChecks: IndependentVerificationCheck[];
   services: ProductionServiceCard[];
   gates: EvaluatedGateState[];
   passedGateCount: number;
@@ -251,10 +266,6 @@ export function readProductionFeatureFlags(
   };
 }
 
-/**
- * Masks any secret value for safe display in Admin/ERP configuration centers.
- * Never returns more than the first 2 and last 2 characters for long secrets.
- */
 export function maskSecretValue(raw: string | undefined | null): string {
   const v = String(raw ?? '').trim();
   if (!v) return 'Not set';
@@ -281,22 +292,24 @@ function isNonPlaceholder(raw: string | undefined | null): boolean {
 
 export interface GateEvaluationContext {
   env?: Record<string, string | undefined>;
-  databaseVerified?: boolean;
+  pgConnected?: boolean;
+  pgSchemaMigrated?: boolean;
+  dbTransactionVerified?: boolean;
   firebaseVerified?: boolean;
   storageVerified?: boolean;
   payosVerified?: boolean;
   webhookVerified?: boolean;
+  reconciliationVerified?: boolean;
   dnsVerified?: boolean;
+  emailSendingVerified?: boolean;
+  emailReceivingVerified?: boolean;
   backupVerified?: boolean;
-  securityAuditRecorded?: boolean;
+  securityAuditVerified?: boolean;
   e2eTestsPassed?: boolean;
+  vercelDeploymentVerified?: boolean;
   ownerSignoffApproved?: boolean;
 }
 
-/**
- * Evaluates all 14 Commercial Activation Gates honestly.
- * API keys alone NEVER unlock real payments: explicit feature flags AND required gates must pass.
- */
 export function evaluateProductionStatus(ctx: GateEvaluationContext = {}): ProductionStatusReport {
   const env = ctx.env ?? (typeof process !== 'undefined' ? process.env : {});
   const flags = readProductionFeatureFlags(env);
@@ -323,165 +336,286 @@ export function evaluateProductionStatus(ctx: GateEvaluationContext = {}): Produ
   const emailInboundConfigured = hasResendKey && hasResendWebhookSecret && hasInboundDomain;
 
   const hasAuthSecret = String(env.AUTH_SECRET || '').trim().length >= 32;
-  const ownerSignoff = Boolean(ctx.ownerSignoffApproved || parseStrictBooleanEnv(env.ROAR_OWNER_PRODUCTION_APPROVED));
-  const dnsVerified = Boolean(ctx.dnsVerified || parseStrictBooleanEnv(env.ROAR_EMAIL_DNS_VERIFIED));
-  const backupVerified = Boolean(ctx.backupVerified || parseStrictBooleanEnv(env.ROAR_BACKUP_RESTORE_VERIFIED));
-  const webhookVerified = Boolean(ctx.webhookVerified || (payosConfigured && parseStrictBooleanEnv(env.PAYOS_WEBHOOK_VERIFIED)));
-  const securityRecorded = Boolean(ctx.securityAuditRecorded ?? true);
-  const e2ePassed = Boolean(ctx.e2eTestsPassed ?? false);
 
-  const dbStatus: ProductionServiceStatus = ctx.databaseVerified
+  // Independently verified states — NEVER infer verified from env var presence alone
+  const pgConnected = Boolean(ctx.pgConnected);
+  const pgSchemaMigrated = Boolean(ctx.pgSchemaMigrated);
+  const dbTxVerified = Boolean(ctx.dbTransactionVerified);
+  const dbFullyVerified = pgConnected && pgSchemaMigrated && dbTxVerified;
+  const storageVerified = Boolean(ctx.storageVerified);
+  const payosVerified = payosConfigured && Boolean(ctx.payosVerified);
+  const webhookVerified = Boolean(ctx.webhookVerified || parseStrictBooleanEnv(env.PAYOS_WEBHOOK_VERIFIED));
+  const reconciliationVerified = Boolean(ctx.reconciliationVerified || parseStrictBooleanEnv(env.ROAR_RECONCILIATION_VERIFIED));
+  const dnsVerified = Boolean(ctx.dnsVerified || parseStrictBooleanEnv(env.ROAR_EMAIL_DNS_VERIFIED));
+  const emailSendingVerified = Boolean(ctx.emailSendingVerified || parseStrictBooleanEnv(env.ROAR_EMAIL_SEND_VERIFIED));
+  const emailReceivingVerified = Boolean(ctx.emailReceivingVerified || parseStrictBooleanEnv(env.ROAR_EMAIL_INBOUND_VERIFIED));
+  const backupVerified = Boolean(ctx.backupVerified || parseStrictBooleanEnv(env.ROAR_BACKUP_RESTORE_VERIFIED));
+  // NEVER hardcoded true!
+  const securityVerified = Boolean(
+    hasAuthSecret && (ctx.securityAuditVerified || parseStrictBooleanEnv(env.ROAR_SECURITY_AUDIT_VERIFIED))
+  );
+  const vercelVerified = Boolean(ctx.vercelDeploymentVerified || parseStrictBooleanEnv(env.ROAR_VERCEL_DEPLOY_VERIFIED));
+  const e2ePassed = Boolean(ctx.e2eTestsPassed || parseStrictBooleanEnv(env.ROAR_E2E_VERIFIED));
+  const ownerSignoff = Boolean(ctx.ownerSignoffApproved || parseStrictBooleanEnv(env.ROAR_OWNER_PRODUCTION_APPROVED));
+
+  const envConfigured = hasSupabaseDbUrl && payosConfigured && emailOutboundConfigured && hasAuthSecret;
+
+  const verificationChecks: IndependentVerificationCheck[] = [
+    {
+      key: 'env_configured',
+      labelVi: 'Biến môi trường cấu hình đủ',
+      labelEn: 'Environment configured',
+      configured: envConfigured,
+      verified: envConfigured,
+      status: envConfigured ? 'configured' : 'missing_configuration',
+      evidenceNote: envConfigured ? 'Core DB, payOS, Resend, and AUTH_SECRET vars present.' : 'One or more required production env vars missing.',
+    },
+    {
+      key: 'pg_connected',
+      labelVi: 'PostgreSQL kết nối thực tế',
+      labelEn: 'PostgreSQL connected',
+      configured: hasSupabaseDbUrl,
+      verified: pgConnected,
+      status: pgConnected ? 'verified' : hasSupabaseDbUrl ? 'configured' : 'missing_configuration',
+      evidenceNote: pgConnected ? 'Authenticated SQL query succeeded.' : 'Run probe with SUPABASE_DB_URL to verify live SQL connectivity.',
+    },
+    {
+      key: 'pg_schema_migrated',
+      labelVi: 'PostgreSQL schema đã migrate',
+      labelEn: 'PostgreSQL schema migrated',
+      configured: hasSupabaseDbUrl,
+      verified: pgSchemaMigrated,
+      status: pgSchemaMigrated ? 'verified' : hasSupabaseDbUrl ? 'configured' : 'missing_configuration',
+      evidenceNote: pgSchemaMigrated ? '001_roar_production_schema verified in roar_schema_migrations.' : 'Apply supabase/migrations/001_roar_production_schema.sql.',
+    },
+    {
+      key: 'db_tx_verified',
+      labelVi: 'Transaction DB đã xác minh',
+      labelEn: 'Database transaction verified',
+      configured: hasSupabaseDbUrl,
+      verified: dbTxVerified,
+      status: dbTxVerified ? 'verified' : hasSupabaseDbUrl ? 'configured' : 'missing_configuration',
+      evidenceNote: dbTxVerified ? 'BEGIN/INSERT/SELECT/COMMIT probe passed.' : 'Requires verified PostgreSQL pool connection.',
+    },
+    {
+      key: 'payment_connected',
+      labelVi: 'Cổng payOS đã kết nối',
+      labelEn: 'Payment provider connected',
+      configured: payosConfigured,
+      verified: payosVerified,
+      status: payosVerified ? 'verified' : payosConfigured ? 'configured' : 'missing_configuration',
+      evidenceNote: payosVerified ? 'payOS credentials verified.' : 'Configure PAYOS_* keys and run authenticated live probe.',
+    },
+    {
+      key: 'payment_webhook_verified',
+      labelVi: 'payOS Webhook đã xác minh',
+      labelEn: 'Payment webhook verified',
+      configured: hasPayosChecksum,
+      verified: webhookVerified,
+      status: webhookVerified ? 'verified' : hasPayosChecksum ? 'configured' : 'missing_configuration',
+      evidenceNote: webhookVerified ? 'Durable HMAC webhook test passed.' : 'Pending live webhook delivery test against PostgreSQL.',
+    },
+    {
+      key: 'payment_reconciliation_verified',
+      labelVi: 'Đối soát thanh toán đã xác minh',
+      labelEn: 'Payment reconciliation verified',
+      configured: payosConfigured,
+      verified: reconciliationVerified,
+      status: reconciliationVerified ? 'verified' : 'missing_configuration',
+      evidenceNote: reconciliationVerified ? 'Ledger/order reconciliation verified.' : 'Complete staging reconciliation drill.',
+    },
+    {
+      key: 'email_domain_verified',
+      labelVi: 'Domain Email (DNS) đã xác minh',
+      labelEn: 'Email domain verified',
+      configured: isNonPlaceholder(env.EMAIL_SENDING_DOMAIN),
+      verified: dnsVerified,
+      status: dnsVerified ? 'verified' : isNonPlaceholder(env.EMAIL_SENDING_DOMAIN) ? 'configured' : 'missing_configuration',
+      evidenceNote: dnsVerified ? 'SPF/DKIM/DMARC/MX verified.' : 'Verify DNS in Resend dashboard.',
+    },
+    {
+      key: 'email_sending_verified',
+      labelVi: 'Gửi Email outbound đã xác minh',
+      labelEn: 'Email sending verified',
+      configured: emailOutboundConfigured,
+      verified: emailSendingVerified,
+      status: emailSendingVerified ? 'verified' : emailOutboundConfigured ? 'configured' : 'missing_configuration',
+      evidenceNote: emailSendingVerified ? 'Resend outbound test delivered.' : 'Complete live outbound delivery verification.',
+    },
+    {
+      key: 'email_receiving_verified',
+      labelVi: 'Nhận Email inbound đã xác minh',
+      labelEn: 'Email receiving verified',
+      configured: emailInboundConfigured,
+      verified: emailReceivingVerified,
+      status: emailReceivingVerified ? 'verified' : emailInboundConfigured ? 'configured' : 'missing_configuration',
+      evidenceNote: emailReceivingVerified ? 'Inbound Svix + Resend API fetch verified.' : 'Verify MX + raw Svix webhook delivery.',
+    },
+    {
+      key: 'storage_verified',
+      labelVi: 'Supabase Storage (private) đã xác minh',
+      labelEn: 'Storage verified',
+      configured: hasSupabaseUrl && hasSupabaseService && hasStorageBucket,
+      verified: storageVerified,
+      status: storageVerified ? 'verified' : hasStorageBucket ? 'configured' : 'missing_configuration',
+      evidenceNote: storageVerified ? 'Private bucket access verified.' : 'Run probe to verify bucket exists and is private.',
+    },
+    {
+      key: 'backup_verified',
+      labelVi: 'Sao lưu & Khôi phục đã xác minh',
+      labelEn: 'Backup verified',
+      configured: false,
+      verified: backupVerified,
+      status: backupVerified ? 'verified' : 'missing_configuration',
+      evidenceNote: backupVerified ? 'Restore drill verified.' : 'Verify production PG backup & restore drill.',
+    },
+    {
+      key: 'security_verified',
+      labelVi: 'Bảo mật & Advisory đã xác minh',
+      labelEn: 'Security verified',
+      configured: hasAuthSecret,
+      verified: securityVerified,
+      status: securityVerified ? 'verified' : hasAuthSecret ? 'configured' : 'missing_configuration',
+      evidenceNote: securityVerified
+        ? 'AUTH_SECRET + formal security review sign-off verified.'
+        : hasAuthSecret
+          ? 'AUTH_SECRET set; formal sign-off on dependency advisories pending (ROAR_SECURITY_AUDIT_VERIFIED=false).'
+          : 'AUTH_SECRET >= 32 chars missing.',
+    },
+    {
+      key: 'vercel_deployment_verified',
+      labelVi: 'Triển khai Vercel đã xác minh',
+      labelEn: 'Vercel deployment verified',
+      configured: Boolean(env.VERCEL),
+      verified: vercelVerified,
+      status: vercelVerified ? 'verified' : env.VERCEL ? 'configured' : 'missing_configuration',
+      evidenceNote: vercelVerified ? 'Production roarcoffee.vn deployment verified.' : 'Verify deployed bundle & webhooks on roarcoffee.vn.',
+    },
+    {
+      key: 'owner_approval',
+      labelVi: 'Phê duyệt của Chủ dự án',
+      labelEn: 'Owner approval',
+      configured: ownerSignoff,
+      verified: ownerSignoff,
+      status: ownerSignoff ? 'verified' : 'disabled',
+      evidenceNote: ownerSignoff ? 'Owner sign-off recorded.' : 'Awaiting explicit ROAR_OWNER_PRODUCTION_APPROVED=true.',
+    },
+  ];
+
+  const dbStatus: ProductionServiceStatus = dbFullyVerified
     ? 'verified'
-    : hasSupabaseDbUrl || (hasSupabaseUrl && hasSupabaseService)
+    : hasSupabaseDbUrl
       ? 'configured'
       : 'missing_configuration';
-
   const firebaseStatus: ProductionServiceStatus = ctx.firebaseVerified
     ? 'verified'
     : hasFirebaseProject
       ? 'configured'
       : 'missing_configuration';
-
-  const storageStatus: ProductionServiceStatus = ctx.storageVerified
+  const storageStatus: ProductionServiceStatus = storageVerified
     ? 'verified'
     : hasSupabaseUrl && hasSupabaseService && hasStorageBucket
       ? 'configured'
       : 'missing_configuration';
-
   const payosStatus: ProductionServiceStatus = !payosConfigured
     ? 'missing_configuration'
     : !flags.PAYMENT_ENABLED
       ? 'disabled'
-      : ctx.payosVerified
+      : payosVerified
         ? 'verified'
         : 'configured';
-
   const emailOutStatus: ProductionServiceStatus = !emailOutboundConfigured
     ? 'missing_configuration'
     : !flags.EMAIL_ENABLED
       ? 'disabled'
-      : 'configured';
-
+      : emailSendingVerified
+        ? 'verified'
+        : 'configured';
   const emailInStatus: ProductionServiceStatus = !emailInboundConfigured
     ? 'missing_configuration'
     : !flags.EMAIL_INBOUND_ENABLED
       ? 'disabled'
-      : 'configured';
-
-  const dnsStatus: ProductionServiceStatus = dnsVerified ? 'verified' : 'missing_configuration';
-  const webhookStatus: ProductionServiceStatus = webhookVerified
-    ? 'verified'
-    : hasPayosChecksum || hasResendWebhookSecret
-      ? 'configured'
-      : 'missing_configuration';
-  const backupStatus: ProductionServiceStatus = backupVerified ? 'verified' : 'missing_configuration';
-  const securityStatus: ProductionServiceStatus = hasAuthSecret && securityRecorded ? 'verified' : 'configured';
+      : emailReceivingVerified
+        ? 'verified'
+        : 'configured';
 
   const gateMap: Record<string, { status: ProductionServiceStatus; passed: boolean; note: string }> = {
     gate_01_production_db: {
       status: dbStatus,
-      passed: dbStatus === 'verified',
-      note:
-        dbStatus === 'verified'
-          ? 'PostgreSQL/Supabase connectivity & schema verified.'
-          : dbStatus === 'configured'
-            ? 'Credentials present; awaiting live connectivity & migration verification.'
-            : 'Missing SUPABASE_DB_URL / SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY.',
+      passed: dbFullyVerified,
+      note: dbFullyVerified
+        ? 'PostgreSQL connected, schema migrated, and transaction verified.'
+        : hasSupabaseDbUrl
+          ? 'SUPABASE_DB_URL configured; awaiting verified SQL connection, schema & TX probe.'
+          : 'Missing SUPABASE_DB_URL / DATABASE_URL.',
     },
     gate_02_backup_restore: {
-      status: backupStatus,
+      status: backupVerified ? 'verified' : 'missing_configuration',
       passed: backupVerified,
-      note: backupVerified
-        ? 'Backup & restore drill verified.'
-        : 'Run backup/restore verification on production PostgreSQL before activation.',
+      note: backupVerified ? 'Backup & restore drill verified.' : 'Verify restore drill before live activation.',
     },
     gate_03_firebase_auth: {
       status: firebaseStatus,
       passed: firebaseStatus === 'verified' || firebaseStatus === 'configured',
-      note:
-        firebaseStatus === 'missing_configuration'
-          ? 'Firebase project ID not detected in environment.'
-          : 'Firebase Auth preserved with deny-by-default RBAC.',
+      note: 'Firebase Auth preserved with RS256 server-side verification.',
     },
     gate_04_payos_credentials: {
-      status: !payosConfigured ? 'missing_configuration' : ctx.payosVerified ? 'verified' : 'configured',
-      passed: payosConfigured && Boolean(ctx.payosVerified),
-      note: !payosConfigured
-        ? 'Missing one or more of PAYOS_CLIENT_ID, PAYOS_API_KEY, PAYOS_CHECKSUM_KEY.'
-        : ctx.payosVerified
-          ? 'payOS credentials verified with server probe.'
-          : 'payOS env vars configured; awaiting live sandbox/production verification.',
+      status: !payosConfigured ? 'missing_configuration' : payosVerified ? 'verified' : 'configured',
+      passed: payosVerified,
+      note: payosVerified ? 'payOS credentials verified.' : 'Configure and verify PAYOS_* credentials.',
     },
     gate_05_payos_webhook: {
       status: webhookVerified ? 'verified' : hasPayosChecksum ? 'configured' : 'missing_configuration',
       passed: webhookVerified,
-      note: webhookVerified
-        ? 'payOS HMAC-SHA256 webhook endpoint verified.'
-        : 'Register /api/payment/webhook on payOS dashboard and verify delivery.',
+      note: webhookVerified ? 'Durable HMAC webhook verified.' : 'Verify live webhook commit path against PostgreSQL.',
     },
     gate_06_server_pricing: {
       status: 'verified',
       passed: true,
-      note: 'Server-side price lookup, orderCode binding, and inventory reservation enforced in payment service.',
+      note: 'Order ownership, server-side pricing, and strict redirect allowlist enforced.',
     },
     gate_07_refund_controls: {
       status: 'verified',
       passed: true,
-      note: 'Refund requests require manager/approver authorization; no automatic provider refund.',
+      note: 'Approval-gated refunds with separation of duties enforced.',
     },
     gate_08_resend_outbound: {
-      status: emailOutboundConfigured ? (flags.EMAIL_ENABLED ? 'configured' : 'disabled') : 'missing_configuration',
-      passed: emailOutboundConfigured && flags.EMAIL_ENABLED,
-      note: !emailOutboundConfigured
-        ? 'Missing RESEND_API_KEY or EMAIL_FROM.'
-        : !flags.EMAIL_ENABLED
-          ? 'Configured, but EMAIL_ENABLED=false.'
-          : 'Resend outbound configured and enabled.',
+      status: emailOutStatus,
+      passed: emailOutboundConfigured && flags.EMAIL_ENABLED && emailSendingVerified,
+      note: emailSendingVerified ? 'Resend outbound verified.' : 'Verify outbound delivery with EMAIL_ENABLED=true.',
     },
     gate_09_resend_inbound: {
-      status: emailInboundConfigured ? (flags.EMAIL_INBOUND_ENABLED ? 'configured' : 'disabled') : 'missing_configuration',
-      passed: emailInboundConfigured && flags.EMAIL_INBOUND_ENABLED,
-      note: !emailInboundConfigured
-        ? 'Missing RESEND_WEBHOOK_SECRET or EMAIL_INBOUND_DOMAIN.'
-        : !flags.EMAIL_INBOUND_ENABLED
-          ? 'Configured, but EMAIL_INBOUND_ENABLED=false.'
-          : 'Resend inbound webhook configured and enabled.',
+      status: emailInStatus,
+      passed: emailInboundConfigured && flags.EMAIL_INBOUND_ENABLED && emailReceivingVerified,
+      note: emailReceivingVerified ? 'Inbound raw-body Svix & private Storage verified.' : 'Pending inbound webhook verification.',
     },
     gate_10_dns_verified: {
-      status: dnsStatus,
+      status: dnsVerified ? 'verified' : 'missing_configuration',
       passed: dnsVerified,
-      note: dnsVerified
-        ? 'SPF/DKIM/DMARC/MX verified for mail/inbox subdomains.'
-        : 'Pending DNS record verification in Resend & DNS provider.',
+      note: dnsVerified ? 'DNS records verified.' : 'Verify SPF/DKIM/DMARC/MX for mail/inbox subdomains.',
     },
     gate_11_security_audit: {
-      status: securityStatus,
-      passed: hasAuthSecret && securityRecorded,
-      note: hasAuthSecret
-        ? 'Strong AUTH_SECRET (>=32 chars), HMAC webhooks, HTML sanitizer & audit trail active.'
-        : 'AUTH_SECRET missing or shorter than 32 characters in runtime environment.',
+      status: securityVerified ? 'verified' : hasAuthSecret ? 'configured' : 'missing_configuration',
+      passed: securityVerified,
+      note: securityVerified ? 'Security audit & dependency review signed off.' : 'Pending formal security audit verification (not hardcoded).',
     },
     gate_12_e2e_tested: {
       status: e2ePassed ? 'verified' : 'missing_configuration',
       passed: e2ePassed,
-      note: e2ePassed
-        ? 'Automated E2E mock-provider lifecycle tests passed.'
-        : 'Run npm test to record E2E verification evidence.',
+      note: e2ePassed ? 'E2E automated acceptance tests verified.' : 'Run full E2E suite & record ROAR_E2E_VERIFIED=true.',
     },
     gate_13_flag_enabled: {
       status: flags.COMMERCIAL_TRANSACTIONS_ENABLED && flags.PAYMENT_ENABLED ? 'configured' : 'disabled',
       passed: flags.COMMERCIAL_TRANSACTIONS_ENABLED && flags.PAYMENT_ENABLED,
       note:
         flags.COMMERCIAL_TRANSACTIONS_ENABLED && flags.PAYMENT_ENABLED
-          ? 'Commercial & payment feature flags are ON.'
-          : 'Locked OFF by default (COMMERCIAL_TRANSACTIONS_ENABLED=false, PAYMENT_ENABLED=false).',
+          ? 'Commercial & payment flags enabled.'
+          : 'Locked OFF by default.',
     },
     gate_14_owner_signoff: {
       status: ownerSignoff ? 'verified' : 'disabled',
       passed: ownerSignoff,
-      note: ownerSignoff
-        ? 'Owner commercial activation approval recorded.'
-        : 'Awaiting explicit owner sign-off after staging & sandbox acceptance.',
+      note: ownerSignoff ? 'Owner sign-off recorded.' : 'Awaiting explicit owner approval.',
     },
   };
 
@@ -505,12 +639,8 @@ export function evaluateProductionStatus(ctx: GateEvaluationContext = {}): Produ
   const passedGateCount = gates.filter((g) => g.passed).length;
 
   const blockingReasons: string[] = [];
-  if (!flags.COMMERCIAL_TRANSACTIONS_ENABLED) {
-    blockingReasons.push('COMMERCIAL_TRANSACTIONS_ENABLED is false');
-  }
-  if (!flags.PAYMENT_ENABLED) {
-    blockingReasons.push('PAYMENT_ENABLED is false');
-  }
+  if (!flags.COMMERCIAL_TRANSACTIONS_ENABLED) blockingReasons.push('COMMERCIAL_TRANSACTIONS_ENABLED is false');
+  if (!flags.PAYMENT_ENABLED) blockingReasons.push('PAYMENT_ENABLED is false');
   for (const g of requiredGates) {
     if (!g.passed && g.id !== 'gate_13_flag_enabled') {
       blockingReasons.push(`${g.id}: ${g.evidenceNote}`);
@@ -521,25 +651,20 @@ export function evaluateProductionStatus(ctx: GateEvaluationContext = {}): Produ
     flags.COMMERCIAL_TRANSACTIONS_ENABLED &&
     flags.PAYMENT_ENABLED &&
     payosConfigured &&
-    dbStatus === 'verified' &&
+    dbFullyVerified &&
+    securityVerified &&
     ownerSignoff &&
     blockingReasons.length === 0;
-
-  const realEmailSendingAllowed = flags.EMAIL_ENABLED && emailOutboundConfigured;
-  const inboundEmailAllowed = flags.EMAIL_INBOUND_ENABLED && emailInboundConfigured;
 
   const services: ProductionServiceCard[] = [
     {
       key: 'database',
-      labelVi: 'Cơ sở dữ liệu (Supabase PostgreSQL)',
-      labelEn: 'Database (Supabase PostgreSQL)',
+      labelVi: 'PostgreSQL (Supabase)',
+      labelEn: 'PostgreSQL (Supabase)',
       status: dbStatus,
-      summaryVi:
-        dbStatus === 'verified'
-          ? 'PostgreSQL đã kết nối & xác minh schema.'
-          : dbStatus === 'configured'
-            ? 'Đã có thông số kết nối; chờ xác minh migrate.'
-            : 'Chưa cấu hình SUPABASE_DB_URL / SUPABASE_URL.',
+      summaryVi: dbFullyVerified
+        ? 'Đã kết nối, migrated & xác minh transaction.'
+        : 'Chưa xác minh đầy đủ kết nối SQL / migration / transaction.',
       envVars: [
         { name: 'SUPABASE_URL', configured: hasSupabaseUrl, maskedHint: maskSecretValue(env.SUPABASE_URL) },
         { name: 'SUPABASE_ANON_KEY', configured: hasSupabaseAnon, maskedHint: maskSecretValue(env.SUPABASE_ANON_KEY) },
@@ -549,10 +674,10 @@ export function evaluateProductionStatus(ctx: GateEvaluationContext = {}): Produ
     },
     {
       key: 'firebase',
-      labelVi: 'Xác thực (Firebase Auth)',
-      labelEn: 'Authentication (Firebase Auth)',
+      labelVi: 'Firebase Auth (RS256)',
+      labelEn: 'Firebase Auth (RS256)',
       status: firebaseStatus,
-      summaryVi: 'Giữ nguyên Firebase Auth hiện có; không thay đổi nhà cung cấp xác thực.',
+      summaryVi: 'Giữ nguyên Firebase Auth và xác minh chữ ký RS256 phía server.',
       envVars: [
         {
           name: 'VITE_FIREBASE_PROJECT_ID',
@@ -563,26 +688,20 @@ export function evaluateProductionStatus(ctx: GateEvaluationContext = {}): Produ
     },
     {
       key: 'storage',
-      labelVi: 'Lưu trữ (Supabase Storage)',
-      labelEn: 'Object Storage (Supabase Storage)',
+      labelVi: 'Supabase Storage (Private)',
+      labelEn: 'Supabase Storage (Private)',
       status: storageStatus,
-      summaryVi: hasStorageBucket
-        ? 'Bucket lưu trữ tệp đính kèm/chứng từ đã khai báo.'
-        : 'Chưa cấu hình SUPABASE_STORAGE_BUCKET.',
+      summaryVi: storageVerified ? 'Bucket private đã xác minh.' : 'Chờ xác minh bucket tồn tại và ở chế độ private.',
       envVars: [
         { name: 'SUPABASE_STORAGE_BUCKET', configured: hasStorageBucket, maskedHint: maskSecretValue(env.SUPABASE_STORAGE_BUCKET) },
       ],
     },
     {
       key: 'payment_provider',
-      labelVi: 'Cổng thanh toán (payOS VietQR)',
-      labelEn: 'Payment Provider (payOS VietQR)',
+      labelVi: 'payOS VietQR',
+      labelEn: 'payOS VietQR',
       status: payosStatus,
-      summaryVi: realPaymentAllowed
-        ? 'payOS đã mở khóa giao dịch thương mại.'
-        : payosConfigured
-          ? 'Đã có khóa payOS nhưng đang khóa bởi cờ kích hoạt & cổng kiểm soát.'
-          : 'Chưa cấu hình PAYOS_CLIENT_ID / API_KEY / CHECKSUM_KEY.',
+      summaryVi: realPaymentAllowed ? 'Sẵn sàng giao dịch thương mại.' : 'Đang khóa an toàn (cần đủ 14 cổng & cờ kích hoạt).',
       envVars: [
         { name: 'PAYOS_CLIENT_ID', configured: hasPayosClient, maskedHint: maskSecretValue(env.PAYOS_CLIENT_ID) },
         { name: 'PAYOS_API_KEY', configured: hasPayosApiKey, maskedHint: maskSecretValue(env.PAYOS_API_KEY) },
@@ -591,12 +710,10 @@ export function evaluateProductionStatus(ctx: GateEvaluationContext = {}): Produ
     },
     {
       key: 'email_sending',
-      labelVi: 'Gửi Email (Resend Outbound)',
-      labelEn: 'Email Sending (Resend Outbound)',
+      labelVi: 'Resend Outbound',
+      labelEn: 'Resend Outbound',
       status: emailOutStatus,
-      summaryVi: realEmailSendingAllowed
-        ? 'Đang bật gửi email qua Resend.'
-        : 'Chưa bật gửi email thương mại (EMAIL_ENABLED=false hoặc thiếu RESEND_API_KEY).',
+      summaryVi: 'Gửi qua mail.roarcoffee.vn với hàng đợi Outbox bền vững.',
       envVars: [
         { name: 'RESEND_API_KEY', configured: hasResendKey, maskedHint: maskSecretValue(env.RESEND_API_KEY) },
         { name: 'EMAIL_FROM', configured: hasEmailFrom, maskedHint: maskSecretValue(env.EMAIL_FROM) },
@@ -605,76 +722,23 @@ export function evaluateProductionStatus(ctx: GateEvaluationContext = {}): Produ
     },
     {
       key: 'email_receiving',
-      labelVi: 'Nhận Email (Resend Inbound)',
-      labelEn: 'Email Receiving (Resend Inbound)',
+      labelVi: 'Resend Inbound',
+      labelEn: 'Resend Inbound',
       status: emailInStatus,
-      summaryVi: inboundEmailAllowed
-        ? 'Webhook nhận email đã bật và sẵn sàng.'
-        : 'Chưa bật nhận email inbound (EMAIL_INBOUND_ENABLED=false hoặc thiếu secret/subdomain).',
+      summaryVi: 'Nhận qua inbox.roarcoffee.vn, xác minh raw-body Svix & lọc HTML.',
       envVars: [
         { name: 'RESEND_WEBHOOK_SECRET', configured: hasResendWebhookSecret, maskedHint: maskSecretValue(env.RESEND_WEBHOOK_SECRET) },
         { name: 'EMAIL_INBOUND_DOMAIN', configured: hasInboundDomain, maskedHint: maskSecretValue(env.EMAIL_INBOUND_DOMAIN) },
       ],
-    },
-    {
-      key: 'dns_verification',
-      labelVi: 'Xác thực DNS (SPF/DKIM/DMARC/MX)',
-      labelEn: 'DNS Verification (SPF/DKIM/DMARC/MX)',
-      status: dnsStatus,
-      summaryVi: dnsVerified
-        ? 'DNS cho mail.roarcoffee.vn và inbox.roarcoffee.vn đã xác nhận.'
-        : 'Chờ xác minh bản ghi DNS tại Resend & nhà quản trị tên miền.',
-      envVars: [
-        { name: 'EMAIL_SENDING_DOMAIN', configured: isNonPlaceholder(env.EMAIL_SENDING_DOMAIN), maskedHint: maskSecretValue(env.EMAIL_SENDING_DOMAIN) },
-        { name: 'EMAIL_INBOUND_DOMAIN', configured: hasInboundDomain, maskedHint: maskSecretValue(env.EMAIL_INBOUND_DOMAIN) },
-      ],
-    },
-    {
-      key: 'webhook',
-      labelVi: 'Webhooks (payOS & Resend Svix)',
-      labelEn: 'Webhooks (payOS & Resend Svix)',
-      status: webhookStatus,
-      summaryVi: 'Endpoint hợp nhất: /api/payment/webhook và /api/email/webhook (chữ ký HMAC bắt buộc).',
-      envVars: [
-        { name: 'PAYOS_CHECKSUM_KEY', configured: hasPayosChecksum, maskedHint: maskSecretValue(env.PAYOS_CHECKSUM_KEY) },
-        { name: 'RESEND_WEBHOOK_SECRET', configured: hasResendWebhookSecret, maskedHint: maskSecretValue(env.RESEND_WEBHOOK_SECRET) },
-      ],
-    },
-    {
-      key: 'backup',
-      labelVi: 'Sao lưu & Khôi phục',
-      labelEn: 'Backup & Restore',
-      status: backupStatus,
-      summaryVi: backupVerified
-        ? 'Diễn tập sao lưu/khôi phục đã xác nhận.'
-        : 'Hỗ trợ CLI roar-pg-migrate --backup; chờ xác nhận trên PostgreSQL Production.',
-      envVars: [],
     },
     {
       key: 'security',
-      labelVi: 'Bảo mật & Bí mật máy chủ',
-      labelEn: 'Security & Secret Boundaries',
-      status: securityStatus,
-      summaryVi: hasAuthSecret
-        ? 'AUTH_SECRET đạt chuẩn >=32 ký tự; khóa bí mật chỉ lưu ở server.'
-        : 'Cần cấu hình AUTH_SECRET >=32 ký tự trên Vercel Production.',
+      labelVi: 'Bảo mật & Advisory',
+      labelEn: 'Security & Advisories',
+      status: securityVerified ? 'verified' : hasAuthSecret ? 'configured' : 'missing_configuration',
+      summaryVi: securityVerified ? 'Đã xác minh bảo mật.' : 'Không hardcode verified — cần phê duyệt báo cáo bảo mật.',
       envVars: [
         { name: 'AUTH_SECRET', configured: hasAuthSecret, maskedHint: maskSecretValue(env.AUTH_SECRET) },
-      ],
-    },
-    {
-      key: 'commercial_activation',
-      labelVi: 'Cổng kích hoạt thương mại',
-      labelEn: 'Commercial Activation Gate',
-      status: realPaymentAllowed ? 'verified' : 'disabled',
-      summaryVi: realPaymentAllowed
-        ? 'Đủ 14 cổng kiểm soát và đã được chủ dự án phê duyệt.'
-        : `Đang khóa an toàn (${requiredGatePassedCount}/${requiredGates.length} cổng bắt buộc đạt).`,
-      envVars: [
-        { name: 'COMMERCIAL_TRANSACTIONS_ENABLED', configured: flags.COMMERCIAL_TRANSACTIONS_ENABLED, maskedHint: String(flags.COMMERCIAL_TRANSACTIONS_ENABLED) },
-        { name: 'PAYMENT_ENABLED', configured: flags.PAYMENT_ENABLED, maskedHint: String(flags.PAYMENT_ENABLED) },
-        { name: 'EMAIL_ENABLED', configured: flags.EMAIL_ENABLED, maskedHint: String(flags.EMAIL_ENABLED) },
-        { name: 'EMAIL_INBOUND_ENABLED', configured: flags.EMAIL_INBOUND_ENABLED, maskedHint: String(flags.EMAIL_INBOUND_ENABLED) },
       ],
     },
   ];
@@ -686,11 +750,12 @@ export function evaluateProductionStatus(ctx: GateEvaluationContext = {}): Produ
     featureFlags: flags,
     commercialTransactionsAllowed: realPaymentAllowed,
     realPaymentAllowed,
-    realEmailSendingAllowed,
-    inboundEmailAllowed,
+    realEmailSendingAllowed: flags.EMAIL_ENABLED && emailOutboundConfigured,
+    inboundEmailAllowed: flags.EMAIL_INBOUND_ENABLED && emailInboundConfigured,
     productionReady: realPaymentAllowed,
     productionActivationLocked: !realPaymentAllowed,
     blockingReasons,
+    verificationChecks,
     services,
     gates,
     passedGateCount,

@@ -43,11 +43,11 @@
       "destination": "/api/gift/digital-cards?action=$1"
     },
     {
-      "source": "/api/payment/(create|webhook|status|cancel)",
+      "source": "/api/payment/(create|webhook|status|cancel|dashboard)",
       "destination": "/api/production?domain=payment&action=$1"
     },
     {
-      "source": "/api/email/(webhook|send|messages)",
+      "source": "/api/email/(webhook|send|messages|drain)",
       "destination": "/api/production?domain=email&action=$1"
     },
     {
