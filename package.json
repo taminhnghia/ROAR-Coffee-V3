@@ -10,7 +10,7 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "test": "tsx --test tests/roar-v4-baseline.test.ts tests/roar-v4-alpha2.test.ts tests/roar-v4-alpha3-stable.test.ts tests/roar-v4-alpha4-unified.test.ts tests/roar-v4-alpha5-integrity.test.ts tests/roar-v4-beta1-pilot.test.ts tests/roar-v4-rc1-vercel.test.ts tests/roar-v4-rc5-candidate.test.ts tests/roar-v4-prompt11-production.test.ts tests/roar-v4-prompt12-acceptance.test.ts",
+    "test": "tsx --test tests/roar-v4-baseline.test.ts tests/roar-v4-alpha2.test.ts tests/roar-v4-alpha3-stable.test.ts tests/roar-v4-alpha4-unified.test.ts tests/roar-v4-alpha5-integrity.test.ts tests/roar-v4-beta1-pilot.test.ts tests/roar-v4-rc1-vercel.test.ts tests/roar-v4-rc5-candidate.test.ts tests/roar-v4-prompt11-production.test.ts tests/roar-v4-prompt12-acceptance.test.ts tests/roar-v4-prompt13-hardening.test.ts",
     "db:inspect": "tsx scripts/roar-db-cli.ts inspect",
     "db:validate": "tsx scripts/roar-db-cli.ts validate",
     "db:reconcile": "tsx scripts/roar-db-cli.ts reconcile",

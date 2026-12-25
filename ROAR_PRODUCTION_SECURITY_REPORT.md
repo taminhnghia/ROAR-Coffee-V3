@@ -24,3 +24,11 @@ Total reported advisories: **13 (1 critical, 7 high, 4 moderate, 1 low)** — in
 - **Email & Inbound Integrity:** Exact raw request bytes Svix HMAC-SHA256 verification (both Vercel `bodyParser: false` and Express `verify` rawBody capture — never re-serializes JSON), 5-minute replay window, strict HTML sanitization, remote tracking-pixel blocking, attachment validation/SHA-256 + private Supabase Storage upload, auto-reply loop prevention, and `CRON_SECRET`/Admin-gated durable outbox worker (`/api/email/drain`).
 - **Database Integrity:** Real `pg` Pool suitable for Vercel serverless, parameterized `$1,$2,...` queries across all repositories, forbids silent fallback to ephemeral SQLite in production, and never treats HTTP 404 REST probes as readiness.
 - **Honest Verification Matrix:** 15 independent verification states clearly separate `Configured` from `Verified`, with zero full secret exposure.
+
+## 3. Prompt 13 Final Hardening Additions (Fresh `bun audit`: 13 advisories unchanged)
+- **Full Production Gate Enforcement:** `POST /api/payment/create` now evaluates all 14 mandatory gates server-side (`evaluateProductionStatus`) and enforces strict provider (`payos`, `cod`, `manual_bank_transfer`, `b2b_credit`) and currency (`VND`) allowlists; pricing, refund, auth, and security gates are NEVER hardcoded `passed`/`verified`.
+- **Distributed Rate Limiting:** Added PostgreSQL-backed `public.roar_rate_limits` (`repos.rateLimit.check`) on serverless `POST /api/payment/create` instead of relying on in-memory rate limits across instances.
+- **Tenant & UID Ownership Hardening:** Every query in `server/repositories/pgRepositories.ts` scopes strictly by `tenant_id` and `company_id` (even for admins). `isResourceOwner` binds verified Firebase UID first before email fallback.
+- **Durable Payment Intents:** Reserves `creating` row + partial unique index `uq_roar_payments_one_active_payos` BEFORE calling payOS, preventing duplicate active links and preserving recoverability (`provider_unknown`) on timeout or early webhooks.
+- **Department RBAC & Cron Auth:** Staff mailbox access can be scoped per department via `ROAR_ADMIN_DEPARTMENTS_JSON`; `/api/email/drain` accepts `GET` (Vercel Cron) and `POST` (admin/external) protected by `CRON_SECRET` timing-safe comparison and 5-minute lease recovery.
+

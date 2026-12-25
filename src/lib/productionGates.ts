@@ -555,9 +555,11 @@ export function evaluateProductionStatus(ctx: GateEvaluationContext = {}): Produ
       note: backupVerified ? 'Backup & restore drill verified.' : 'Verify restore drill before live activation.',
     },
     gate_03_firebase_auth: {
-      status: firebaseStatus,
-      passed: firebaseStatus === 'verified' || firebaseStatus === 'configured',
-      note: 'Firebase Auth preserved with RS256 server-side verification.',
+      status: ctx.firebaseVerified ? 'verified' : hasFirebaseProject ? 'configured' : 'missing_configuration',
+      passed: Boolean(ctx.firebaseVerified || parseStrictBooleanEnv(env.ROAR_AUTH_VERIFIED)),
+      note: ctx.firebaseVerified || parseStrictBooleanEnv(env.ROAR_AUTH_VERIFIED)
+        ? 'Firebase Auth RS256 verification and UID binding verified.'
+        : 'Configured; pending live Firebase RS256 + UID binding acceptance test (ROAR_AUTH_VERIFIED=false).',
     },
     gate_04_payos_credentials: {
       status: !payosConfigured ? 'missing_configuration' : payosVerified ? 'verified' : 'configured',
@@ -570,14 +572,18 @@ export function evaluateProductionStatus(ctx: GateEvaluationContext = {}): Produ
       note: webhookVerified ? 'Durable HMAC webhook verified.' : 'Verify live webhook commit path against PostgreSQL.',
     },
     gate_06_server_pricing: {
-      status: 'verified',
-      passed: true,
-      note: 'Order ownership, server-side pricing, and strict redirect allowlist enforced.',
+      status: parseStrictBooleanEnv(env.ROAR_PRICING_VERIFIED) ? 'verified' : 'configured',
+      passed: parseStrictBooleanEnv(env.ROAR_PRICING_VERIFIED),
+      note: parseStrictBooleanEnv(env.ROAR_PRICING_VERIFIED)
+        ? 'Approved product, pricing, and inventory baseline verified.'
+        : 'Implemented server-side; awaiting owner pricing/inventory sign-off (ROAR_PRICING_VERIFIED=false).',
     },
     gate_07_refund_controls: {
-      status: 'verified',
-      passed: true,
-      note: 'Approval-gated refunds with separation of duties enforced.',
+      status: parseStrictBooleanEnv(env.ROAR_REFUND_CONTROLS_VERIFIED) ? 'verified' : 'configured',
+      passed: parseStrictBooleanEnv(env.ROAR_REFUND_CONTROLS_VERIFIED),
+      note: parseStrictBooleanEnv(env.ROAR_REFUND_CONTROLS_VERIFIED)
+        ? 'Approval-gated refund workflow verified.'
+        : 'Implemented with separation of duties; awaiting staging verification (ROAR_REFUND_CONTROLS_VERIFIED=false).',
     },
     gate_08_resend_outbound: {
       status: emailOutStatus,

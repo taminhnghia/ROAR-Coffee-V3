@@ -286,6 +286,67 @@ export function resolveDepartmentFromRecipient(toAddresses: string[]): RoarMailD
   return 'support';
 }
 
+/**
+ * Verifies resource ownership using verified Firebase UID first (never email alone when UID is bound).
+ * Falls back to verified email ONLY for legacy records created before UID binding.
+ */
+export function isResourceOwner(
+  caller: ServerCallerIdentity,
+  resource: { firebase_uid?: string | null; customer_email?: string | null; tenant_id?: string | null; company_id?: string | null }
+): boolean {
+  if (resource.tenant_id && resource.tenant_id !== caller.tenantId) return false;
+  if (resource.company_id && resource.company_id !== caller.companyId) return false;
+  if (caller.role === 'admin') return true;
+  const boundUid = String(resource.firebase_uid || '').trim();
+  if (boundUid) {
+    return Boolean(caller.firebaseUid && caller.firebaseUid === boundUid);
+  }
+  if (!caller.emailVerified) return false;
+  return Boolean(
+    resource.customer_email &&
+    caller.email &&
+    resource.customer_email.toLowerCase() === caller.email.toLowerCase()
+  );
+}
+
+/**
+ * Resolves allowed mail center departments for an admin caller.
+ * Empty array means unrestricted across all 11 departments (owner/super-admin).
+ * Configured via `ROAR_ADMIN_DEPARTMENTS_JSON` or comma-separated `ROAR_ADMIN_DEPARTMENTS`.
+ */
+export function resolveAllowedDepartments(
+  caller: ServerCallerIdentity,
+  env: Record<string, string | undefined> = process.env
+): RoarMailDepartmentKey[] {
+  const raw = String(env.ROAR_ADMIN_DEPARTMENTS_JSON || '').trim();
+  if (raw) {
+    try {
+      const map = JSON.parse(raw) as Record<string, string[]>;
+      const list = map[caller.email.toLowerCase()];
+      if (Array.isArray(list)) {
+        return list.filter((d): d is RoarMailDepartmentKey =>
+          ROAR_MAIL_DEPARTMENTS.some((m) => m.key === d)
+        );
+      }
+    } catch {
+      // ignore malformed JSON override
+    }
+  }
+  return [];
+}
+
+export function canAccessDepartment(
+  caller: ServerCallerIdentity,
+  department: string,
+  env: Record<string, string | undefined> = process.env
+): boolean {
+  if (caller.role !== 'admin') return false;
+  const allowed = resolveAllowedDepartments(caller, env);
+  if (allowed.length === 0) return true;
+  return allowed.includes(department as RoarMailDepartmentKey);
+}
+
+
 const RATE_LIMIT_MAP = new Map<string, { count: number; resetAtMs: number }>();
 
 export function checkSimpleRateLimit(

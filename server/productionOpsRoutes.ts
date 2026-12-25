@@ -541,7 +541,11 @@ export function registerProductionOpsRoutes(app: express.Express, db: Database.D
     res.status(result.ok ? 200 : 400).json(result);
   });
 
-  app.post('/api/email/drain', async (req: AuthedRequest, res) => {
+  const handleExpressEmailDrain = async (req: AuthedRequest, res: express.Response) => {
+    if (req.method !== 'GET' && req.method !== 'POST') {
+      res.status(405).json({ ok: false, error: 'Method not allowed' });
+      return;
+    }
     const cronOk = isAuthorizedCronSecret(req);
     if (!cronOk) {
       const admin = await requireAdminCaller(req, res);
@@ -580,5 +584,7 @@ export function registerProductionOpsRoutes(app: express.Express, db: Database.D
       else if (outcome.status === 'failed') failed += 1;
     }
     res.json({ ok: true, drained: dueRows.length, sent, failed });
-  });
+  };
+  app.get('/api/email/drain', handleExpressEmailDrain);
+  app.post('/api/email/drain', handleExpressEmailDrain);
 }

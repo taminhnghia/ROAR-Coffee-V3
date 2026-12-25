@@ -67,6 +67,7 @@ export interface PaymentWebhookVerification {
   code?: string;
   desc?: string;
   reason?: string;
+  isVerificationEvent?: boolean;
 }
 
 export interface PaymentProviderAdapter {
@@ -361,6 +362,8 @@ export class PayOsAdapter implements PaymentProviderAdapter {
     if (!Number.isFinite(orderCode) || orderCode <= 0 || !Number.isFinite(amount) || amount <= 0) {
       return { valid: false, reason: 'Invalid orderCode or amount in webhook data' };
     }
+    const description = String(dataObj.description || '');
+    const isVerificationEvent = orderCode === 123 && (description.toUpperCase().includes('VQRIO123') || String(dataObj.reference || '').toUpperCase() === 'TF230204212323');
     return {
       valid: true,
       orderCode: Math.round(orderCode),
@@ -370,6 +373,7 @@ export class PayOsAdapter implements PaymentProviderAdapter {
       reference: String(dataObj.reference || ''),
       code: String(payload.code ?? dataObj.code ?? ''),
       desc: String(payload.desc ?? dataObj.desc ?? ''),
+      isVerificationEvent,
     };
   }
 }

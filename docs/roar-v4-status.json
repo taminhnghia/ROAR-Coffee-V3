@@ -3,8 +3,8 @@
   "repository": "https://github.com/taminhnghia/ROAR-Coffee-V3.git",
   "domain": "https://roarcoffee.vn",
   "version": "4.0.0-rc.5-vercel-candidate",
-  "updatedAt": "2026-12-25T15:20:00Z",
-  "milestone": "prompt12_real_production_integration",
+  "updatedAt": "2026-12-25T16:00:00Z",
+  "milestone": "prompt13_final_production_hardening",
   "productionReady": false,
   "commercialActivationLocked": true,
   "featureFlags": {
@@ -14,31 +14,46 @@
     "EMAIL_INBOUND_ENABLED": false
   },
   "verificationStatesCount": 15,
+  "setupWizardSteps": 10,
   "vercelFunctionsCount": 12,
   "vercelHobbyLimit": 12,
+  "vercelCron": {
+    "path": "/api/email/drain",
+    "schedule": "0 2 * * *",
+    "planLimitNote": "Vercel Hobby supports 1 cron run/day; use external scheduler with CRON_SECRET for sub-daily delivery."
+  },
   "database": {
     "target": "supabase_postgresql",
     "driver": "pg",
-    "migrationSql": "supabase/migrations/001_roar_production_schema.sql",
-    "rollbackSql": "supabase/migrations/001_roar_production_rollback.sql",
+    "migrations": [
+      "supabase/migrations/001_roar_production_schema.sql",
+      "supabase/migrations/002_roar_prompt13_hardening.sql"
+    ],
+    "rollbackSql": "supabase/migrations/002_roar_prompt13_rollback.sql",
     "migrationCli": "scripts/roar-pg-migrate.ts",
     "primaryWriteSourceDefault": "sqlite_dev_only",
-    "productionFallbackToSqliteForbidden": true
+    "productionFallbackToSqliteForbidden": true,
+    "distributedRateLimiter": "public.roar_rate_limits"
   },
   "payment": {
     "provider": "payos",
-    "authProviderPreserved": "firebase_auth_rs256",
+    "allowedProviders": ["payos", "cod", "manual_bank_transfer", "b2b_credit"],
+    "supportedCurrencies": ["VND"],
     "unsupportedProviders": ["vnpay", "momo"],
-    "autoRefundSupported": false,
-    "atomicWebhookCommitBeforeAck": true
+    "durableIntentReservationBeforeProviderCall": true,
+    "atomicWebhookCommitBeforeAck": true,
+    "fullProductionGateEnforced": true,
+    "authProviderPreserved": "firebase_auth_rs256_uid_bound"
   },
   "email": {
     "provider": "resend",
     "templateRange": "EM001-EM020",
     "languages": ["vi", "en"],
     "departmentMailboxesCount": 11,
+    "departmentRbacEnabled": true,
     "rawBodySvixVerification": true,
-    "durableOutboxDrainEndpoint": "/api/email/drain",
+    "durableOutboxLeaseRecovery": true,
+    "drainMethods": ["GET", "POST"],
     "sendingSubdomainRecommended": "mail.roarcoffee.vn",
     "receivingSubdomainRecommended": "inbox.roarcoffee.vn"
   },

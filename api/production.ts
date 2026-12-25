@@ -32,10 +32,15 @@ import {
 import { createPgRepositories } from '../server/repositories/pgRepositories.ts';
 import {
   authenticateServerRequest,
-  checkSimpleRateLimit,
+  canAccessDepartment,
+  isResourceOwner,
+  resolveAllowedDepartments,
   resolveDepartmentFromRecipient,
   validateSafeRedirectUrl,
 } from '../server/firebaseAuthVerifier.ts';
+
+const ALLOWED_PAYMENT_PROVIDERS = new Set(['payos', 'cod', 'manual_bank_transfer', 'b2b_credit']);
+const SUPPORTED_CURRENCIES = new Set(['VND']);
 
 function sendJson(res: ServerResponse, statusCode: number, body: unknown): void {
   res.statusCode = statusCode;
@@ -217,14 +222,11 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
     const scope = { tenantId: caller.tenantId, companyId: caller.companyId };
     const payment = orderNumber
       ? await repos.payments.getByOrderNumber(orderNumber, scope)
-      : await repos.payments.getByOrderCode(Number(orderCodeRaw));
+      : await repos.payments.getByOrderCode(Number(orderCodeRaw), scope);
 
     if (!payment) return sendJson(res, 404, { ok: false, error: 'Payment not found' });
-    if (
-      caller.role !== 'admin' &&
-      String(payment.customer_email || '').toLowerCase() !== caller.email.toLowerCase()
-    ) {
-      return sendJson(res, 403, { ok: false, error: 'Forbidden: payment belongs to another customer' });
+    if (!isResourceOwner(caller, payment)) {
+      return sendJson(res, 403, { ok: false, error: 'Forbidden: payment belongs to another customer or tenant' });
     }
 
     return sendJson(res, 200, {
@@ -249,12 +251,10 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
   }
 
   // ---------------------------------------------------------------------------
-  // 4. PAYMENT: CREATE (Real PG + payOS runtime, ownership, scoped idempotency)
+  // 4. PAYMENT: CREATE (Full Gates + Distributed Rate Limit + Durable Payment Intent)
   // ---------------------------------------------------------------------------
   if (isRoute('payment', 'create', '/api/payment/create')) {
     if (req.method !== 'POST') return sendJson(res, 405, { ok: false, error: 'Method not allowed' });
-    const rl = checkSimpleRateLimit(`pay-create:${ip}`, 20, 60_000);
-    if (!rl.allowed) return sendJson(res, 429, { ok: false, error: 'Too many requests' });
 
     const caller = await authenticateServerRequest(req);
     if (!caller) return sendJson(res, 401, { ok: false, error: 'Authentication required' });
@@ -266,6 +266,16 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
         errorCode: 'db_persistence_required',
         error: 'SUPABASE_DB_URL is required before creating production payments.',
       });
+    }
+
+    const repos = createPgRepositories(executor);
+    const rl = await repos.rateLimit.check(`pay-create:${caller.tenantId}:${ip}:${caller.email}`, 20, 60).catch(() => ({
+      allowed: false,
+      retryAfterSec: 15,
+    }));
+    if (!rl.allowed) {
+      res.setHeader('Retry-After', String(rl.retryAfterSec));
+      return sendJson(res, 429, { ok: false, error: 'Rate limit exceeded or limiter unavailable' });
     }
 
     let body: {
@@ -291,28 +301,49 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
     if (provider === 'vnpay' || provider === 'momo') {
       return sendJson(res, 501, { ok: false, errorCode: 'unsupported_provider', error: `${provider.toUpperCase()} is not supported.` });
     }
+    if (!ALLOWED_PAYMENT_PROVIDERS.has(provider)) {
+      return sendJson(res, 400, { ok: false, errorCode: 'invalid_provider', error: 'Unsupported payment provider name.' });
+    }
 
-    const flags = readProductionFeatureFlags();
-    if (provider === 'payos' && (!flags.COMMERCIAL_TRANSACTIONS_ENABLED || !flags.PAYMENT_ENABLED)) {
+    // FULL server-side production gate evaluation (Prompt 13 Sec 02)
+    const readiness = await verifyPostgresReadiness();
+    const gateReport = evaluateProductionStatus({
+      pgConnected: readiness.pgConnected,
+      pgSchemaMigrated: readiness.schemaMigrated,
+      dbTransactionVerified: readiness.transactionVerified,
+    });
+    const dbReady = readiness.pgConnected && readiness.schemaMigrated && readiness.transactionVerified;
+
+    if (provider === 'payos' && !gateReport.realPaymentAllowed) {
       return sendJson(res, 403, {
         ok: false,
         errorCode: 'commercial_gate_locked',
-        error: 'Real payOS payments are locked (COMMERCIAL_TRANSACTIONS_ENABLED / PAYMENT_ENABLED must be enabled).',
+        error: 'Real payOS payments are locked until all mandatory production acceptance gates and owner approval are satisfied.',
+        blockingReasons: gateReport.blockingReasons,
+      });
+    }
+    if (provider !== 'payos' && (!gateReport.featureFlags.COMMERCIAL_TRANSACTIONS_ENABLED || !dbReady)) {
+      return sendJson(res, 403, {
+        ok: false,
+        errorCode: 'commercial_gate_locked',
+        error: `${provider} commercial checkout requires verified PostgreSQL persistence and COMMERCIAL_TRANSACTIONS_ENABLED=true.`,
       });
     }
 
-    const repos = createPgRepositories(executor);
     const scope = { tenantId: caller.tenantId, companyId: caller.companyId };
     const order = await repos.orders.getByNumber(orderNumber, scope);
     if (!order) return sendJson(res, 404, { ok: false, error: 'Order not found' });
 
-    if (caller.role !== 'admin' && order.customer_email.toLowerCase() !== caller.email.toLowerCase()) {
-      return sendJson(res, 403, { ok: false, error: 'Forbidden: order belongs to another customer' });
+    if (!SUPPORTED_CURRENCIES.has(String(order.currency || 'VND').toUpperCase())) {
+      return sendJson(res, 400, { ok: false, errorCode: 'unsupported_currency', error: 'Only VND is supported for commercial payments.' });
+    }
+    if (!isResourceOwner(caller, order)) {
+      return sendJson(res, 403, { ok: false, error: 'Forbidden: order belongs to another customer or tenant' });
     }
     if (order.order_status === 'Cancelled' || order.order_status === 'Returned') {
       return sendJson(res, 409, { ok: false, errorCode: 'order_cancelled', error: `Order is ${order.order_status}` });
     }
-    if (order.payment_status === 'paid') {
+    if (order.payment_status === 'paid' || order.payment_status === 'overpaid') {
       return sendJson(res, 409, { ok: false, errorCode: 'already_paid', error: 'Order is already paid' });
     }
 
@@ -324,24 +355,8 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
       clientKey,
       partialAmountVnd: body.partialAmountVnd,
     });
-    const replay = await repos.payments.getByIdempotencyKey(scopedKey);
-    if (replay) {
-      return sendJson(res, 200, { ok: true, idempotentReplay: true, payment: replay });
-    }
 
-    // Prevent duplicate active payment links on same order
-    const active = await repos.payments.findActivePendingForOrder(orderNumber);
-    if (active && provider === 'payos' && active.provider === 'payos') {
-      return sendJson(res, 409, {
-        ok: false,
-        errorCode: 'active_payment_exists',
-        error: 'An active payment link already exists for this order.',
-        existingPaymentId: active.id,
-        checkoutUrl: active.checkout_url,
-      });
-    }
-
-    const netPaid = await repos.payments.getNetPaidForOrder(orderNumber);
+    const netPaid = await repos.payments.getNetPaidForOrder(orderNumber, scope);
     const remainingVnd = Math.max(0, Math.round(Number(order.total)) - Math.round(netPaid));
     if (remainingVnd <= 0) {
       return sendJson(res, 409, { ok: false, errorCode: 'nothing_due', error: 'Zero balance remaining' });
@@ -363,70 +378,116 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
     const orderCode = generateOrderCode();
     const paymentId = `PAY-${crypto.randomUUID().slice(0, 12).toUpperCase()}`;
 
-    if (provider === 'payos') {
-      const payos = new PayOsAdapter();
-      if (!payos.isConfigured()) {
-        return sendJson(res, 503, { ok: false, errorCode: 'payos_not_configured', error: 'payOS credentials missing.' });
-      }
-      const safeReturn = validateSafeRedirectUrl(
-        body.returnUrl,
-        `https://roarcoffee.vn/order-lookup?order=${encodeURIComponent(orderNumber)}&state=returned`
-      );
-      const safeCancel = validateSafeRedirectUrl(
-        body.cancelUrl,
-        `https://roarcoffee.vn/order-lookup?order=${encodeURIComponent(orderNumber)}&state=cancelled`
-      );
-      const link = await payos.createPaymentLink({
-        orderCode,
-        amountVnd: requestedAmount,
-        description: `ROAR ${orderNumber}`.slice(0, 25),
-        returnUrl: safeReturn,
-        cancelUrl: safeCancel,
-        buyerName: order.customer_name,
-        buyerEmail: order.customer_email,
-        buyerPhone: order.customer_phone,
-      });
-      if (!link.ok) {
-        return sendJson(res, 502, { ok: false, errorCode: link.errorCode || 'payos_error', error: link.error });
-      }
-      const created = await repos.payments.insertPayment({
+    // STEP A: Durably reserve payment intent BEFORE external payOS call (prevents race conditions!)
+    let reserved;
+    try {
+      reserved = await repos.payments.reservePaymentIntentAtomic({
         id: paymentId,
         orderNumber,
         orderCode,
         scope,
         customerId: order.customer_id,
+        firebaseUid: order.firebase_uid || caller.firebaseUid || '',
         customerEmail: order.customer_email,
-        provider: 'payos',
-        paymentLinkId: link.paymentLinkId ?? null,
+        provider: provider as 'payos' | 'cod' | 'manual_bank_transfer' | 'b2b_credit',
         idempotencyKey: scopedKey,
         currency: order.currency || 'VND',
         orderValueVnd: Math.round(Number(order.total)),
         requestedAmountVnd: requestedAmount,
         isPartial,
-        checkoutUrl: link.checkoutUrl,
-        qrCode: link.qrCode,
-        expiresAtIso: link.expiresAtIso ?? null,
         actorEmail: caller.email,
       });
-      return sendJson(res, 201, { ok: true, payment: created });
+    } catch (err) {
+      return sendJson(res, 409, {
+        ok: false,
+        errorCode: 'active_payment_exists',
+        error: err instanceof Error ? err.message : 'Concurrent payment reservation conflict.',
+      });
     }
 
-    const created = await repos.payments.insertPayment({
-      id: paymentId,
-      orderNumber,
+    if (reserved.status === 'replay') {
+      return sendJson(res, 200, { ok: true, idempotentReplay: true, payment: reserved.payment });
+    }
+    if (reserved.status === 'active_exists') {
+      return sendJson(res, 409, {
+        ok: false,
+        errorCode: 'active_payment_exists',
+        error: 'An active payment intent already exists for this order.',
+        existingPaymentId: reserved.payment.id,
+        checkoutUrl: reserved.payment.checkout_url,
+      });
+    }
+
+    if (provider !== 'payos') {
+      return sendJson(res, 201, { ok: true, payment: reserved.payment });
+    }
+
+    // STEP B: Call payOS AFTER durable intent reservation
+    const payos = new PayOsAdapter();
+    if (!payos.isConfigured()) {
+      await repos.payments.markPaymentIntentFailedOrUnknown({
+        paymentId,
+        scope,
+        nextStatus: 'failed',
+        reason: 'payOS credentials missing',
+      });
+      return sendJson(res, 503, { ok: false, errorCode: 'payos_not_configured', error: 'payOS credentials missing.' });
+    }
+    const safeReturn = validateSafeRedirectUrl(
+      body.returnUrl,
+      `https://roarcoffee.vn/order-lookup?order=${encodeURIComponent(orderNumber)}&state=returned`
+    );
+    const safeCancel = validateSafeRedirectUrl(
+      body.cancelUrl,
+      `https://roarcoffee.vn/order-lookup?order=${encodeURIComponent(orderNumber)}&state=cancelled`
+    );
+    const link = await payos.createPaymentLink({
       orderCode,
-      scope,
-      customerId: order.customer_id,
-      customerEmail: order.customer_email,
-      provider,
-      idempotencyKey: scopedKey,
-      currency: order.currency || 'VND',
-      orderValueVnd: Math.round(Number(order.total)),
-      requestedAmountVnd: requestedAmount,
-      isPartial,
-      actorEmail: caller.email,
+      amountVnd: requestedAmount,
+      description: `ROAR ${orderNumber}`.slice(0, 25),
+      returnUrl: safeReturn,
+      cancelUrl: safeCancel,
+      buyerName: order.customer_name,
+      buyerEmail: order.customer_email,
+      buyerPhone: order.customer_phone,
     });
-    return sendJson(res, 201, { ok: true, payment: created });
+    if (!link.ok) {
+      const isAmbiguousNetwork = link.errorCode === 'payos_network_error';
+      await repos.payments.markPaymentIntentFailedOrUnknown({
+        paymentId,
+        scope,
+        nextStatus: isAmbiguousNetwork ? 'provider_unknown' : 'failed',
+        reason: link.error || 'payOS link creation error',
+      });
+      return sendJson(res, isAmbiguousNetwork ? 504 : 502, {
+        ok: false,
+        errorCode: link.errorCode || 'payos_error',
+        error: link.error,
+        paymentId,
+        recoverable: isAmbiguousNetwork,
+      });
+    }
+
+    // STEP C: Finalize intent without reverting if webhook arrived early
+    try {
+      const finalized = await repos.payments.finalizePaymentIntent({
+        paymentId,
+        scope,
+        paymentLinkId: link.paymentLinkId ?? null,
+        checkoutUrl: link.checkoutUrl || '',
+        qrCode: link.qrCode || '',
+        expiresAtIso: link.expiresAtIso ?? null,
+      });
+      return sendJson(res, 201, { ok: true, payment: finalized || reserved.payment });
+    } catch {
+      return sendJson(res, 503, {
+        ok: false,
+        errorCode: 'finalize_pending_reconciliation',
+        error: 'Payment link created at payOS; DB finalization pending reconciliation.',
+        paymentId,
+        orderCode,
+      });
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -447,14 +508,20 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
       return sendJson(res, 400, { ok: false, error: 'Invalid JSON' });
     }
     if (!body.paymentId) return sendJson(res, 400, { ok: false, error: 'paymentId is required' });
-    if (caller.role !== 'admin') return sendJson(res, 403, { ok: false, error: 'Admin role required to cancel payments' });
 
+    const scope = { tenantId: caller.tenantId, companyId: caller.companyId };
     const repos = createPgRepositories(executor);
+    const existingPay = await repos.payments.getById(body.paymentId, scope);
+    if (!existingPay) return sendJson(res, 404, { ok: false, error: 'Payment not found' });
+    if (!isResourceOwner(caller, existingPay)) {
+      return sendJson(res, 403, { ok: false, error: 'Forbidden: cannot cancel another customer or tenant payment' });
+    }
+
     const result = await repos.payments.cancelPayment({
       paymentId: body.paymentId,
       actorEmail: caller.email,
       reason: String(body.reason || 'Cancelled'),
-      scope: { tenantId: caller.tenantId, companyId: caller.companyId },
+      scope,
     });
     if (result.ok && result.orderCode) {
       const payos = new PayOsAdapter();
@@ -499,6 +566,10 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
     const verification = payos.verifyWebhook(payload);
     if (!verification.valid) {
       return sendJson(res, 401, { ok: false, status: 'rejected', reason: verification.reason });
+    }
+    // Official signed payOS confirm-webhook test probe: acknowledge without touching real ledgers
+    if (verification.isVerificationEvent) {
+      return sendJson(res, 200, { ok: true, status: 'verification_acknowledged' });
     }
 
     const executor = getPgExecutor();
@@ -745,11 +816,17 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
         storageMode: 'pg_not_configured',
       });
     }
+    const requestedDept = parsedUrl.searchParams.get('department') || undefined;
+    if (requestedDept && requestedDept !== 'all' && !canAccessDepartment(caller, requestedDept)) {
+      return sendJson(res, 403, { ok: false, error: 'Forbidden: mailbox department not authorized for this account' });
+    }
+    const allowedDepts = resolveAllowedDepartments(caller);
     const repos = createPgRepositories(executor);
     const list = await repos.email.listThreads({
       scope: { tenantId: caller.tenantId, companyId: caller.companyId },
       folder: parsedUrl.searchParams.get('folder') || undefined,
-      department: parsedUrl.searchParams.get('department') || undefined,
+      department: requestedDept,
+      allowedDepartments: allowedDepts.length > 0 ? allowedDepts : undefined,
       search: parsedUrl.searchParams.get('search') || undefined,
     });
     return sendJson(res, 200, {
@@ -819,6 +896,9 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
     const msgId = `MSG-${crypto.randomUUID().slice(0, 12).toUpperCase()}`;
     const outId = `OUT-${crypto.randomUUID().slice(0, 12).toUpperCase()}`;
     const dept = body.department || 'support';
+    if (!canAccessDepartment(caller, dept)) {
+      return sendJson(res, 403, { ok: false, error: 'Forbidden: cannot send from an unauthorized department mailbox' });
+    }
     const folder = body.asDraft ? 'draft' : 'outbox';
     const msgStatus = body.asDraft ? 'draft' : body.scheduledAtIso ? 'scheduled' : 'queued';
 
@@ -869,10 +949,12 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
   }
 
   // ---------------------------------------------------------------------------
-  // 11. EMAIL: DURABLE OUTBOX DRAIN WORKER (CRON_SECRET or Admin Only)
+  // 11. EMAIL: DURABLE OUTBOX DRAIN WORKER (GET for Vercel Cron + POST for Manual/External)
   // ---------------------------------------------------------------------------
   if (isRoute('email', 'drain', '/api/email/drain')) {
-    if (req.method !== 'POST') return sendJson(res, 405, { ok: false, error: 'Method not allowed' });
+    if (req.method !== 'GET' && req.method !== 'POST') {
+      return sendJson(res, 405, { ok: false, error: 'Method not allowed' });
+    }
     const cronSecret = String(process.env.CRON_SECRET || '').trim();
     const authHdr = getHeader(req, 'authorization');
     const bearer = authHdr.startsWith('Bearer ') ? authHdr.slice(7).trim() : '';

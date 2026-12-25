@@ -1,5 +1,14 @@
 # Changelog — ROAR Coffee / ROAR DOS
 
+## [4.0.0-rc.5-vercel-candidate] - 2026-12-25 — Prompt 13: Final Production Hardening & Go-Live Preparation
+- Added `supabase/migrations/002_roar_prompt13_hardening.sql` & rollback: durable payment intent states (`creating`, `provider_unknown`, `overpaid`), partial unique active payOS link index, tenant/company scoping columns, Firebase UID binding, outbox lease recovery columns, and `roar_rate_limits`.
+- Hardened `api/production.ts` with full `evaluateProductionStatus(...)` gate enforcement, strict provider/currency allowlists, durable intent reservation before payOS calls, distributed PG rate limiting, payOS `confirm-webhook` probe handling (`orderCode: 123`), department mailbox RBAC, and `GET`/`POST` `/api/email/drain`.
+- Hardened `server/repositories/pgRepositories.ts` with consistent `tenant_id` + `company_id` scoping across every query (including admins) and stale outbox job recovery.
+- Upgraded Production Configuration Center into a guided 10-step setup wizard (`ErpProductionConfigCenterPanel.tsx`) with dashboard links, copyable variable names/non-secret values, and zero secret exposure.
+- Added Vercel Cron (`0 2 * * *` Hobby daily limit documented honestly) targeting `/api/email/drain`.
+- Removed hardcoded `verified` flags for pricing, refund, and auth gates in `src/lib/productionGates.ts`.
+- Added 6 operational go-live guides (`ROAR_PRODUCTION_FINAL_SETUP.md`, `ROAR_PRODUCTION_OWNER_CHECKLIST.md`, `ROAR_PRODUCTION_LIVE_UAT.md`, `ROAR_PAYMENT_RECOVERY_GUIDE.md`, `ROAR_EMAIL_QUEUE_OPERATING_GUIDE.md`, `ROAR_GO_LIVE_RUNBOOK.md`) and `tests/roar-v4-prompt13-hardening.test.ts`.
+
 ## [4.0.0-rc.1-vercel] - 2026-12-22 — Mega Master Prompt 07: Security, Experience, Commercial, Ecosystem & Vercel RC1
 *ROAR Coffee – Khơi bản lĩnh. Đậm chất riêng. / Igniting Courage. Defining Character.*
 

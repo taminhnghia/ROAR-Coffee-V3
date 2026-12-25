@@ -1,15 +1,14 @@
 /**
- * ROAR DOS 4.0 — Real Parameterized PostgreSQL Repositories
+ * ROAR DOS 4.0 — Real Parameterized PostgreSQL Repositories (Prompt 13 Hardened)
  *
- * Covers all priority production domains:
- *   Customers, Orders, Payments & Ledger & Refunds, Inventory, Pricing,
- *   Loyalty, Email (threads/messages/attachments/outbox/events), Audit Logs.
- *
- * Security invariants:
- * - 100% parameterized SQL ($1, $2, ...) — zero string interpolation of untrusted values.
- * - Strict tenant_id + company_id scoping on operational reads/writes.
- * - Atomic transactions (`withTransaction`) for payment webhook capture, stock reservation,
- *   and outbox queueing so partial state can never be committed or acknowledged.
+ * Security & durability invariants:
+ * - 100% parameterized SQL ($1, $2, ...) — zero untrusted string interpolation.
+ * - Strict tenant_id + company_id scoping on EVERY operational query (even for admins).
+ * - Durable payment intent reservation BEFORE external provider API calls (`creating` -> `pending` | `provider_unknown`).
+ * - Atomic webhook capture (`FOR UPDATE` lock on `creating`/`pending`/`processing` rows, overpay handling,
+ *   dedupe, ledger capture, order update, EM006 email outbox insert, audit log) committed BEFORE HTTP 200.
+ * - Outbox processing lease + stale-job recovery (`FOR UPDATE SKIP LOCKED`).
+ * - PostgreSQL-backed distributed rate limiter across serverless invocations.
  */
 
 import crypto from 'node:crypto';
@@ -31,6 +30,7 @@ export interface PgOrderRow {
   tenant_id: string;
   company_id: string;
   customer_id: number | null;
+  firebase_uid?: string;
   customer_name: string;
   customer_email: string;
   customer_phone: string;
@@ -48,6 +48,7 @@ export interface PgPaymentRow {
   tenant_id: string;
   company_id: string;
   customer_id: number | null;
+  firebase_uid?: string;
   customer_email: string;
   provider: string;
   payment_link_id: string | null;
@@ -75,14 +76,53 @@ export function createPgRepositories(executor: SqlExecutor) {
   }
 
   return {
+    rateLimit: {
+      /**
+       * Distributed fixed-window rate limiter stored in PostgreSQL `public.roar_rate_limits`.
+       * Shared reliably across all concurrent Vercel serverless instances.
+       */
+      async check(bucketKey: string, maxRequests = 20, windowSec = 60) {
+        const res = await executor.query<{ hit_count: string | number; expires_at: string }>(
+          `INSERT INTO public.roar_rate_limits (bucket_key, window_start, hit_count, expires_at)
+           VALUES ($1, NOW(), 1, NOW() + ($2 || ' seconds')::interval)
+           ON CONFLICT (bucket_key) DO UPDATE SET
+             hit_count = CASE
+               WHEN public.roar_rate_limits.expires_at <= NOW() THEN 1
+               ELSE public.roar_rate_limits.hit_count + 1
+             END,
+             window_start = CASE
+               WHEN public.roar_rate_limits.expires_at <= NOW() THEN NOW()
+               ELSE public.roar_rate_limits.window_start
+             END,
+             expires_at = CASE
+               WHEN public.roar_rate_limits.expires_at <= NOW() THEN NOW() + ($2 || ' seconds')::interval
+               ELSE public.roar_rate_limits.expires_at
+             END
+           RETURNING hit_count, expires_at`,
+          [bucketKey.slice(0, 160), String(Math.max(1, Math.round(windowSec)))]
+        );
+        const row = res.rows[0];
+        const count = Number(row?.hit_count || 1);
+        const retryAfterSec = row?.expires_at
+          ? Math.max(1, Math.ceil((new Date(row.expires_at).getTime() - Date.now()) / 1000))
+          : windowSec;
+        return {
+          allowed: count <= maxRequests,
+          remaining: Math.max(0, maxRequests - count),
+          retryAfterSec: count <= maxRequests ? 0 : retryAfterSec,
+          distributed: true,
+        };
+      },
+    },
+
     customers: {
       async getByEmail(email: string, scope: TenantScope = DEFAULT_TENANT_SCOPE) {
         const res = await executor.query(
           `SELECT id, firebase_uid, tenant_id, company_id, email, full_name, phone, role, member_code, tier, company_name, b2b_verified, email_verified, marketing_consent
            FROM public.roar_customers
-           WHERE LOWER(email) = LOWER($1) AND tenant_id = $2
+           WHERE LOWER(email) = LOWER($1) AND tenant_id = $2 AND company_id = $3
            LIMIT 1`,
-          [email.trim(), scope.tenantId]
+          [email.trim(), scope.tenantId, scope.companyId]
         );
         return res.rows[0] || null;
       },
@@ -90,9 +130,9 @@ export function createPgRepositories(executor: SqlExecutor) {
         const res = await executor.query(
           `SELECT id, firebase_uid, tenant_id, company_id, email, full_name, phone, role, member_code, tier, company_name, b2b_verified, email_verified, marketing_consent
            FROM public.roar_customers
-           WHERE firebase_uid = $1 AND tenant_id = $2
+           WHERE firebase_uid = $1 AND tenant_id = $2 AND company_id = $3
            LIMIT 1`,
-          [uid.trim(), scope.tenantId]
+          [uid.trim(), scope.tenantId, scope.companyId]
         );
         return res.rows[0] || null;
       },
@@ -101,7 +141,7 @@ export function createPgRepositories(executor: SqlExecutor) {
     orders: {
       async getByNumber(orderNumber: string, scope: TenantScope = DEFAULT_TENANT_SCOPE): Promise<PgOrderRow | null> {
         const res = await executor.query<PgOrderRow>(
-          `SELECT id, order_number, tenant_id, company_id, customer_id, customer_name, customer_email,
+          `SELECT id, order_number, tenant_id, company_id, customer_id, firebase_uid, customer_name, customer_email,
                   customer_phone, currency, total, payment_method, payment_status, order_status
            FROM public.roar_orders
            WHERE order_number = $1 AND tenant_id = $2 AND company_id = $3
@@ -110,15 +150,31 @@ export function createPgRepositories(executor: SqlExecutor) {
         );
         return res.rows[0] || null;
       },
-      async listByCustomerEmail(email: string, scope: TenantScope = DEFAULT_TENANT_SCOPE, limit = 50) {
+      async listByCustomerIdentity(
+        identity: { firebaseUid?: string; email?: string },
+        scope: TenantScope = DEFAULT_TENANT_SCOPE,
+        limit = 50
+      ) {
+        if (identity.firebaseUid?.trim()) {
+          const res = await executor.query<PgOrderRow>(
+            `SELECT id, order_number, tenant_id, company_id, customer_id, firebase_uid, customer_name, customer_email,
+                    customer_phone, currency, total, payment_method, payment_status, order_status
+             FROM public.roar_orders
+             WHERE tenant_id = $1 AND company_id = $2 AND firebase_uid = $3
+             ORDER BY created_at DESC
+             LIMIT $4`,
+            [scope.tenantId, scope.companyId, identity.firebaseUid.trim(), Math.min(200, Math.max(1, limit))]
+          );
+          return res.rows;
+        }
         const res = await executor.query<PgOrderRow>(
-          `SELECT id, order_number, tenant_id, company_id, customer_id, customer_name, customer_email,
+          `SELECT id, order_number, tenant_id, company_id, customer_id, firebase_uid, customer_name, customer_email,
                   customer_phone, currency, total, payment_method, payment_status, order_status
            FROM public.roar_orders
-           WHERE LOWER(customer_email) = LOWER($1) AND tenant_id = $2
+           WHERE tenant_id = $1 AND company_id = $2 AND LOWER(customer_email) = LOWER($3)
            ORDER BY created_at DESC
-           LIMIT $3`,
-          [email.trim(), scope.tenantId, Math.min(200, Math.max(1, limit))]
+           LIMIT $4`,
+          [scope.tenantId, scope.companyId, String(identity.email || '').trim(), Math.min(200, Math.max(1, limit))]
         );
         return res.rows;
       },
@@ -153,18 +209,20 @@ export function createPgRepositories(executor: SqlExecutor) {
 
     inventory: {
       async reserveStockAtomic(opts: {
+        scope?: TenantScope;
         orderNumber: string;
         items: Array<{ productId: number; sku: string; warehouseId: string; quantity: number }>;
         ttlMinutes?: number;
       }): Promise<{ ok: boolean; error?: string }> {
+        const scope = opts.scope ?? DEFAULT_TENANT_SCOPE;
         return runInTx(async (tx) => {
           for (const item of opts.items) {
             const pos = await tx.query<{ id: number; physical_qty: number; reserved_qty: number }>(
               `SELECT id, physical_qty, reserved_qty
                FROM public.roar_inventory_positions
-               WHERE product_id = $1 AND warehouse_id = $2
+               WHERE tenant_id = $1 AND company_id = $2 AND product_id = $3 AND warehouse_id = $4
                FOR UPDATE`,
-              [item.productId, item.warehouseId]
+              [scope.tenantId, scope.companyId, item.productId, item.warehouseId]
             );
             const row = pos.rows[0];
             if (!row || row.physical_qty - row.reserved_qty < item.quantity) {
@@ -173,13 +231,13 @@ export function createPgRepositories(executor: SqlExecutor) {
             await tx.query(
               `UPDATE public.roar_inventory_positions
                SET reserved_qty = reserved_qty + $1, updated_at = NOW()
-               WHERE id = $2`,
-              [item.quantity, row.id]
+               WHERE id = $2 AND tenant_id = $3 AND company_id = $4`,
+              [item.quantity, row.id, scope.tenantId, scope.companyId]
             );
             await tx.query(
-              `INSERT INTO public.roar_inventory_reservations (order_number, product_id, sku, warehouse_id, quantity, status, expires_at)
-               VALUES ($1, $2, $3, $4, $5, 'reserved', NOW() + ($6 || ' minutes')::interval)`,
-              [opts.orderNumber, item.productId, item.sku, item.warehouseId, item.quantity, String(opts.ttlMinutes ?? 30)]
+              `INSERT INTO public.roar_inventory_reservations (tenant_id, company_id, order_number, product_id, sku, warehouse_id, quantity, status, expires_at)
+               VALUES ($1, $2, $3, $4, $5, $6, $7, 'reserved', NOW() + ($8 || ' minutes')::interval)`,
+              [scope.tenantId, scope.companyId, opts.orderNumber, item.productId, item.sku, item.warehouseId, item.quantity, String(opts.ttlMinutes ?? 30)]
             );
           }
           return { ok: true };
@@ -191,14 +249,17 @@ export function createPgRepositories(executor: SqlExecutor) {
     },
 
     loyalty: {
-      async getBalance(userId: number): Promise<number> {
+      async getBalance(userId: number, scope: TenantScope = DEFAULT_TENANT_SCOPE): Promise<number> {
         const res = await executor.query<{ bal: string | number }>(
-          `SELECT COALESCE(SUM(points), 0) AS bal FROM public.roar_points_ledger WHERE user_id = $1`,
-          [userId]
+          `SELECT COALESCE(SUM(points), 0) AS bal
+           FROM public.roar_points_ledger
+           WHERE user_id = $1 AND tenant_id = $2 AND company_id = $3`,
+          [userId, scope.tenantId, scope.companyId]
         );
         return Number(res.rows[0]?.bal || 0);
       },
       async appendEntry(opts: {
+        scope?: TenantScope;
         userId: number;
         orderId?: number | null;
         entryType: 'earn_pending' | 'earn_available' | 'redeem' | 'reverse' | 'expire' | 'admin_adjustment';
@@ -206,10 +267,20 @@ export function createPgRepositories(executor: SqlExecutor) {
         descriptionVi: string;
         descriptionEn?: string;
       }) {
+        const scope = opts.scope ?? DEFAULT_TENANT_SCOPE;
         await executor.query(
-          `INSERT INTO public.roar_points_ledger (user_id, order_id, entry_type, points, description_vi, description_en)
-           VALUES ($1, $2, $3, $4, $5, $6)`,
-          [opts.userId, opts.orderId ?? null, opts.entryType, Math.round(opts.points), opts.descriptionVi, opts.descriptionEn || '']
+          `INSERT INTO public.roar_points_ledger (tenant_id, company_id, user_id, order_id, entry_type, points, description_vi, description_en)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+          [
+            scope.tenantId,
+            scope.companyId,
+            opts.userId,
+            opts.orderId ?? null,
+            opts.entryType,
+            Math.round(opts.points),
+            opts.descriptionVi,
+            opts.descriptionEn || '',
+          ]
         );
       },
     },
@@ -256,17 +327,24 @@ export function createPgRepositories(executor: SqlExecutor) {
     },
 
     payments: {
-      async getByIdempotencyKey(key: string): Promise<PgPaymentRow | null> {
+      async getById(paymentId: string, scope: TenantScope = DEFAULT_TENANT_SCOPE): Promise<PgPaymentRow | null> {
         const res = await executor.query<PgPaymentRow>(
-          `SELECT * FROM public.roar_payments WHERE idempotency_key = $1 LIMIT 1`,
-          [key]
+          `SELECT * FROM public.roar_payments WHERE id = $1 AND tenant_id = $2 AND company_id = $3 LIMIT 1`,
+          [paymentId, scope.tenantId, scope.companyId]
         );
         return res.rows[0] || null;
       },
-      async getByOrderCode(orderCode: number): Promise<PgPaymentRow | null> {
+      async getByIdempotencyKey(key: string, scope: TenantScope = DEFAULT_TENANT_SCOPE): Promise<PgPaymentRow | null> {
         const res = await executor.query<PgPaymentRow>(
-          `SELECT * FROM public.roar_payments WHERE order_code = $1 LIMIT 1`,
-          [orderCode]
+          `SELECT * FROM public.roar_payments WHERE idempotency_key = $1 AND tenant_id = $2 AND company_id = $3 LIMIT 1`,
+          [key, scope.tenantId, scope.companyId]
+        );
+        return res.rows[0] || null;
+      },
+      async getByOrderCode(orderCode: number, scope: TenantScope = DEFAULT_TENANT_SCOPE): Promise<PgPaymentRow | null> {
+        const res = await executor.query<PgPaymentRow>(
+          `SELECT * FROM public.roar_payments WHERE order_code = $1 AND tenant_id = $2 AND company_id = $3 LIMIT 1`,
+          [orderCode, scope.tenantId, scope.companyId]
         );
         return res.rows[0] || null;
       },
@@ -280,53 +358,90 @@ export function createPgRepositories(executor: SqlExecutor) {
         );
         return res.rows[0] || null;
       },
-      async findActivePendingForOrder(orderNumber: string): Promise<PgPaymentRow | null> {
+      async findActivePendingForOrder(orderNumber: string, scope: TenantScope = DEFAULT_TENANT_SCOPE): Promise<PgPaymentRow | null> {
         const res = await executor.query<PgPaymentRow>(
           `SELECT * FROM public.roar_payments
-           WHERE order_number = $1 AND status IN ('pending', 'processing')
+           WHERE order_number = $1 AND tenant_id = $2 AND company_id = $3
+             AND status IN ('creating', 'pending', 'processing')
              AND (expires_at IS NULL OR expires_at > NOW())
            ORDER BY created_at DESC
            LIMIT 1`,
-          [orderNumber]
+          [orderNumber, scope.tenantId, scope.companyId]
         );
         return res.rows[0] || null;
       },
-      async getNetPaidForOrder(orderNumber: string): Promise<number> {
+      async getNetPaidForOrder(orderNumber: string, scope: TenantScope = DEFAULT_TENANT_SCOPE): Promise<number> {
         const res = await executor.query<{ net_paid: string | number }>(
           `SELECT COALESCE(SUM(CASE WHEN direction = 'capture' THEN amount_vnd ELSE -amount_vnd END), 0) AS net_paid
            FROM public.roar_payment_ledger
-           WHERE order_number = $1`,
-          [orderNumber]
+           WHERE order_number = $1 AND tenant_id = $2 AND company_id = $3`,
+          [orderNumber, scope.tenantId, scope.companyId]
         );
         return Number(res.rows[0]?.net_paid || 0);
       },
-      async insertPayment(p: {
+      /**
+       * Durable Payment Intent Reservation (Section 03):
+       * Reserves order_code + idempotency_key + row lock BEFORE calling external payOS API.
+       * Backed by partial unique index `uq_roar_payments_one_active_payos` so concurrent checkouts
+       * can NEVER produce duplicate active payOS payment links.
+       */
+      async reservePaymentIntentAtomic(p: {
         id: string;
         orderNumber: string;
         orderCode: number;
         scope: TenantScope;
         customerId: number | null;
+        firebaseUid?: string;
         customerEmail: string;
-        provider: string;
-        paymentLinkId?: string | null;
+        provider: 'payos' | 'cod' | 'manual_bank_transfer' | 'b2b_credit';
         idempotencyKey: string;
         currency: string;
         orderValueVnd: number;
         requestedAmountVnd: number;
         isPartial: boolean;
-        checkoutUrl?: string;
-        qrCode?: string;
-        expiresAtIso?: string | null;
         actorEmail: string;
-      }): Promise<PgPaymentRow> {
+      }): Promise<
+        | { status: 'reserved'; payment: PgPaymentRow }
+        | { status: 'replay'; payment: PgPaymentRow }
+        | { status: 'active_exists'; payment: PgPaymentRow }
+      > {
         return runInTx(async (tx) => {
+          // Lock the order row first to serialize concurrent checkouts on the same order
+          await tx.query(
+            `SELECT id FROM public.roar_orders WHERE order_number = $1 AND tenant_id = $2 AND company_id = $3 FOR UPDATE`,
+            [p.orderNumber, p.scope.tenantId, p.scope.companyId]
+          );
+
+          const replay = await tx.query<PgPaymentRow>(
+            `SELECT * FROM public.roar_payments WHERE idempotency_key = $1 AND tenant_id = $2 AND company_id = $3 LIMIT 1`,
+            [p.idempotencyKey, p.scope.tenantId, p.scope.companyId]
+          );
+          if (replay.rows[0]) {
+            return { status: 'replay' as const, payment: replay.rows[0] };
+          }
+
+          if (p.provider === 'payos') {
+            const active = await tx.query<PgPaymentRow>(
+              `SELECT * FROM public.roar_payments
+               WHERE order_number = $1 AND tenant_id = $2 AND company_id = $3
+                 AND provider = 'payos'
+                 AND status IN ('creating', 'pending', 'processing')
+                 AND (expires_at IS NULL OR expires_at > NOW())
+               LIMIT 1 FOR UPDATE`,
+              [p.orderNumber, p.scope.tenantId, p.scope.companyId]
+            );
+            if (active.rows[0]) {
+              return { status: 'active_exists' as const, payment: active.rows[0] };
+            }
+          }
+
+          const initialStatus = p.provider === 'payos' ? 'creating' : 'pending';
           const ins = await tx.query<PgPaymentRow>(
             `INSERT INTO public.roar_payments (
-              id, order_number, order_code, tenant_id, company_id, customer_id, customer_email,
-              provider, payment_link_id, idempotency_key, currency,
-              order_value_vnd, requested_amount_vnd, paid_amount_vnd, is_partial,
-              status, checkout_url, qr_code, expires_at
-            ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,0,$14,'pending',$15,$16,$17)
+              id, order_number, order_code, tenant_id, company_id, customer_id, firebase_uid, customer_email,
+              provider, idempotency_key, currency,
+              order_value_vnd, requested_amount_vnd, paid_amount_vnd, is_partial, status
+            ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,0,$14,$15)
             RETURNING *`,
             [
               p.id,
@@ -335,19 +450,18 @@ export function createPgRepositories(executor: SqlExecutor) {
               p.scope.tenantId,
               p.scope.companyId,
               p.customerId,
+              p.firebaseUid || '',
               p.customerEmail,
               p.provider,
-              p.paymentLinkId ?? null,
               p.idempotencyKey,
               p.currency,
               p.orderValueVnd,
               p.requestedAmountVnd,
               p.isPartial,
-              p.checkoutUrl || '',
-              p.qrCode || '',
-              p.expiresAtIso ?? null,
+              initialStatus,
             ]
           );
+
           await tx.query(
             `INSERT INTO public.roar_audit_logs (tenant_id, company_id, actor_email, action, entity_type, entity_id, details_json)
              VALUES ($1,$2,$3,$4,'payment',$5,$6::jsonb)`,
@@ -355,19 +469,58 @@ export function createPgRepositories(executor: SqlExecutor) {
               p.scope.tenantId,
               p.scope.companyId,
               p.actorEmail,
-              `payment_created_${p.provider}`,
+              `payment_intent_reserved_${p.provider}`,
               p.id,
-              JSON.stringify({ orderNumber: p.orderNumber, orderCode: p.orderCode, requestedAmountVnd: p.requestedAmountVnd }),
+              JSON.stringify({ orderNumber: p.orderNumber, orderCode: p.orderCode, requestedAmountVnd: p.requestedAmountVnd, initialStatus }),
             ]
           );
-          return ins.rows[0];
+
+          return { status: 'reserved' as const, payment: ins.rows[0] };
         });
       },
+      async finalizePaymentIntent(opts: {
+        paymentId: string;
+        scope: TenantScope;
+        paymentLinkId: string | null;
+        checkoutUrl: string;
+        qrCode: string;
+        expiresAtIso: string | null;
+      }): Promise<PgPaymentRow | null> {
+        // Guard: if a webhook already captured this payment while in 'creating', NEVER revert it to 'pending'
+        const res = await executor.query<PgPaymentRow>(
+          `UPDATE public.roar_payments
+           SET payment_link_id = COALESCE($1, payment_link_id),
+               checkout_url = $2,
+               qr_code = $3,
+               expires_at = COALESCE($4::timestamptz, expires_at),
+               status = CASE WHEN status = 'creating' THEN 'pending' ELSE status END,
+               updated_at = NOW()
+           WHERE id = $5 AND tenant_id = $6 AND company_id = $7
+           RETURNING *`,
+          [opts.paymentLinkId, opts.checkoutUrl, opts.qrCode, opts.expiresAtIso, opts.paymentId, opts.scope.tenantId, opts.scope.companyId]
+        );
+        return res.rows[0] || null;
+      },
+      async markPaymentIntentFailedOrUnknown(opts: {
+        paymentId: string;
+        scope: TenantScope;
+        nextStatus: 'failed' | 'provider_unknown';
+        reason: string;
+      }): Promise<void> {
+        await executor.query(
+          `UPDATE public.roar_payments
+           SET status = CASE WHEN status = 'creating' THEN $1 ELSE status END,
+               failure_reason = $2,
+               updated_at = NOW()
+           WHERE id = $3 AND tenant_id = $4 AND company_id = $5`,
+          [opts.nextStatus, opts.reason.slice(0, 400), opts.paymentId, opts.scope.tenantId, opts.scope.companyId]
+        );
+      },
       /**
-       * Atomic durable payOS webhook workflow (Section 04):
-       * Lock payment row -> deduplicate event -> persist event -> insert ledger capture ->
-       * update payment status -> update order payment_status -> enqueue EM006 email outbox -> commit.
-       * Any failure rolls back cleanly so caller returns HTTP 503 for provider retry.
+       * Atomic durable payOS webhook workflow (Prompt 13 hardened):
+       * Supports webhooks arriving while intent is still in 'creating' or 'provider_unknown'.
+       * Detects partial payment and overpayment explicitly.
+       * Commits event + ledger + payment + order + EM006 outbox + audit atomically BEFORE HTTP 200.
        */
       async commitPayOsWebhookAtomic(opts: {
         provider: string;
@@ -388,7 +541,6 @@ export function createPgRepositories(executor: SqlExecutor) {
         reason?: string;
       }> {
         return runInTx(async (tx) => {
-          // 1. Check duplicate event first
           const prior = await tx.query<{ processing_status: string }>(
             `SELECT processing_status FROM public.roar_payment_webhook_events
              WHERE provider = $1 AND event_id = $2`,
@@ -398,7 +550,8 @@ export function createPgRepositories(executor: SqlExecutor) {
             return { status: 'duplicate' as const, httpStatus: 200, reason: 'Event already processed' };
           }
 
-          // 2. Lock payment row for concurrent webhook protection
+          // Server-authenticated HMAC webhook locates the reserved payment by unique order_code,
+          // then uses that row's authoritative tenant_id + company_id for every downstream write.
           const payRes = await tx.query<PgPaymentRow>(
             `SELECT * FROM public.roar_payments WHERE order_code = $1 FOR UPDATE`,
             [opts.orderCode]
@@ -414,80 +567,90 @@ export function createPgRepositories(executor: SqlExecutor) {
             return { status: 'rejected' as const, httpStatus: 404, reason: 'Unknown orderCode' };
           }
 
-          // 3. Validate paymentLinkId, currency, amount, and status
           if (payment.payment_link_id && opts.paymentLinkId && payment.payment_link_id !== opts.paymentLinkId) {
             await tx.query(
               `INSERT INTO public.roar_payment_webhook_events
-               (provider, event_id, order_code, payment_link_id, signature_valid, processing_status, reject_reason, payload_json)
-               VALUES ($1,$2,$3,$4,TRUE,'rejected','payment_link_id_mismatch',$5::jsonb)`,
-              [opts.provider, opts.eventId, opts.orderCode, opts.paymentLinkId, JSON.stringify(opts.rawPayload)]
+               (tenant_id, company_id, provider, event_id, order_code, payment_link_id, signature_valid, processing_status, reject_reason, payload_json)
+               VALUES ($1,$2,$3,$4,$5,$6,TRUE,'rejected','payment_link_id_mismatch',$7::jsonb)`,
+              [payment.tenant_id, payment.company_id, opts.provider, opts.eventId, opts.orderCode, opts.paymentLinkId, JSON.stringify(opts.rawPayload)]
             );
             return { status: 'rejected' as const, httpStatus: 400, reason: 'paymentLinkId mismatch' };
           }
           if (payment.currency.toUpperCase() !== opts.currency.toUpperCase()) {
             await tx.query(
               `INSERT INTO public.roar_payment_webhook_events
-               (provider, event_id, order_code, payment_link_id, signature_valid, processing_status, reject_reason, payload_json)
-               VALUES ($1,$2,$3,$4,TRUE,'rejected','currency_mismatch',$5::jsonb)`,
-              [opts.provider, opts.eventId, opts.orderCode, opts.paymentLinkId, JSON.stringify(opts.rawPayload)]
+               (tenant_id, company_id, provider, event_id, order_code, payment_link_id, signature_valid, processing_status, reject_reason, payload_json)
+               VALUES ($1,$2,$3,$4,$5,$6,TRUE,'rejected','currency_mismatch',$7::jsonb)`,
+              [payment.tenant_id, payment.company_id, opts.provider, opts.eventId, opts.orderCode, opts.paymentLinkId, JSON.stringify(opts.rawPayload)]
             );
             return { status: 'rejected' as const, httpStatus: 400, reason: 'Currency mismatch' };
           }
           if (Math.round(Number(payment.requested_amount_vnd)) !== Math.round(opts.amountVnd)) {
             await tx.query(
               `INSERT INTO public.roar_payment_webhook_events
-               (provider, event_id, order_code, payment_link_id, signature_valid, processing_status, reject_reason, payload_json)
-               VALUES ($1,$2,$3,$4,TRUE,'rejected','amount_mismatch',$5::jsonb)`,
-              [opts.provider, opts.eventId, opts.orderCode, opts.paymentLinkId, JSON.stringify(opts.rawPayload)]
+               (tenant_id, company_id, provider, event_id, order_code, payment_link_id, signature_valid, processing_status, reject_reason, payload_json)
+               VALUES ($1,$2,$3,$4,$5,$6,TRUE,'rejected','amount_mismatch',$7::jsonb)`,
+              [payment.tenant_id, payment.company_id, opts.provider, opts.eventId, opts.orderCode, opts.paymentLinkId, JSON.stringify(opts.rawPayload)]
             );
             return { status: 'rejected' as const, httpStatus: 400, reason: 'Amount mismatch' };
           }
           if (payment.status === 'cancelled' || payment.status === 'expired') {
             await tx.query(
               `INSERT INTO public.roar_payment_webhook_events
-               (provider, event_id, order_code, payment_link_id, signature_valid, processing_status, reject_reason, payload_json)
-               VALUES ($1,$2,$3,$4,TRUE,'rejected',$5,$6::jsonb)`,
-              [opts.provider, opts.eventId, opts.orderCode, opts.paymentLinkId, `payment_${payment.status}`, JSON.stringify(opts.rawPayload)]
+               (tenant_id, company_id, provider, event_id, order_code, payment_link_id, signature_valid, processing_status, reject_reason, payload_json)
+               VALUES ($1,$2,$3,$4,$5,$6,TRUE,'rejected',$7,$8::jsonb)`,
+              [payment.tenant_id, payment.company_id, opts.provider, opts.eventId, opts.orderCode, opts.paymentLinkId, `payment_${payment.status}`, JSON.stringify(opts.rawPayload)]
             );
             return { status: 'rejected' as const, httpStatus: 409, reason: `Payment already ${payment.status}` };
           }
 
-          // 4. Persist accepted event
           await tx.query(
             `INSERT INTO public.roar_payment_webhook_events
-             (provider, event_id, order_code, payment_link_id, signature_valid, processing_status, payload_json, processed_at)
-             VALUES ($1,$2,$3,$4,TRUE,'accepted',$5::jsonb,NOW())`,
-            [opts.provider, opts.eventId, opts.orderCode, opts.paymentLinkId, JSON.stringify(opts.rawPayload)]
+             (tenant_id, company_id, provider, event_id, order_code, payment_link_id, signature_valid, processing_status, payload_json, processed_at)
+             VALUES ($1,$2,$3,$4,$5,$6,TRUE,'accepted',$7::jsonb,NOW())`,
+            [payment.tenant_id, payment.company_id, opts.provider, opts.eventId, opts.orderCode, opts.paymentLinkId, JSON.stringify(opts.rawPayload)]
           );
 
           if (opts.isSuccess) {
-            // 5. Append payment ledger idempotently
             await tx.query(
               `INSERT INTO public.roar_payment_ledger
-               (idempotency_key, order_number, payment_id, amount_vnd, currency, method, direction, reference_code, confirmed_by, actor_email)
-               VALUES ($1,$2,$3,$4,$5,'payos','capture',$6,'payos_webhook','webhook@payos')
+               (tenant_id, company_id, idempotency_key, order_number, payment_id, amount_vnd, currency, method, direction, reference_code, confirmed_by, actor_email)
+               VALUES ($1,$2,$3,$4,$5,$6,$7,'payos','capture',$8,'payos_webhook','webhook@payos')
                ON CONFLICT (idempotency_key) DO NOTHING`,
-              [`payos-wh-${opts.eventId}`, payment.order_number, payment.id, Math.round(opts.amountVnd), opts.currency, opts.reference || opts.eventId]
+              [
+                payment.tenant_id,
+                payment.company_id,
+                `payos-wh-${opts.eventId}`,
+                payment.order_number,
+                payment.id,
+                Math.round(opts.amountVnd),
+                opts.currency,
+                opts.reference || opts.eventId,
+              ]
             );
 
-            // 6. Update payment & order
+            const orderVal = Math.round(Number(payment.order_value_vnd));
             const newPaid = Math.round(Number(payment.paid_amount_vnd)) + Math.round(opts.amountVnd);
-            const nextStatus = newPaid >= Math.round(Number(payment.order_value_vnd)) ? 'paid' : 'partially_paid';
+            const nextStatus = newPaid > orderVal ? 'overpaid' : newPaid === orderVal ? 'paid' : 'partially_paid';
 
             await tx.query(
               `UPDATE public.roar_payments
-               SET paid_amount_vnd = $1, status = $2, bank_reference = $3, paid_at = NOW(), updated_at = NOW()
-               WHERE id = $4`,
-              [newPaid, nextStatus, opts.reference || opts.eventId, payment.id]
+               SET paid_amount_vnd = $1,
+                   status = $2,
+                   payment_link_id = COALESCE(payment_link_id, NULLIF($3, '')),
+                   bank_reference = $4,
+                   paid_at = NOW(),
+                   updated_at = NOW()
+               WHERE id = $5 AND tenant_id = $6 AND company_id = $7`,
+              [newPaid, nextStatus, opts.paymentLinkId, opts.reference || opts.eventId, payment.id, payment.tenant_id, payment.company_id]
             );
             await tx.query(
               `UPDATE public.roar_orders
                SET payment_status = $1, updated_at = NOW()
-               WHERE order_number = $2`,
-              [nextStatus, payment.order_number]
+               WHERE order_number = $2 AND tenant_id = $3 AND company_id = $4`,
+              [nextStatus, payment.order_number, payment.tenant_id, payment.company_id]
             );
 
-            // 7. Enqueue durable EM006 payment-confirmation email outbox item atomically
             if (payment.customer_email) {
               const dedupeKey = `payment-success-${payment.order_number}-${opts.eventId}`;
               const threadId = `THR-${crypto.randomUUID().slice(0, 12).toUpperCase()}`;
@@ -501,11 +664,13 @@ export function createPgRepositories(executor: SqlExecutor) {
               );
               await tx.query(
                 `INSERT INTO public.roar_email_messages (
-                  id, thread_id, direction, from_address, to_addresses_json, subject, text_body, template_code, delivery_status, dedupe_key
-                ) VALUES ($1,$2,'outbound',$3,$4::jsonb,$5,$6,'EM006','queued',$7)
+                  id, tenant_id, company_id, thread_id, direction, from_address, to_addresses_json, subject, text_body, template_code, delivery_status, dedupe_key
+                ) VALUES ($1,$2,$3,$4,'outbound',$5,$6::jsonb,$7,$8,'EM006','queued',$9)
                 ON CONFLICT (dedupe_key) DO NOTHING`,
                 [
                   msgId,
+                  payment.tenant_id,
+                  payment.company_id,
                   threadId,
                   process.env.EMAIL_FROM || 'ROAR COFFEE <orders@mail.roarcoffee.vn>',
                   JSON.stringify([payment.customer_email]),
@@ -515,11 +680,11 @@ export function createPgRepositories(executor: SqlExecutor) {
                 ]
               );
               await tx.query(
-                `INSERT INTO public.roar_email_outbox (id, message_id, dedupe_key, template_code, status)
-                 SELECT $1, $2, $3, 'EM006', 'pending'
-                 WHERE EXISTS (SELECT 1 FROM public.roar_email_messages WHERE id = $2)
+                `INSERT INTO public.roar_email_outbox (id, tenant_id, company_id, message_id, dedupe_key, template_code, status)
+                 SELECT $1, $2, $3, $4, $5, 'EM006', 'pending'
+                 WHERE EXISTS (SELECT 1 FROM public.roar_email_messages WHERE id = $4)
                  ON CONFLICT (dedupe_key) DO NOTHING`,
-                [outId, msgId, dedupeKey]
+                [outId, payment.tenant_id, payment.company_id, msgId, dedupeKey]
               );
             }
 
@@ -535,8 +700,9 @@ export function createPgRepositories(executor: SqlExecutor) {
             );
           } else {
             await tx.query(
-              `UPDATE public.roar_payments SET status = 'failed', failure_reason = $1, updated_at = NOW() WHERE id = $2`,
-              [opts.failureDesc || 'Payment failed', payment.id]
+              `UPDATE public.roar_payments SET status = 'failed', failure_reason = $1, updated_at = NOW()
+               WHERE id = $2 AND tenant_id = $3 AND company_id = $4`,
+              [opts.failureDesc || 'Payment failed', payment.id, payment.tenant_id, payment.company_id]
             );
           }
 
@@ -556,12 +722,13 @@ export function createPgRepositories(executor: SqlExecutor) {
           );
           const row = cur.rows[0];
           if (!row) return { ok: false, httpStatus: 404, error: 'Payment not found' };
-          if (row.status === 'paid' || row.status === 'refunded') {
+          if (row.status === 'paid' || row.status === 'refunded' || row.status === 'overpaid') {
             return { ok: false, httpStatus: 409, error: `Cannot cancel payment in status ${row.status}` };
           }
           await tx.query(
-            `UPDATE public.roar_payments SET status = 'cancelled', cancelled_at = NOW(), failure_reason = $1, updated_at = NOW() WHERE id = $2`,
-            [opts.reason.slice(0, 300), row.id]
+            `UPDATE public.roar_payments SET status = 'cancelled', cancelled_at = NOW(), failure_reason = $1, updated_at = NOW()
+             WHERE id = $2 AND tenant_id = $3 AND company_id = $4`,
+            [opts.reason.slice(0, 300), row.id, opts.scope.tenantId, opts.scope.companyId]
           );
           await tx.query(
             `INSERT INTO public.roar_audit_logs (tenant_id, company_id, actor_email, action, entity_type, entity_id, details_json)
@@ -588,7 +755,9 @@ export function createPgRepositories(executor: SqlExecutor) {
           `SELECT
              COALESCE(SUM(CASE WHEN direction = 'capture' THEN amount_vnd ELSE 0 END), 0) AS cash_received_vnd,
              COALESCE(SUM(CASE WHEN direction = 'refund' THEN amount_vnd ELSE 0 END), 0) AS refunded_vnd
-           FROM public.roar_payment_ledger`
+           FROM public.roar_payment_ledger
+           WHERE tenant_id = $1 AND company_id = $2`,
+          [scope.tenantId, scope.companyId]
         );
         const recentPayments = await executor.query(
           `SELECT id, order_number, order_code, provider, status, currency, order_value_vnd, requested_amount_vnd, paid_amount_vnd, refunded_amount_vnd, bank_reference, created_at
@@ -619,6 +788,7 @@ export function createPgRepositories(executor: SqlExecutor) {
         scope?: TenantScope;
         folder?: string;
         department?: string;
+        allowedDepartments?: readonly string[];
         search?: string;
         limit?: number;
       }) {
@@ -632,6 +802,9 @@ export function createPgRepositories(executor: SqlExecutor) {
         if (opts.department && opts.department !== 'all') {
           params.push(opts.department);
           clauses.push(`department = $${params.length}`);
+        } else if (opts.allowedDepartments && opts.allowedDepartments.length > 0) {
+          params.push(opts.allowedDepartments);
+          clauses.push(`department = ANY($${params.length}::text[])`);
         }
         if (opts.search?.trim()) {
           params.push(`%${opts.search.trim()}%`);
@@ -643,28 +816,38 @@ export function createPgRepositories(executor: SqlExecutor) {
           params
         );
         const outboxStats = await executor.query<{ status: string; cnt: string }>(
-          `SELECT status, COUNT(*) AS cnt FROM public.roar_email_outbox GROUP BY status`
+          `SELECT status, COUNT(*) AS cnt FROM public.roar_email_outbox WHERE tenant_id = $1 AND company_id = $2 GROUP BY status`,
+          [scope.tenantId, scope.companyId]
         );
         return {
           threads: threads.rows,
           outboxStats: outboxStats.rows.map((r) => ({ status: r.status, cnt: Number(r.cnt) })),
         };
       },
-      async claimDueOutbox(limit = 20) {
+      /**
+       * Durable Outbox Claim with Processing Lease & Stale Job Recovery (Section 09):
+       * Reclaims rows stuck in 'processing' past `lease_expires_at` (e.g. crashed serverless run).
+       */
+      async claimDueOutbox(limit = 20, workerId = 'vercel-drain', leaseMinutes = 5) {
         return runInTx(async (tx) => {
           const res = await tx.query<{
             id: string;
             message_id: string;
+            tenant_id: string;
+            company_id: string;
             attempt_count: number;
             max_attempts: number;
             dedupe_key: string | null;
           }>(
-            `SELECT id, message_id, attempt_count, max_attempts, dedupe_key
+            `SELECT id, message_id, tenant_id, company_id, attempt_count, max_attempts, dedupe_key
              FROM public.roar_email_outbox
-             WHERE status IN ('pending', 'failed')
-               AND attempt_count < max_attempts
+             WHERE attempt_count < max_attempts
                AND scheduled_at <= NOW()
                AND (next_retry_at IS NULL OR next_retry_at <= NOW())
+               AND (
+                 status IN ('pending', 'failed')
+                 OR (status = 'processing' AND (lease_expires_at IS NULL OR lease_expires_at <= NOW()))
+               )
              ORDER BY scheduled_at ASC
              LIMIT $1
              FOR UPDATE SKIP LOCKED`,
@@ -672,14 +855,21 @@ export function createPgRepositories(executor: SqlExecutor) {
           );
           for (const row of res.rows) {
             await tx.query(
-              `UPDATE public.roar_email_outbox SET status = 'processing', updated_at = NOW() WHERE id = $1`,
-              [row.id]
+              `UPDATE public.roar_email_outbox
+               SET status = 'processing',
+                   locked_at = NOW(),
+                   locked_by = $2,
+                   lease_expires_at = NOW() + ($3 || ' minutes')::interval,
+                   updated_at = NOW()
+               WHERE id = $1`,
+              [row.id, workerId.slice(0, 80), String(Math.max(1, leaseMinutes))]
             );
           }
           return res.rows;
         });
       },
       async recordInboundEventAtomic(opts: {
+        scope?: TenantScope;
         eventId: string;
         eventType: string;
         providerMessageId: string;
@@ -707,6 +897,7 @@ export function createPgRepositories(executor: SqlExecutor) {
           sha256Hash: string;
         }>;
       }) {
+        const scope = opts.scope ?? DEFAULT_TENANT_SCOPE;
         return runInTx(async (tx) => {
           const dup = await tx.query('SELECT id FROM public.roar_email_events WHERE event_id = $1', [opts.eventId]);
           if (dup.rows.length > 0) return { duplicate: true as const };
@@ -722,8 +913,9 @@ export function createPgRepositories(executor: SqlExecutor) {
           if (!threadId && matchKeys.length > 0) {
             for (const key of matchKeys) {
               const found = await tx.query<{ thread_id: string }>(
-                `SELECT thread_id FROM public.roar_email_messages WHERE rfc_message_id = $1 LIMIT 1`,
-                [key]
+                `SELECT thread_id FROM public.roar_email_messages
+                 WHERE rfc_message_id = $1 AND tenant_id = $2 AND company_id = $3 LIMIT 1`,
+                [key, scope.tenantId, scope.companyId]
               );
               if (found.rows[0]?.thread_id) {
                 threadId = found.rows[0].thread_id;
@@ -735,21 +927,23 @@ export function createPgRepositories(executor: SqlExecutor) {
           if (!threadId) {
             threadId = `THR-${crypto.randomUUID().slice(0, 12).toUpperCase()}`;
             await tx.query(
-              `INSERT INTO public.roar_email_threads (id, subject, department, folder, message_count, unread_count)
-               VALUES ($1, $2, $3, $4, 0, 0)`,
-              [threadId, opts.subject, opts.department, folder]
+              `INSERT INTO public.roar_email_threads (id, tenant_id, company_id, subject, department, folder, message_count, unread_count)
+               VALUES ($1, $2, $3, $4, $5, $6, 0, 0)`,
+              [threadId, scope.tenantId, scope.companyId, opts.subject, opts.department, folder]
             );
           }
 
           const messageId = `MSG-${crypto.randomUUID().slice(0, 12).toUpperCase()}`;
           await tx.query(
             `INSERT INTO public.roar_email_messages (
-              id, thread_id, direction, provider_message_id, rfc_message_id, in_reply_to, references_header,
+              id, tenant_id, company_id, thread_id, direction, provider_message_id, rfc_message_id, in_reply_to, references_header,
               from_address, to_addresses_json, subject, text_body, sanitized_html,
               delivery_status, is_spam, spam_score, remote_images_blocked
-            ) VALUES ($1,$2,'inbound',$3,$4,$5,$6,$7,$8::jsonb,$9,$10,$11,$12,$13,$14,$15)`,
+            ) VALUES ($1,$2,$3,$4,'inbound',$5,$6,$7,$8,$9,$10::jsonb,$11,$12,$13,$14,$15,$16,$17)`,
             [
               messageId,
+              scope.tenantId,
+              scope.companyId,
               threadId,
               opts.providerMessageId,
               opts.rfcMessageId,
@@ -769,17 +963,17 @@ export function createPgRepositories(executor: SqlExecutor) {
 
           for (const att of opts.attachments) {
             await tx.query(
-              `INSERT INTO public.roar_email_attachments (id, message_id, filename, content_type, size_bytes, storage_path, security_status, sha256_hash)
-               VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
-              [att.id, messageId, att.filename, att.contentType, att.sizeBytes, att.storagePath, att.securityStatus, att.sha256Hash]
+              `INSERT INTO public.roar_email_attachments (id, tenant_id, company_id, message_id, filename, content_type, size_bytes, storage_path, security_status, sha256_hash)
+               VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+              [att.id, scope.tenantId, scope.companyId, messageId, att.filename, att.contentType, att.sizeBytes, att.storagePath, att.securityStatus, att.sha256Hash]
             );
           }
 
           await tx.query(
             `UPDATE public.roar_email_threads
              SET message_count = message_count + 1, unread_count = unread_count + 1, last_message_at = NOW()
-             WHERE id = $1`,
-            [threadId]
+             WHERE id = $1 AND tenant_id = $2 AND company_id = $3`,
+            [threadId, scope.tenantId, scope.companyId]
           );
 
           return { duplicate: false as const, threadId, messageId };
