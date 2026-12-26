@@ -180,6 +180,270 @@ export function createPgRepositories(executor: SqlExecutor) {
       },
     },
 
+    checkout: {
+      /**
+       * Unified Atomic PostgreSQL Checkout (Prompt 14 Sec 05):
+       * Commits customer mapping + order + order items + inventory reservation
+       * + initial payment intent + EM004 email outbox + audit log in ONE transaction.
+       * Server-side pricing ONLY — never trusts client totals.
+       */
+      async createOrderAtomic(opts: {
+        scope?: TenantScope;
+        idempotencyKey: string;
+        requestHash: string;
+        orderNumber: string;
+        orderCode: number;
+        paymentId: string;
+        firebaseUid: string;
+        customerEmail: string;
+        customerName: string;
+        customerPhone: string;
+        shippingAddress: string;
+        currency: string;
+        paymentMethod: 'payos' | 'cod' | 'manual_bank_transfer' | 'b2b_credit';
+        warehouseId?: string;
+        shippingFeeVnd?: number;
+        discountAmountVnd?: number;
+        notes?: string;
+        items: Array<{ productId: number; sku: string; variantLabel?: string; quantity: number }>;
+      }) {
+        const scope = opts.scope ?? DEFAULT_TENANT_SCOPE;
+        const warehouseId = opts.warehouseId || 'wh-main';
+        return runInTx(async (tx) => {
+          const prior = await tx.query<{ response_json: Record<string, unknown> }>(
+            `SELECT response_json FROM public.roar_order_idempotency WHERE idempotency_key = $1`,
+            [opts.idempotencyKey]
+          );
+          if (prior.rows[0]) {
+            return { ok: true as const, idempotentReplay: true as const, ...(prior.rows[0].response_json || {}) };
+          }
+
+          // Resolve or upsert customer mapping tied to verified Firebase UID
+          let customerId: number | null = null;
+          if (opts.firebaseUid) {
+            const byUid = await tx.query<{ id: number }>(
+              `SELECT id FROM public.roar_customers WHERE firebase_uid = $1 AND tenant_id = $2 AND company_id = $3 LIMIT 1`,
+              [opts.firebaseUid, scope.tenantId, scope.companyId]
+            );
+            if (byUid.rows[0]) customerId = Number(byUid.rows[0].id);
+          }
+          if (!customerId) {
+            const byEmail = await tx.query<{ id: number }>(
+              `SELECT id FROM public.roar_customers WHERE LOWER(email) = LOWER($1) AND tenant_id = $2 AND company_id = $3 LIMIT 1`,
+              [opts.customerEmail, scope.tenantId, scope.companyId]
+            );
+            if (byEmail.rows[0]) {
+              customerId = Number(byEmail.rows[0].id);
+              if (opts.firebaseUid) {
+                await tx.query(
+                  `UPDATE public.roar_customers SET firebase_uid = COALESCE(NULLIF(firebase_uid, ''), $1), updated_at = NOW() WHERE id = $2`,
+                  [opts.firebaseUid, customerId]
+                );
+              }
+            }
+          }
+
+          let subtotal = 0;
+          const resolvedItems: Array<{
+            productId: number;
+            sku: string;
+            nameVi: string;
+            nameEn: string;
+            variantLabel: string;
+            quantity: number;
+            unitPriceVnd: number;
+            lineTotalVnd: number;
+          }> = [];
+
+          for (const reqItem of opts.items) {
+            const qty = Math.max(1, Math.round(Number(reqItem.quantity || 1)));
+            const prodRes = await tx.query<{
+              id: number;
+              sku: string;
+              name_vi: string;
+              name_en: string;
+              price_vnd: string | number;
+              status: string;
+            }>(
+              `SELECT id, sku, name_vi, name_en, price_vnd, status
+               FROM public.roar_products WHERE id = $1 LIMIT 1`,
+              [reqItem.productId]
+            );
+            const prod = prodRes.rows[0];
+            if (!prod || prod.status !== 'active') {
+              throw new Error(`Product ${reqItem.productId} is unavailable for commercial checkout.`);
+            }
+            const unitPriceVnd = Math.round(Number(prod.price_vnd));
+            const lineTotalVnd = unitPriceVnd * qty;
+            subtotal += lineTotalVnd;
+
+            // Lock and reserve warehouse stock atomically
+            const posRes = await tx.query<{ id: number; physical_qty: number; reserved_qty: number }>(
+              `SELECT id, physical_qty, reserved_qty
+               FROM public.roar_inventory_positions
+               WHERE tenant_id = $1 AND company_id = $2 AND product_id = $3 AND warehouse_id = $4
+               FOR UPDATE`,
+              [scope.tenantId, scope.companyId, prod.id, warehouseId]
+            );
+            const pos = posRes.rows[0];
+            if (!pos || Number(pos.physical_qty) - Number(pos.reserved_qty) < qty) {
+              throw new Error(`Insufficient inventory for SKU ${prod.sku} in ${warehouseId}.`);
+            }
+            await tx.query(
+              `UPDATE public.roar_inventory_positions SET reserved_qty = reserved_qty + $1, updated_at = NOW() WHERE id = $2`,
+              [qty, pos.id]
+            );
+
+            resolvedItems.push({
+              productId: Number(prod.id),
+              sku: reqItem.sku || prod.sku,
+              nameVi: prod.name_vi,
+              nameEn: prod.name_en,
+              variantLabel: reqItem.variantLabel || '',
+              quantity: qty,
+              unitPriceVnd,
+              lineTotalVnd,
+            });
+          }
+
+          const shippingFee = Math.max(0, Math.round(opts.shippingFeeVnd ?? 0));
+          const discount = Math.min(subtotal, Math.max(0, Math.round(opts.discountAmountVnd ?? 0)));
+          const total = Math.max(0, subtotal - discount + shippingFee);
+          const orderId = Date.now() * 100 + crypto.randomInt(0, 99);
+
+          await tx.query(
+            `INSERT INTO public.roar_orders (
+              id, order_number, tenant_id, company_id, customer_id, firebase_uid,
+              customer_name, customer_email, customer_phone, shipping_address,
+              currency, subtotal, discount_amount, shipping_fee, total,
+              payment_method, payment_status, order_status, notes
+            ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,'awaiting_payment','Pending',$17)`,
+            [
+              orderId,
+              opts.orderNumber,
+              scope.tenantId,
+              scope.companyId,
+              customerId,
+              opts.firebaseUid || '',
+              opts.customerName,
+              opts.customerEmail,
+              opts.customerPhone,
+              opts.shippingAddress,
+              opts.currency || 'VND',
+              subtotal,
+              discount,
+              shippingFee,
+              total,
+              opts.paymentMethod,
+              opts.notes || '',
+            ]
+          );
+
+          for (const item of resolvedItems) {
+            await tx.query(
+              `INSERT INTO public.roar_order_items (
+                order_id, product_id, sku, product_name_vi, product_name_en, variant_label, quantity, unit_price_vnd, line_total_vnd
+              ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+              [orderId, item.productId, item.sku, item.nameVi, item.nameEn, item.variantLabel, item.quantity, item.unitPriceVnd, item.lineTotalVnd]
+            );
+            await tx.query(
+              `INSERT INTO public.roar_inventory_reservations (
+                tenant_id, company_id, order_number, product_id, sku, warehouse_id, quantity, status, expires_at
+              ) VALUES ($1,$2,$3,$4,$5,$6,$7,'reserved',NOW() + INTERVAL '30 minutes')`,
+              [scope.tenantId, scope.companyId, opts.orderNumber, item.productId, item.sku, warehouseId, item.quantity]
+            );
+          }
+
+          const initialPayStatus = opts.paymentMethod === 'payos' ? 'creating' : 'pending';
+          await tx.query(
+            `INSERT INTO public.roar_payments (
+              id, order_number, order_code, tenant_id, company_id, customer_id, firebase_uid, customer_email,
+              provider, idempotency_key, currency, order_value_vnd, requested_amount_vnd, paid_amount_vnd, is_partial, status
+            ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$12,0,FALSE,$13)`,
+            [
+              opts.paymentId,
+              opts.orderNumber,
+              opts.orderCode,
+              scope.tenantId,
+              scope.companyId,
+              customerId,
+              opts.firebaseUid || '',
+              opts.customerEmail,
+              opts.paymentMethod,
+              opts.idempotencyKey,
+              opts.currency || 'VND',
+              total,
+              initialPayStatus,
+            ]
+          );
+
+          const dedupeKey = `order-created-${opts.orderNumber}`;
+          const threadId = `THR-${crypto.randomUUID().slice(0, 12).toUpperCase()}`;
+          const msgId = `MSG-${crypto.randomUUID().slice(0, 12).toUpperCase()}`;
+          const outId = `OUT-${crypto.randomUUID().slice(0, 12).toUpperCase()}`;
+          await tx.query(
+            `INSERT INTO public.roar_email_threads (id, tenant_id, company_id, subject, department, folder, linked_entity_type, linked_entity_id, message_count)
+             VALUES ($1,$2,$3,$4,'orders','outbox','order',$5,1)`,
+            [threadId, scope.tenantId, scope.companyId, `[ROAR Coffee] Xác nhận đơn hàng ${opts.orderNumber}`, opts.orderNumber]
+          );
+          await tx.query(
+            `INSERT INTO public.roar_email_messages (
+              id, tenant_id, company_id, thread_id, direction, from_address, to_addresses_json, subject, text_body, template_code, delivery_status, dedupe_key
+            ) VALUES ($1,$2,$3,$4,'outbound',$5,$6::jsonb,$7,$8,'EM004','queued',$9)`,
+            [
+              msgId,
+              scope.tenantId,
+              scope.companyId,
+              threadId,
+              process.env.EMAIL_FROM || 'ROAR COFFEE <orders@mail.roarcoffee.vn>',
+              JSON.stringify([opts.customerEmail]),
+              `[ROAR Coffee] Xác nhận đơn hàng ${opts.orderNumber}`,
+              `Cảm ơn ${opts.customerName} đã đặt đơn ${opts.orderNumber}. Tổng tiền: ${total.toLocaleString('vi-VN')} VND.`,
+              dedupeKey,
+            ]
+          );
+          await tx.query(
+            `INSERT INTO public.roar_email_outbox (id, tenant_id, company_id, message_id, dedupe_key, template_code, status)
+             VALUES ($1,$2,$3,$4,$5,'EM004','pending')`,
+            [outId, scope.tenantId, scope.companyId, msgId, dedupeKey]
+          );
+
+          await tx.query(
+            `INSERT INTO public.roar_audit_logs (tenant_id, company_id, actor_email, action, entity_type, entity_id, details_json)
+             VALUES ($1,$2,$3,'checkout_order_created','order',$4,$5::jsonb)`,
+            [
+              scope.tenantId,
+              scope.companyId,
+              opts.customerEmail,
+              opts.orderNumber,
+              JSON.stringify({ orderId, paymentId: opts.paymentId, paymentMethod: opts.paymentMethod, total, itemCount: resolvedItems.length }),
+            ]
+          );
+
+          const responsePayload = {
+            orderId,
+            orderNumber: opts.orderNumber,
+            paymentId: opts.paymentId,
+            orderCode: opts.orderCode,
+            totalVnd: total,
+            subtotalVnd: subtotal,
+            shippingFeeVnd: shippingFee,
+            discountAmountVnd: discount,
+            currency: opts.currency || 'VND',
+            paymentMethod: opts.paymentMethod,
+            outboxId: outId,
+          };
+          await tx.query(
+            `INSERT INTO public.roar_order_idempotency (idempotency_key, order_number, request_hash, response_json)
+             VALUES ($1,$2,$3,$4::jsonb)`,
+            [opts.idempotencyKey, opts.orderNumber, opts.requestHash, JSON.stringify(responsePayload)]
+          );
+
+          return { ok: true as const, idempotentReplay: false as const, ...responsePayload };
+        });
+      },
+    },
+
     pricing: {
       async getActivePriceLists(channel = 'retail') {
         const res = await executor.query(
@@ -362,8 +626,10 @@ export function createPgRepositories(executor: SqlExecutor) {
         const res = await executor.query<PgPaymentRow>(
           `SELECT * FROM public.roar_payments
            WHERE order_number = $1 AND tenant_id = $2 AND company_id = $3
-             AND status IN ('creating', 'pending', 'processing')
-             AND (expires_at IS NULL OR expires_at > NOW())
+             AND (
+               status IN ('creating', 'provider_unknown', 'processing')
+               OR (status = 'pending' AND (expires_at IS NULL OR expires_at > NOW()))
+             )
            ORDER BY created_at DESC
            LIMIT 1`,
           [orderNumber, scope.tenantId, scope.companyId]
@@ -425,8 +691,10 @@ export function createPgRepositories(executor: SqlExecutor) {
               `SELECT * FROM public.roar_payments
                WHERE order_number = $1 AND tenant_id = $2 AND company_id = $3
                  AND provider = 'payos'
-                 AND status IN ('creating', 'pending', 'processing')
-                 AND (expires_at IS NULL OR expires_at > NOW())
+                 AND (
+                   status IN ('creating', 'provider_unknown', 'processing')
+                   OR (status = 'pending' AND (expires_at IS NULL OR expires_at > NOW()))
+                 )
                LIMIT 1 FOR UPDATE`,
               [p.orderNumber, p.scope.tenantId, p.scope.companyId]
             );
@@ -516,6 +784,40 @@ export function createPgRepositories(executor: SqlExecutor) {
           [opts.nextStatus, opts.reason.slice(0, 400), opts.paymentId, opts.scope.tenantId, opts.scope.companyId]
         );
       },
+      async reconcileIntentWithProvider(opts: {
+        paymentId: string;
+        scope: TenantScope;
+        resolvedStatus: 'pending' | 'failed' | 'cancelled' | 'expired';
+        paymentLinkId?: string | null;
+        reconciledBy: string;
+        note: string;
+      }): Promise<PgPaymentRow | null> {
+        // Never overwrite an already-settled status ('paid', 'partially_paid', 'overpaid', 'refunded')
+        const res = await executor.query<PgPaymentRow>(
+          `UPDATE public.roar_payments
+           SET status = CASE
+                 WHEN status IN ('creating', 'provider_unknown', 'pending', 'processing') THEN $1
+                 ELSE status
+               END,
+               payment_link_id = COALESCE(payment_link_id, NULLIF($2, '')),
+               reconciled_at = NOW(),
+               reconciled_by = $3,
+               reconciliation_note = $4,
+               updated_at = NOW()
+           WHERE id = $5 AND tenant_id = $6 AND company_id = $7
+           RETURNING *`,
+          [
+            opts.resolvedStatus,
+            opts.paymentLinkId || '',
+            opts.reconciledBy,
+            opts.note.slice(0, 400),
+            opts.paymentId,
+            opts.scope.tenantId,
+            opts.scope.companyId,
+          ]
+        );
+        return res.rows[0] || null;
+      },
       /**
        * Atomic durable payOS webhook workflow (Prompt 13 hardened):
        * Supports webhooks arriving while intent is still in 'creating' or 'provider_unknown'.
@@ -538,9 +840,11 @@ export function createPgRepositories(executor: SqlExecutor) {
         httpStatus: number;
         orderNumber?: string;
         paymentId?: string;
+        outboxId?: string;
         reason?: string;
       }> {
         return runInTx(async (tx) => {
+          let createdOutboxId: string | undefined;
           const prior = await tx.query<{ processing_status: string }>(
             `SELECT processing_status FROM public.roar_payment_webhook_events
              WHERE provider = $1 AND event_id = $2`,
@@ -686,6 +990,7 @@ export function createPgRepositories(executor: SqlExecutor) {
                  ON CONFLICT (dedupe_key) DO NOTHING`,
                 [outId, payment.tenant_id, payment.company_id, msgId, dedupeKey]
               );
+              createdOutboxId = outId;
             }
 
             await tx.query(
@@ -711,6 +1016,7 @@ export function createPgRepositories(executor: SqlExecutor) {
             httpStatus: 200,
             orderNumber: payment.order_number,
             paymentId: payment.id,
+            ...(createdOutboxId ? { outboxId: createdOutboxId } : {}),
           };
         });
       },
@@ -866,6 +1172,44 @@ export function createPgRepositories(executor: SqlExecutor) {
             );
           }
           return res.rows;
+        });
+      },
+      async claimOutboxById(outboxId: string, workerId = 'immediate-dispatch', leaseMinutes = 5) {
+        return runInTx(async (tx) => {
+          const res = await tx.query<{
+            id: string;
+            message_id: string;
+            tenant_id: string;
+            company_id: string;
+            attempt_count: number;
+            max_attempts: number;
+            dedupe_key: string | null;
+          }>(
+            `SELECT id, message_id, tenant_id, company_id, attempt_count, max_attempts, dedupe_key
+             FROM public.roar_email_outbox
+             WHERE id = $1
+               AND attempt_count < max_attempts
+               AND scheduled_at <= NOW()
+               AND (
+                 status IN ('pending', 'failed')
+                 OR (status = 'processing' AND (lease_expires_at IS NULL OR lease_expires_at <= NOW()))
+               )
+             FOR UPDATE SKIP LOCKED`,
+            [outboxId]
+          );
+          const row = res.rows[0];
+          if (!row) return null;
+          await tx.query(
+            `UPDATE public.roar_email_outbox
+             SET status = 'processing',
+                 locked_at = NOW(),
+                 locked_by = $2,
+                 lease_expires_at = NOW() + ($3 || ' minutes')::interval,
+                 updated_at = NOW()
+             WHERE id = $1`,
+            [row.id, workerId.slice(0, 80), String(Math.max(1, leaseMinutes))]
+          );
+          return row;
         });
       },
       async recordInboundEventAtomic(opts: {

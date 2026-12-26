@@ -39,6 +39,145 @@ export const PRIORITY_TABLE_MAPPINGS: readonly TableMapping[] = [
   { domain: 'Audit', sqliteTable: 'audit_logs', pgTable: 'public.roar_audit_logs', preserveId: false },
 ];
 
+export interface MigrationFileCheck {
+  file: string;
+  present: boolean;
+  hasTransactionWrapper: boolean;
+  recordsMigration: boolean;
+  indexOrderingErrors: string[];
+}
+
+export function validateMigrationChainOrdering(files: string[]): {
+  checks: MigrationFileCheck[];
+  errors: string[];
+} {
+  const knownCols = new Map<string, Set<string>>();
+  const checks: MigrationFileCheck[] = [];
+  const allErrors: string[] = [];
+
+  for (const relPath of files) {
+    const full = path.resolve(relPath);
+    if (!fs.existsSync(full)) {
+      checks.push({
+        file: relPath,
+        present: false,
+        hasTransactionWrapper: false,
+        recordsMigration: false,
+        indexOrderingErrors: ['File missing'],
+      });
+      allErrors.push(`${relPath}: missing`);
+      continue;
+    }
+
+    const sql = fs.readFileSync(full, 'utf8');
+    const hasTx = /\bBEGIN\s*;/i.test(sql) && /\bCOMMIT\s*;/i.test(sql);
+    const recordsMig = /INSERT\s+INTO\s+public\.roar_schema_migrations/i.test(sql);
+    const fileErrors: string[] = [];
+
+    // Strip SQL line comments for reliable statement ordering inspection
+    const stripped = sql.replace(/--.*$/gm, '');
+    const statements = stripped.split(';');
+    for (const rawStmt of statements) {
+      const stmt = rawStmt.trim();
+      if (!stmt) continue;
+
+      const createTableMatch = stmt.match(
+        /^CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(?:public\.)?([a-zA-Z0-9_]+)\s*\(([\s\S]*)\)$/i
+      );
+      if (createTableMatch) {
+        const tbl = createTableMatch[1].toLowerCase();
+        const body = createTableMatch[2];
+        const cols = knownCols.get(tbl) ?? new Set<string>();
+        for (const line of body.split('\n')) {
+          const clean = line.trim().replace(/,$/, '');
+          if (!clean || /^(PRIMARY|UNIQUE|CHECK|FOREIGN|CONSTRAINT)\b/i.test(clean)) continue;
+          const colMatch = clean.match(/^([a-zA-Z_][a-zA-Z0-9_]*)\s+/);
+          if (colMatch) cols.add(colMatch[1].toLowerCase());
+        }
+        knownCols.set(tbl, cols);
+        continue;
+      }
+
+      const alterMatch = stmt.match(/^ALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?:public\.)?([a-zA-Z0-9_]+)\s+([\s\S]+)$/i);
+      if (alterMatch) {
+        const tbl = alterMatch[1].toLowerCase();
+        const rest = alterMatch[2];
+        const cols = knownCols.get(tbl) ?? new Set<string>();
+        for (const addMatch of rest.matchAll(/ADD\s+COLUMN\s+(?:IF\s+NOT\s+EXISTS\s+)?([a-zA-Z_][a-zA-Z0-9_]*)\s+/gi)) {
+          cols.add(addMatch[1].toLowerCase());
+        }
+        knownCols.set(tbl, cols);
+        continue;
+      }
+
+      const idxMatch = stmt.match(
+        /^CREATE\s+(?:UNIQUE\s+)?INDEX\s+(?:IF\s+NOT\s+EXISTS\s+)?([a-zA-Z0-9_]+)\s+ON\s+(?:public\.)?([a-zA-Z0-9_]+)\s*\(([^)]+)\)(?:\s+WHERE\s+([\s\S]+))?$/i
+      );
+      if (idxMatch) {
+        const idxName = idxMatch[1];
+        const tbl = idxMatch[2].toLowerCase();
+        const colExpr = idxMatch[3];
+        const whereExpr = idxMatch[4] || '';
+        const cols = knownCols.get(tbl);
+        if (!cols) {
+          fileErrors.push(`Index ${idxName} references unknown table ${tbl} before creation`);
+        } else {
+          for (const part of colExpr.split(',')) {
+            const ident = part
+              .trim()
+              .replace(/^(?:LOWER|UPPER)\s*\(\s*/i, '')
+              .replace(/\s*\)$/, '')
+              .split(/\s+/)[0]
+              .toLowerCase();
+            if (ident && !cols.has(ident)) {
+              fileErrors.push(`Index ${idxName} on ${tbl} references column "${ident}" before it exists`);
+            }
+          }
+          if (whereExpr) {
+            for (const wMatch of whereExpr.matchAll(/\b([a-zA-Z_][a-zA-Z0-9_]*)\b/g)) {
+              const token = wMatch[1].toLowerCase();
+              if (
+                ['is', 'not', 'null', 'and', 'or', 'in', 'true', 'false'].includes(token) ||
+                /^(payos|creating|provider_unknown|pending|processing)$/.test(token)
+              ) {
+                continue;
+              }
+              if (cols.has(token)) continue;
+              // Only flag snake_case column-like tokens missing from table schema
+              if (token.includes('_') && !cols.has(token)) {
+                fileErrors.push(`Partial index ${idxName} WHERE clause on ${tbl} references column "${token}" before it exists`);
+              }
+            }
+          }
+        }
+      }
+    }
+
+    checks.push({
+      file: relPath,
+      present: true,
+      hasTransactionWrapper: hasTx,
+      recordsMigration: recordsMig,
+      indexOrderingErrors: fileErrors,
+    });
+    for (const e of fileErrors) allErrors.push(`${relPath}: ${e}`);
+  }
+
+  return { checks, errors: allErrors };
+}
+
+export const MIGRATION_CHAIN_FILES = [
+  'supabase/migrations/001_roar_production_schema.sql',
+  'supabase/migrations/002_roar_prompt13_hardening.sql',
+  'supabase/migrations/003_roar_prompt14_remediation.sql',
+];
+
+export const ROLLBACK_CHAIN_FILES = [
+  'supabase/migrations/001_roar_production_rollback.sql',
+  'supabase/migrations/002_roar_prompt13_rollback.sql',
+  'supabase/migrations/003_roar_prompt14_rollback.sql',
+];
+
 export interface MigrationAuditReport {
   mode: string;
   generatedAt: string;
@@ -62,8 +201,11 @@ export interface MigrationAuditReport {
   };
   migrationSqlPresent: boolean;
   rollbackSqlPresent: boolean;
+  migrationChecks: MigrationFileCheck[];
+  orderingErrors: string[];
   foreignKeyViolations: number;
   backupCreated?: { filePath: string; manifestPath: string; sha256: string; bytes: number };
+  livePostgresExecuted: boolean;
   ok: boolean;
 }
 
@@ -73,10 +215,9 @@ export function runMigrationAudit(opts: {
   backupDir?: string;
 }): MigrationAuditReport {
   const sourceDbPath = path.resolve(opts.sqlitePath || path.join(process.cwd(), 'data', 'roar_coffee.db'));
-  const migrationSqlPath = path.resolve('supabase/migrations/001_roar_production_schema.sql');
-  const rollbackSqlPath = path.resolve('supabase/migrations/001_roar_production_rollback.sql');
-  const migrationSqlPresent = fs.existsSync(migrationSqlPath);
-  const rollbackSqlPresent = fs.existsSync(rollbackSqlPath);
+  const migrationValidation = validateMigrationChainOrdering(MIGRATION_CHAIN_FILES);
+  const migrationSqlPresent = migrationValidation.checks.every((c) => c.present);
+  const rollbackSqlPresent = ROLLBACK_CHAIN_FILES.every((f) => fs.existsSync(path.resolve(f)));
 
   if (!fs.existsSync(sourceDbPath)) {
     return {
@@ -95,7 +236,10 @@ export function runMigrationAudit(opts: {
       },
       migrationSqlPresent,
       rollbackSqlPresent,
+      migrationChecks: migrationValidation.checks,
+      orderingErrors: migrationValidation.errors,
       foreignKeyViolations: 0,
+      livePostgresExecuted: false,
       ok: false,
     };
   }
@@ -196,9 +340,16 @@ export function runMigrationAudit(opts: {
       },
       migrationSqlPresent,
       rollbackSqlPresent,
+      migrationChecks: migrationValidation.checks,
+      orderingErrors: migrationValidation.errors,
       foreignKeyViolations: fkIssues.length,
       ...(backupCreated ? { backupCreated } : {}),
-      ok: migrationSqlPresent && rollbackSqlPresent && fkIssues.length === 0,
+      livePostgresExecuted: false,
+      ok:
+        migrationSqlPresent &&
+        rollbackSqlPresent &&
+        migrationValidation.errors.length === 0 &&
+        fkIssues.length === 0,
     };
   } finally {
     db.close();

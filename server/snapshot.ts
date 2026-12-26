@@ -82,16 +82,58 @@ function safeSelectAll(db: Database.Database, sql: string): any[] {
   }
 }
 
+export function sanitizeSnapshotForPublic(snapshot: RoarCmsSnapshot): RoarCmsSnapshot {
+  const safeChannels = Array.isArray(snapshot.tables.socialflow_channels)
+    ? snapshot.tables.socialflow_channels.map((ch) => {
+        if (!ch || typeof ch !== 'object') return ch;
+        const { webhook_url: _omitted, last_webhook_status: _omitted2, last_webhook_at: _omitted3, ...rest } =
+          ch as Record<string, unknown>;
+        return rest;
+      })
+    : [];
+
+  return {
+    version: snapshot.version,
+    exportedAt: snapshot.exportedAt,
+    tables: {
+      products: snapshot.tables.products,
+      coffee_origins: snapshot.tables.coffee_origins,
+      personalities: snapshot.tables.personalities,
+      cms_pages: snapshot.tables.cms_pages,
+      journal_articles: snapshot.tables.journal_articles,
+      brewing_handbook_articles: snapshot.tables.brewing_handbook_articles,
+      promotions: snapshot.tables.promotions,
+      membership_tiers: snapshot.tables.membership_tiers,
+      loyalty_settings: snapshot.tables.loyalty_settings,
+      site_settings: snapshot.tables.site_settings,
+      media_assets: snapshot.tables.media_assets,
+      game_configs: snapshot.tables.game_configs,
+      game_rewards: snapshot.tables.game_rewards,
+      combos: snapshot.tables.combos,
+      roast_batches: snapshot.tables.roast_batches,
+      socialflow_channels: safeChannels,
+      socialflow_posts: snapshot.tables.socialflow_posts,
+      // Explicitly omit private/internal operational tables & customer PII from public snapshot:
+      // inventory_logs, crm_automation_rules, crm_automation_runs,
+      // socialflow_inbox (sender_email/phone/name), socialflow_automations, socialflow_campaigns, socialflow_logs
+    },
+  };
+}
+
 export function exportCmsSnapshotToDisk(db: Database.Database): RoarCmsSnapshot {
   const snapshot = buildCmsSnapshot(db);
-  const serialized = JSON.stringify(snapshot, null, 2);
+  const fullSerialized = JSON.stringify(snapshot, null, 2);
+  const publicSerialized = JSON.stringify(sanitizeSnapshotForPublic(snapshot), null, 2);
 
-  for (const target of [DATA_SNAPSHOT_PATH, PUBLIC_SNAPSHOT_PATH]) {
+  for (const [target, payload] of [
+    [DATA_SNAPSHOT_PATH, fullSerialized],
+    [PUBLIC_SNAPSHOT_PATH, publicSerialized],
+  ] as const) {
     const dir = path.dirname(target);
     if (!fs.existsSync(dir)) {
       fs.mkdirSync(dir, { recursive: true });
     }
-    fs.writeFileSync(target, serialized, 'utf-8');
+    fs.writeFileSync(target, payload, 'utf-8');
   }
 
   // Ensure SQLite file itself has no unflushed journal pages

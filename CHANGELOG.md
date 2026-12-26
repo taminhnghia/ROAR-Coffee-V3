@@ -1,5 +1,13 @@
 # Changelog — ROAR Coffee / ROAR DOS
 
+## [4.0.0-rc.5-vercel-candidate] - 2026-12-26 — Prompt 14: Final Blocker Resolution & Production Configuration
+- Fixed `firebase_uid` column-before-index ordering in `supabase/migrations/002_roar_prompt13_hardening.sql` and added versioned idempotent `supabase/migrations/003_roar_prompt14_remediation.sql` (+ non-destructive rollback) with `BIGSERIAL` sequence sync and static chain validation in `scripts/roar-pg-migrate.ts`.
+- Locked `'provider_unknown'` inside `uq_roar_payments_one_active_payos` and `reservePaymentIntentAtomic`, and added admin-only `POST /api/payment/reconcile` (never overwrites `paid` intents).
+- Enforced full applicable production acceptance gates (`offlineCommercialAllowed`) on `cod`, `manual_bank_transfer`, and `b2b_credit`.
+- Added authenticated unified PostgreSQL checkout (`POST /api/checkout`), reply/forward endpoint (`POST /api/email/reply`), and immediate awaited leased email delivery (`claimOutboxById`) while keeping `api/**/*.ts` at **12/12**.
+- Added `sanitizeSnapshotForPublic(...)` in `server/snapshot.ts` and regenerated `public/roar-snapshot.json` to remove inbox PII, actor emails, internal logs, and webhook URLs.
+- Added `tests/roar-v4-prompt14-final.test.ts` and updated Prompt 13 mock SQL predicate; full test suite passes **58/58**.
+
 ## [4.0.0-rc.5-vercel-candidate] - 2026-12-25 — Prompt 13: Final Production Hardening & Go-Live Preparation
 - Added `supabase/migrations/002_roar_prompt13_hardening.sql` & rollback: durable payment intent states (`creating`, `provider_unknown`, `overpaid`), partial unique active payOS link index, tenant/company scoping columns, Firebase UID binding, outbox lease recovery columns, and `roar_rate_limits`.
 - Hardened `api/production.ts` with full `evaluateProductionStatus(...)` gate enforcement, strict provider/currency allowlists, durable intent reservation before payOS calls, distributed PG rate limiting, payOS `confirm-webhook` probe handling (`orderCode: 123`), department mailbox RBAC, and `GET`/`POST` `/api/email/drain`.

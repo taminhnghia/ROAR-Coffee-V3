@@ -41,7 +41,7 @@ const WIZARD_STEPS: readonly WizardStepDef[] = [
       { label: 'Storage Bucket (private)', value: 'roar-production' },
       { label: 'Primary DB Mode', value: 'postgresql' },
     ],
-    ownerActionVi: 'Tạo project Supabase, chạy migration 001 & 002 trong SQL Editor, tạo private bucket roar-production và dán SUPABASE_DB_URL vào Vercel Env.',
+    ownerActionVi: 'Tạo project Supabase, chạy lần lượt migration 001, 002 & 003 trong SQL Editor, tạo private bucket roar-production và dán SUPABASE_DB_URL vào Vercel Env.',
     checkKeys: ['pg_connected', 'pg_schema_migrated', 'db_tx_verified', 'storage_verified'],
   },
   {

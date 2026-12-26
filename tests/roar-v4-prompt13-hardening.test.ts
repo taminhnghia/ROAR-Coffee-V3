@@ -158,7 +158,7 @@ test('Prompt 13 Durable Payment Intents, Early Webhook Guard, Overpay, Leases & 
       const tx: SqlExecutor = {
         async query<R = Record<string, unknown>>(sql: string, params?: readonly unknown[]): Promise<SqlQueryResult<R>> {
           recordedSql.push({ sql, params });
-          if (sql.includes("provider = 'payos'") && sql.includes("status IN ('creating', 'pending', 'processing')")) {
+          if (sql.includes("provider = 'payos'") && sql.includes("status IN ('creating', 'provider_unknown', 'processing')")) {
             return activeExists
               ? { rows: [{ id: 'PAY-EXISTING', status: 'creating', checkout_url: '' } as R], rowCount: 1 }
               : { rows: [], rowCount: 0 };

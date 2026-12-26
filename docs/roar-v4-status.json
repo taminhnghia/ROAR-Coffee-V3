@@ -3,8 +3,8 @@
   "repository": "https://github.com/taminhnghia/ROAR-Coffee-V3.git",
   "domain": "https://roarcoffee.vn",
   "version": "4.0.0-rc.5-vercel-candidate",
-  "updatedAt": "2026-12-25T16:00:00Z",
-  "milestone": "prompt13_final_production_hardening",
+  "updatedAt": "2026-12-26T08:45:00Z",
+  "milestone": "prompt14_final_blocker_resolution",
   "productionReady": false,
   "commercialActivationLocked": true,
   "featureFlags": {
@@ -20,20 +20,23 @@
   "vercelCron": {
     "path": "/api/email/drain",
     "schedule": "0 2 * * *",
-    "planLimitNote": "Vercel Hobby supports 1 cron run/day; use external scheduler with CRON_SECRET for sub-daily delivery."
+    "planLimitNote": "Vercel Hobby supports 1 cron run/day; immediate awaited leased delivery runs on send/checkout/webhook while drain recovers failures."
   },
   "database": {
     "target": "supabase_postgresql",
     "driver": "pg",
     "migrations": [
       "supabase/migrations/001_roar_production_schema.sql",
-      "supabase/migrations/002_roar_prompt13_hardening.sql"
+      "supabase/migrations/002_roar_prompt13_hardening.sql",
+      "supabase/migrations/003_roar_prompt14_remediation.sql"
     ],
-    "rollbackSql": "supabase/migrations/002_roar_prompt13_rollback.sql",
+    "rollbackSql": "supabase/migrations/003_roar_prompt14_rollback.sql",
     "migrationCli": "scripts/roar-pg-migrate.ts",
+    "livePostgresExecuted": false,
     "primaryWriteSourceDefault": "sqlite_dev_only",
     "productionFallbackToSqliteForbidden": true,
-    "distributedRateLimiter": "public.roar_rate_limits"
+    "distributedRateLimiter": "public.roar_rate_limits",
+    "publicSnapshotSanitized": true
   },
   "payment": {
     "provider": "payos",
@@ -41,8 +44,12 @@
     "supportedCurrencies": ["VND"],
     "unsupportedProviders": ["vnpay", "momo"],
     "durableIntentReservationBeforeProviderCall": true,
+    "providerUnknownLockedInUniqueIndex": true,
+    "reconciliationEndpoint": "/api/payment/reconcile",
+    "unifiedCheckoutEndpoint": "/api/checkout",
     "atomicWebhookCommitBeforeAck": true,
     "fullProductionGateEnforced": true,
+    "offlineCommercialGatesEnforced": true,
     "authProviderPreserved": "firebase_auth_rs256_uid_bound"
   },
   "email": {
@@ -53,9 +60,16 @@
     "departmentRbacEnabled": true,
     "rawBodySvixVerification": true,
     "durableOutboxLeaseRecovery": true,
+    "immediateAwaitedDelivery": true,
+    "replyEndpoint": "/api/email/reply",
     "drainMethods": ["GET", "POST"],
     "sendingSubdomainRecommended": "mail.roarcoffee.vn",
     "receivingSubdomainRecommended": "inbox.roarcoffee.vn"
+  },
+  "tests": {
+    "total": 58,
+    "passed": 58,
+    "failed": 0
   },
   "dependencyAudit": {
     "tool": "bun audit",

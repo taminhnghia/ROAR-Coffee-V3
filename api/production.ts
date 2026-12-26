@@ -111,6 +111,92 @@ function generateOrderCode(): number {
   return Number(`${ts}${rand}`);
 }
 
+interface OutboxJobRow {
+  id: string;
+  message_id: string;
+  tenant_id: string;
+  company_id: string;
+  attempt_count: number;
+  max_attempts: number;
+  dedupe_key: string | null;
+}
+
+/**
+ * Awaited durable outbox dispatcher (Prompt 14 Sec 06):
+ * Uses processing lease + provider Idempotency-Key + bounded timeout.
+ * NEVER uses fire-and-forget background tasks that serverless can kill before completion.
+ */
+async function dispatchClaimedOutboxJob(
+  executor: NonNullable<ReturnType<typeof getPgExecutor>>,
+  apiKey: string,
+  job: OutboxJobRow
+): Promise<'sent' | 'failed' | 'skipped'> {
+  const msgRes = await executor.query<{
+    id: string;
+    thread_id: string;
+    from_address: string;
+    to_addresses_json: string[] | string;
+    reply_to: string;
+    subject: string;
+    sanitized_html: string;
+    text_body: string;
+  }>('SELECT * FROM public.roar_email_messages WHERE id = $1', [job.message_id]);
+  const msg = msgRes.rows[0];
+  if (!msg) return 'skipped';
+
+  const toList = Array.isArray(msg.to_addresses_json)
+    ? msg.to_addresses_json
+    : JSON.parse(String(msg.to_addresses_json || '[]'));
+  const nextAttempt = job.attempt_count + 1;
+  try {
+    const resSend = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+        'Idempotency-Key': job.dedupe_key || job.id,
+      },
+      body: JSON.stringify({
+        from: msg.from_address,
+        to: toList,
+        ...(msg.reply_to ? { reply_to: msg.reply_to } : {}),
+        subject: msg.subject,
+        html: msg.sanitized_html || undefined,
+        text: msg.text_body || undefined,
+      }),
+      signal: AbortSignal.timeout(8_000),
+    });
+    if (!resSend.ok) {
+      const errText = await resSend.text().catch(() => `HTTP ${resSend.status}`);
+      const backoffMin = Math.min(60, Math.pow(2, nextAttempt));
+      await executor.query(
+        `UPDATE public.roar_email_outbox SET status='failed', attempt_count=$1, next_retry_at=NOW() + ($2 || ' minutes')::interval, last_error=$3, lease_expires_at=NULL, updated_at=NOW() WHERE id=$4`,
+        [nextAttempt, String(backoffMin), errText.slice(0, 500), job.id]
+      );
+      await executor.query(`UPDATE public.roar_email_messages SET delivery_status='failed' WHERE id=$1`, [msg.id]);
+      return 'failed';
+    }
+    const json = (await resSend.json().catch(() => ({}))) as { id?: string };
+    await executor.query(
+      `UPDATE public.roar_email_outbox SET status='sent', attempt_count=$1, last_error='', lease_expires_at=NULL, updated_at=NOW() WHERE id=$2`,
+      [nextAttempt, job.id]
+    );
+    await executor.query(
+      `UPDATE public.roar_email_messages SET delivery_status='sent', provider_message_id=$1 WHERE id=$2`,
+      [json.id || '', msg.id]
+    );
+    await executor.query(`UPDATE public.roar_email_threads SET folder='sent', last_message_at=NOW() WHERE id=$1`, [msg.thread_id]);
+    return 'sent';
+  } catch (err) {
+    const backoffMin = Math.min(60, Math.pow(2, nextAttempt));
+    await executor.query(
+      `UPDATE public.roar_email_outbox SET status='failed', attempt_count=$1, next_retry_at=NOW() + ($2 || ' minutes')::interval, last_error=$3, lease_expires_at=NULL, updated_at=NOW() WHERE id=$4`,
+      [nextAttempt, String(backoffMin), err instanceof Error ? err.message : 'Network error', job.id]
+    );
+    return 'failed';
+  }
+}
+
 export const config = {
   api: {
     bodyParser: false,
@@ -322,11 +408,12 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
         blockingReasons: gateReport.blockingReasons,
       });
     }
-    if (provider !== 'payos' && (!gateReport.featureFlags.COMMERCIAL_TRANSACTIONS_ENABLED || !dbReady)) {
+    if (provider !== 'payos' && (!gateReport.offlineCommercialAllowed || !dbReady)) {
       return sendJson(res, 403, {
         ok: false,
         errorCode: 'commercial_gate_locked',
-        error: `${provider} commercial checkout requires verified PostgreSQL persistence and COMMERCIAL_TRANSACTIONS_ENABLED=true.`,
+        error: `${provider} commercial checkout is locked until all applicable production acceptance gates, verified PostgreSQL, and owner approval are satisfied.`,
+        blockingReasons: gateReport.offlineBlockingReasons,
       });
     }
 
@@ -409,11 +496,15 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
       return sendJson(res, 200, { ok: true, idempotentReplay: true, payment: reserved.payment });
     }
     if (reserved.status === 'active_exists') {
+      const needsReconcile = reserved.payment.status === 'provider_unknown';
       return sendJson(res, 409, {
         ok: false,
-        errorCode: 'active_payment_exists',
-        error: 'An active payment intent already exists for this order.',
+        errorCode: needsReconcile ? 'provider_reconciliation_required' : 'active_payment_exists',
+        error: needsReconcile
+          ? 'A previous payOS payment attempt is in an uncertain state (provider_unknown). Reconcile via /api/payment/reconcile before retrying.'
+          : 'An active payment intent already exists for this order.',
         existingPaymentId: reserved.payment.id,
+        existingStatus: reserved.payment.status,
         checkoutUrl: reserved.payment.checkout_url,
       });
     }
@@ -548,6 +639,232 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
   }
 
   // ---------------------------------------------------------------------------
+  // 6b. PAYMENT: RECONCILE PROVIDER_UNKNOWN INTENT (Admin Only)
+  // ---------------------------------------------------------------------------
+  if (isRoute('payment', 'reconcile', '/api/payment/reconcile')) {
+    if (req.method !== 'POST') return sendJson(res, 405, { ok: false, error: 'Method not allowed' });
+    const caller = await authenticateServerRequest(req);
+    if (!caller) return sendJson(res, 401, { ok: false, error: 'Authentication required' });
+    if (caller.role !== 'admin') return sendJson(res, 403, { ok: false, error: 'Admin role required' });
+
+    const executor = getPgExecutor();
+    if (!executor) return sendJson(res, 503, { ok: false, error: 'PostgreSQL database required' });
+
+    let body: { paymentId?: string };
+    try {
+      body = JSON.parse((await readExactRawBody(req, 16 * 1024)) || '{}');
+    } catch {
+      return sendJson(res, 400, { ok: false, error: 'Invalid JSON' });
+    }
+    if (!body.paymentId) return sendJson(res, 400, { ok: false, error: 'paymentId is required' });
+
+    const scope = { tenantId: caller.tenantId, companyId: caller.companyId };
+    const repos = createPgRepositories(executor);
+    const payment = await repos.payments.getById(body.paymentId, scope);
+    if (!payment) return sendJson(res, 404, { ok: false, error: 'Payment not found' });
+    if (payment.provider !== 'payos') {
+      return sendJson(res, 400, { ok: false, error: 'Provider reconciliation applies to payOS intents only.' });
+    }
+
+    const payos = new PayOsAdapter();
+    if (!payos.isConfigured()) {
+      return sendJson(res, 503, { ok: false, errorCode: 'payos_not_configured', error: 'payOS credentials required to reconcile.' });
+    }
+
+    const providerStatus = await payos.getPaymentStatus(Number(payment.order_code));
+    if (!providerStatus.ok) {
+      return sendJson(res, 502, {
+        ok: false,
+        errorCode: 'provider_lookup_failed',
+        error: providerStatus.error || 'Unable to query payOS status; keeping intent locked for safety.',
+        currentStatus: payment.status,
+      });
+    }
+
+    const remote = String(providerStatus.status || '').toUpperCase();
+    if (remote === 'PAID') {
+      const committed = await repos.payments.commitPayOsWebhookAtomic({
+        provider: 'payos',
+        eventId: `reconcile-paid-${payment.order_code}-${providerStatus.amountPaid ?? payment.requested_amount_vnd}`,
+        orderCode: Number(payment.order_code),
+        paymentLinkId: providerStatus.paymentLinkId || payment.payment_link_id || '',
+        amountVnd: Math.round(Number(providerStatus.amountPaid ?? providerStatus.amount ?? payment.requested_amount_vnd)),
+        currency: payment.currency || 'VND',
+        reference: `RECONCILE-${payment.order_code}`,
+        isSuccess: true,
+        failureDesc: '',
+        rawPayload: { source: 'admin_reconcile', providerStatus },
+      });
+      await repos.audit.append({
+        scope,
+        actorEmail: caller.email,
+        actorRole: caller.role,
+        action: 'payment_reconciled_paid',
+        entityType: 'payment',
+        entityId: payment.id,
+        details: { orderCode: Number(payment.order_code), committedStatus: committed.status },
+      });
+      return sendJson(res, committed.httpStatus, { ok: committed.httpStatus < 400, remoteStatus: remote, ...committed });
+    }
+
+    const mappedStatus: 'pending' | 'cancelled' | 'expired' | 'failed' =
+      remote === 'CANCELLED' ? 'cancelled' : remote === 'EXPIRED' ? 'expired' : remote === 'PENDING' || remote === 'PROCESSING' ? 'pending' : 'failed';
+
+    const updated = await repos.payments.reconcileIntentWithProvider({
+      paymentId: payment.id,
+      scope,
+      resolvedStatus: mappedStatus,
+      paymentLinkId: providerStatus.paymentLinkId ?? null,
+      reconciledBy: caller.email,
+      note: `payOS remote status=${remote}`,
+    });
+    await repos.audit.append({
+      scope,
+      actorEmail: caller.email,
+      actorRole: caller.role,
+      action: 'payment_reconciled',
+      entityType: 'payment',
+      entityId: payment.id,
+      details: { orderCode: Number(payment.order_code), remoteStatus: remote, resolvedStatus: mappedStatus },
+    });
+    return sendJson(res, 200, { ok: true, remoteStatus: remote, resolvedStatus: mappedStatus, payment: updated });
+  }
+
+  // ---------------------------------------------------------------------------
+  // 6c. UNIFIED ATOMIC POSTGRESQL CHECKOUT (All Commercial Methods Gate-Locked)
+  // ---------------------------------------------------------------------------
+  if (isRoute('order', 'checkout', '/api/checkout')) {
+    if (req.method !== 'POST') return sendJson(res, 405, { ok: false, error: 'Method not allowed' });
+    const caller = await authenticateServerRequest(req);
+    if (!caller) return sendJson(res, 401, { ok: false, error: 'Authentication required' });
+
+    const executor = getPgExecutor();
+    if (!executor) {
+      return sendJson(res, 503, {
+        ok: false,
+        errorCode: 'db_persistence_required',
+        error: 'SUPABASE_DB_URL is required for unified PostgreSQL checkout.',
+      });
+    }
+    const repos = createPgRepositories(executor);
+    const rl = await repos.rateLimit.check(`checkout:${caller.tenantId}:${ip}:${caller.email}`, 15, 60).catch(() => ({
+      allowed: false,
+      retryAfterSec: 15,
+    }));
+    if (!rl.allowed) {
+      res.setHeader('Retry-After', String(rl.retryAfterSec));
+      return sendJson(res, 429, { ok: false, error: 'Rate limit exceeded' });
+    }
+
+    let body: {
+      idempotencyKey?: string;
+      customerName?: string;
+      customerPhone?: string;
+      shippingAddress?: string;
+      paymentMethod?: string;
+      warehouseId?: string;
+      notes?: string;
+      items?: Array<{ productId?: number; sku?: string; variantLabel?: string; quantity?: number }>;
+    };
+    try {
+      body = JSON.parse((await readExactRawBody(req, 64 * 1024)) || '{}');
+    } catch {
+      return sendJson(res, 400, { ok: false, error: 'Invalid JSON payload' });
+    }
+
+    const paymentMethod = String(body.paymentMethod || 'cod').trim().toLowerCase();
+    if (!ALLOWED_PAYMENT_PROVIDERS.has(paymentMethod)) {
+      return sendJson(res, 400, { ok: false, errorCode: 'invalid_provider', error: 'Unsupported payment method.' });
+    }
+    if (!body.idempotencyKey || !Array.isArray(body.items) || body.items.length === 0) {
+      return sendJson(res, 400, { ok: false, error: 'idempotencyKey and non-empty items are required.' });
+    }
+
+    const readiness = await verifyPostgresReadiness();
+    const gateReport = evaluateProductionStatus({
+      pgConnected: readiness.pgConnected,
+      pgSchemaMigrated: readiness.schemaMigrated,
+      dbTransactionVerified: readiness.transactionVerified,
+    });
+    if (paymentMethod === 'payos' && !gateReport.realPaymentAllowed) {
+      return sendJson(res, 403, {
+        ok: false,
+        errorCode: 'commercial_gate_locked',
+        error: 'Real payOS checkout is locked until all mandatory acceptance gates and owner approval are complete.',
+        blockingReasons: gateReport.blockingReasons,
+      });
+    }
+    if (paymentMethod !== 'payos' && !gateReport.offlineCommercialAllowed) {
+      return sendJson(res, 403, {
+        ok: false,
+        errorCode: 'commercial_gate_locked',
+        error: `${paymentMethod} checkout is locked until all applicable commercial acceptance gates and owner approval are complete.`,
+        blockingReasons: gateReport.offlineBlockingReasons,
+      });
+    }
+
+    const orderNumber = `ROAR-${new Date().toISOString().slice(2, 10).replace(/-/g, '')}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
+    const orderCode = generateOrderCode();
+    const paymentId = `PAY-${crypto.randomUUID().slice(0, 12).toUpperCase()}`;
+    const scopedIdemp = scopeIdempotencyKey({
+      tenantId: caller.tenantId,
+      actorEmail: caller.email,
+      orderNumber: 'checkout',
+      provider: paymentMethod,
+      clientKey: body.idempotencyKey,
+    });
+    const requestHash = crypto.createHash('sha256').update(JSON.stringify(body.items)).digest('hex');
+
+    try {
+      const result = await repos.checkout.createOrderAtomic({
+        scope: { tenantId: caller.tenantId, companyId: caller.companyId },
+        idempotencyKey: scopedIdemp,
+        requestHash,
+        orderNumber,
+        orderCode,
+        paymentId,
+        firebaseUid: caller.firebaseUid || '',
+        customerEmail: caller.email,
+        customerName: String(body.customerName || caller.email).slice(0, 120),
+        customerPhone: String(body.customerPhone || '').slice(0, 40),
+        shippingAddress: String(body.shippingAddress || '').slice(0, 300),
+        currency: 'VND',
+        paymentMethod: paymentMethod as 'payos' | 'cod' | 'manual_bank_transfer' | 'b2b_credit',
+        warehouseId: body.warehouseId ? String(body.warehouseId).slice(0, 40) : 'wh-main',
+        notes: String(body.notes || '').slice(0, 400),
+        items: body.items.map((it) => ({
+          productId: Math.round(Number(it.productId || 0)),
+          sku: String(it.sku || ''),
+          variantLabel: String(it.variantLabel || ''),
+          quantity: Math.max(1, Math.round(Number(it.quantity || 1))),
+        })),
+      });
+
+      // Near-real-time awaited EM004 dispatch after durable DB commit
+      let emailDeliveryStatus: 'sent' | 'failed' | 'queued' = 'queued';
+      const outboxId = 'outboxId' in result ? String(result.outboxId || '') : '';
+      const flags = readProductionFeatureFlags();
+      const apiKey = String(process.env.RESEND_API_KEY || '').trim();
+      if (!result.idempotentReplay && outboxId && flags.EMAIL_ENABLED && apiKey) {
+        const claimed = await repos.email.claimOutboxById(outboxId, 'checkout-immediate').catch(() => null);
+        if (claimed) {
+          const outcome = await dispatchClaimedOutboxJob(executor, apiKey, claimed);
+          if (outcome === 'sent') emailDeliveryStatus = 'sent';
+          else if (outcome === 'failed') emailDeliveryStatus = 'failed';
+        }
+      }
+
+      return sendJson(res, result.idempotentReplay ? 200 : 201, { ...result, emailDeliveryStatus });
+    } catch (err) {
+      return sendJson(res, 409, {
+        ok: false,
+        errorCode: 'checkout_failed',
+        error: err instanceof Error ? err.message : 'Checkout transaction failed',
+      });
+    }
+  }
+
+  // ---------------------------------------------------------------------------
   // 7. PAYMENT: PAYOS WEBHOOK (Atomic PG commit BEFORE HTTP 200; recovery-safe!)
   //    Note: Intentionally stays operational even when PAYMENT_ENABLED=false so
   //    previously issued payment links still reconcile durably.
@@ -605,7 +922,27 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
         failureDesc: verification.desc || '',
         rawPayload: payload,
       });
-      return sendJson(res, result.httpStatus, { ok: result.httpStatus < 400, ...result });
+      // Best-effort awaited EM006 receipt delivery AFTER durable TX commit.
+      // Never fails the webhook HTTP 200 if email delivery fails — outbox drain retries automatically.
+      let emailReceiptStatus: 'sent' | 'failed' | 'queued' | undefined;
+      if (result.status === 'accepted' && result.outboxId) {
+        const flags = readProductionFeatureFlags();
+        const apiKey = String(process.env.RESEND_API_KEY || '').trim();
+        if (flags.EMAIL_ENABLED && apiKey) {
+          const claimed = await repos.email.claimOutboxById(result.outboxId, 'webhook-immediate').catch(() => null);
+          if (claimed) {
+            const outcome = await dispatchClaimedOutboxJob(executor, apiKey, claimed);
+            emailReceiptStatus = outcome === 'sent' ? 'sent' : outcome === 'failed' ? 'failed' : 'queued';
+          }
+        } else {
+          emailReceiptStatus = 'queued';
+        }
+      }
+      return sendJson(res, result.httpStatus, {
+        ok: result.httpStatus < 400,
+        ...result,
+        ...(emailReceiptStatus ? { emailReceiptStatus } : {}),
+      });
     } catch (err) {
       // Retryable 503 on DB error / rollback
       return sendJson(res, 503, {
@@ -938,14 +1275,133 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
       }
     });
 
+    let deliveryStatus: 'draft' | 'scheduled' | 'queued' | 'sent' | 'failed' = msgStatus;
+    const flags = readProductionFeatureFlags();
+    const apiKey = String(process.env.RESEND_API_KEY || '').trim();
+    if (!body.asDraft && !body.scheduledAtIso && flags.EMAIL_ENABLED && apiKey) {
+      const repos = createPgRepositories(executor);
+      const claimed = await repos.email.claimOutboxById(outId, 'send-immediate').catch(() => null);
+      if (claimed) {
+        const outcome = await dispatchClaimedOutboxJob(executor, apiKey, claimed);
+        if (outcome === 'sent') deliveryStatus = 'sent';
+        else if (outcome === 'failed') deliveryStatus = 'failed';
+      }
+    }
+
     return sendJson(res, 201, {
       ok: true,
-      status: msgStatus,
+      status: deliveryStatus,
       threadId,
       messageId: msgId,
       outboxId: body.asDraft ? undefined : outId,
-      note: 'Queued durably in PostgreSQL; dispatched via /api/email/drain.',
+      note:
+        deliveryStatus === 'sent'
+          ? 'Committed to PostgreSQL and delivered immediately via Resend.'
+          : 'Committed durably to PostgreSQL; pending recovery via /api/email/drain.',
     });
+  }
+
+  // ---------------------------------------------------------------------------
+  // 10b. EMAIL: REPLY / FORWARD (Admin Only, Dept RBAC, Immediate Awaited Delivery)
+  // ---------------------------------------------------------------------------
+  if (isRoute('email', 'reply', '/api/email/reply')) {
+    if (req.method !== 'POST') return sendJson(res, 405, { ok: false, error: 'Method not allowed' });
+    const caller = await authenticateServerRequest(req);
+    if (!caller) return sendJson(res, 401, { ok: false, error: 'Authentication required' });
+    if (caller.role !== 'admin') return sendJson(res, 403, { ok: false, error: 'Admin role required' });
+
+    const executor = getPgExecutor();
+    if (!executor) return sendJson(res, 503, { ok: false, error: 'PostgreSQL database required.' });
+
+    let body: {
+      threadId?: string;
+      to?: string[];
+      subject?: string;
+      text?: string;
+      html?: string;
+      forward?: boolean;
+      inReplyTo?: string;
+    };
+    try {
+      body = JSON.parse((await readExactRawBody(req, 256 * 1024)) || '{}');
+    } catch {
+      return sendJson(res, 400, { ok: false, error: 'Invalid JSON body' });
+    }
+    if (!body.threadId) return sendJson(res, 400, { ok: false, error: 'threadId is required' });
+
+    const thRes = await executor.query<{ id: string; subject: string; department: string }>(
+      `SELECT id, subject, department FROM public.roar_email_threads WHERE id = $1 AND tenant_id = $2 AND company_id = $3 LIMIT 1`,
+      [body.threadId, caller.tenantId, caller.companyId]
+    );
+    const thread = thRes.rows[0];
+    if (!thread) return sendJson(res, 404, { ok: false, error: 'Thread not found' });
+    if (!canAccessDepartment(caller, thread.department)) {
+      return sendJson(res, 403, { ok: false, error: 'Forbidden: mailbox department not authorized' });
+    }
+
+    const validTo = (body.to || []).map((e) => String(e).trim()).filter((e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e));
+    if (validTo.length === 0) return sendJson(res, 400, { ok: false, error: 'Valid recipient email required' });
+
+    const prefix = body.forward ? 'Fwd: ' : 'Re: ';
+    const subject = String(body.subject || (thread.subject.startsWith(prefix.trim()) ? thread.subject : `${prefix}${thread.subject}`)).trim();
+    const sanitized = sanitizeEmailHtml(String(body.html || ''));
+    const targetThreadId = body.forward ? `THR-${crypto.randomUUID().slice(0, 12).toUpperCase()}` : thread.id;
+    const msgId = `MSG-${crypto.randomUUID().slice(0, 12).toUpperCase()}`;
+    const outId = `OUT-${crypto.randomUUID().slice(0, 12).toUpperCase()}`;
+
+    await executor.withTransaction!(async (tx) => {
+      if (body.forward) {
+        await tx.query(
+          `INSERT INTO public.roar_email_threads (id, tenant_id, company_id, subject, department, assigned_to, folder, message_count)
+           VALUES ($1,$2,$3,$4,$5,$6,'outbox',1)`,
+          [targetThreadId, caller.tenantId, caller.companyId, subject, thread.department, caller.email]
+        );
+      }
+      await tx.query(
+        `INSERT INTO public.roar_email_messages (
+          id, tenant_id, company_id, thread_id, direction, in_reply_to, from_address, to_addresses_json, reply_to, subject, text_body, sanitized_html, delivery_status, remote_images_blocked
+        ) VALUES ($1,$2,$3,$4,'outbound',$5,$6,$7::jsonb,$8,$9,$10,$11,'queued',$12)`,
+        [
+          msgId,
+          caller.tenantId,
+          caller.companyId,
+          targetThreadId,
+          body.forward ? '' : String(body.inReplyTo || ''),
+          process.env.EMAIL_FROM || 'ROAR COFFEE <orders@mail.roarcoffee.vn>',
+          JSON.stringify(validTo),
+          process.env.EMAIL_REPLY_TO || 'support@inbox.roarcoffee.vn',
+          subject,
+          String(body.text || ''),
+          sanitized.html,
+          sanitized.blockedRemoteImages,
+        ]
+      );
+      await tx.query(
+        `INSERT INTO public.roar_email_outbox (id, tenant_id, company_id, message_id, status) VALUES ($1,$2,$3,$4,'pending')`,
+        [outId, caller.tenantId, caller.companyId, msgId]
+      );
+      if (!body.forward) {
+        await tx.query(
+          `UPDATE public.roar_email_threads SET message_count = message_count + 1, last_message_at = NOW() WHERE id = $1`,
+          [targetThreadId]
+        );
+      }
+    });
+
+    let deliveryStatus: 'queued' | 'sent' | 'failed' = 'queued';
+    const flags = readProductionFeatureFlags();
+    const apiKey = String(process.env.RESEND_API_KEY || '').trim();
+    if (flags.EMAIL_ENABLED && apiKey) {
+      const repos = createPgRepositories(executor);
+      const claimed = await repos.email.claimOutboxById(outId, 'reply-immediate').catch(() => null);
+      if (claimed) {
+        const outcome = await dispatchClaimedOutboxJob(executor, apiKey, claimed);
+        if (outcome === 'sent') deliveryStatus = 'sent';
+        else if (outcome === 'failed') deliveryStatus = 'failed';
+      }
+    }
+
+    return sendJson(res, 201, { ok: true, status: deliveryStatus, threadId: targetThreadId, messageId: msgId, outboxId: outId });
   }
 
   // ---------------------------------------------------------------------------
@@ -979,69 +1435,9 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
     let failed = 0;
 
     for (const job of jobs) {
-      const msgRes = await executor.query<{
-        id: string;
-        thread_id: string;
-        from_address: string;
-        to_addresses_json: string[] | string;
-        reply_to: string;
-        subject: string;
-        sanitized_html: string;
-        text_body: string;
-      }>('SELECT * FROM public.roar_email_messages WHERE id = $1', [job.message_id]);
-      const msg = msgRes.rows[0];
-      if (!msg) continue;
-
-      const toList = Array.isArray(msg.to_addresses_json) ? msg.to_addresses_json : JSON.parse(String(msg.to_addresses_json || '[]'));
-      const nextAttempt = job.attempt_count + 1;
-      try {
-        const resSend = await fetch('https://api.resend.com/emails', {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${apiKey}`,
-            'Content-Type': 'application/json',
-            'Idempotency-Key': job.dedupe_key || job.id,
-          },
-          body: JSON.stringify({
-            from: msg.from_address,
-            to: toList,
-            ...(msg.reply_to ? { reply_to: msg.reply_to } : {}),
-            subject: msg.subject,
-            html: msg.sanitized_html || undefined,
-            text: msg.text_body || undefined,
-          }),
-          signal: AbortSignal.timeout(10_000),
-        });
-        if (!resSend.ok) {
-          const errText = await resSend.text().catch(() => `HTTP ${resSend.status}`);
-          const backoffMin = Math.min(60, Math.pow(2, nextAttempt));
-          await executor.query(
-            `UPDATE public.roar_email_outbox SET status='failed', attempt_count=$1, next_retry_at=NOW() + ($2 || ' minutes')::interval, last_error=$3, updated_at=NOW() WHERE id=$4`,
-            [nextAttempt, String(backoffMin), errText.slice(0, 500), job.id]
-          );
-          await executor.query(`UPDATE public.roar_email_messages SET delivery_status='failed' WHERE id=$1`, [msg.id]);
-          failed += 1;
-        } else {
-          const json = (await resSend.json().catch(() => ({}))) as { id?: string };
-          await executor.query(
-            `UPDATE public.roar_email_outbox SET status='sent', attempt_count=$1, last_error='', updated_at=NOW() WHERE id=$2`,
-            [nextAttempt, job.id]
-          );
-          await executor.query(
-            `UPDATE public.roar_email_messages SET delivery_status='sent', provider_message_id=$1 WHERE id=$2`,
-            [json.id || '', msg.id]
-          );
-          await executor.query(`UPDATE public.roar_email_threads SET folder='sent' WHERE id=$1`, [msg.thread_id]);
-          sent += 1;
-        }
-      } catch (err) {
-        const backoffMin = Math.min(60, Math.pow(2, nextAttempt));
-        await executor.query(
-          `UPDATE public.roar_email_outbox SET status='failed', attempt_count=$1, next_retry_at=NOW() + ($2 || ' minutes')::interval, last_error=$3, updated_at=NOW() WHERE id=$4`,
-          [nextAttempt, String(backoffMin), err instanceof Error ? err.message : 'Network error', job.id]
-        );
-        failed += 1;
-      }
+      const outcome = await dispatchClaimedOutboxJob(executor, apiKey, job);
+      if (outcome === 'sent') sent += 1;
+      else if (outcome === 'failed') failed += 1;
     }
 
     return sendJson(res, 200, { ok: true, processed: jobs.length, sent, failed });

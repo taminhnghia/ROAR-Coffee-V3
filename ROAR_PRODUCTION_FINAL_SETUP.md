@@ -9,6 +9,7 @@
 2. Open **SQL Editor** and run migrations **in order**:
    - First: `supabase/migrations/001_roar_production_schema.sql`
    - Second: `supabase/migrations/002_roar_prompt13_hardening.sql`
+   - Third: `supabase/migrations/003_roar_prompt14_remediation.sql` *(adds safe `firebase_uid` + `provider_unknown` uniqueness lock, reconciliation audit columns, and `BIGSERIAL` sequence sync)*
 3. Verify applied migrations:
    ```sql
    SELECT id, version, applied_at FROM public.roar_schema_migrations ORDER BY version;
@@ -47,5 +48,7 @@
 3. Register Resend inbound webhook URL: `https://roarcoffee.vn/api/email/webhook`.
 
 ## 5. Rollback Procedure
+- To roll back migration `003` safely without deleting rows: run `supabase/migrations/003_roar_prompt14_rollback.sql`.
 - To roll back migration `002` safely without deleting rows: run `supabase/migrations/002_roar_prompt13_rollback.sql`.
+- Note: live PostgreSQL execution has not yet been performed (`livePostgresExecuted: false`) because `SUPABASE_DB_URL` / `psql` are not configured in this build container.
 - To disable new live payments immediately while keeping webhook reconciliation alive: set `PAYMENT_ENABLED=false` (recovery webhooks remain active!).

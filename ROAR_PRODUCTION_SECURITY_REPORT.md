@@ -32,3 +32,9 @@ Total reported advisories: **13 (1 critical, 7 high, 4 moderate, 1 low)** — in
 - **Durable Payment Intents:** Reserves `creating` row + partial unique index `uq_roar_payments_one_active_payos` BEFORE calling payOS, preventing duplicate active links and preserving recoverability (`provider_unknown`) on timeout or early webhooks.
 - **Department RBAC & Cron Auth:** Staff mailbox access can be scoped per department via `ROAR_ADMIN_DEPARTMENTS_JSON`; `/api/email/drain` accepts `GET` (Vercel Cron) and `POST` (admin/external) protected by `CRON_SECRET` timing-safe comparison and 5-minute lease recovery.
 
+## 4. Prompt 14 Final Blocker Resolution Additions (Fresh `bun audit`: 13 advisories unchanged)
+- **Public Snapshot Sanitization:** Added `sanitizeSnapshotForPublic(...)` in `server/snapshot.ts` and regenerated `public/roar-snapshot.json`, stripping `socialflow_inbox` (`sender_email`, `sender_phone`, `sender_name`), `socialflow_logs`, `crm_automation_runs`, `crm_automation_rules`, `inventory_logs`, `socialflow_automations`, `socialflow_campaigns`, and channel `webhook_url`/status fields. Full backup remains in private `data/roar-cms-snapshot.json`.
+- **Offline Commercial Gate Enforcement:** Non-payOS methods (`cod`, `manual_bank_transfer`, `b2b_credit`) now enforce all 8 applicable acceptance gates (`offlineCommercialAllowed`) rather than relying only on environment flags.
+- **`provider_unknown` Payment Lock & Reconciliation:** Added `'provider_unknown'` to `uq_roar_payments_one_active_payos` and `reservePaymentIntentAtomic` (never bypassed by expiry), plus admin-only `POST /api/payment/reconcile` which never overwrites `paid` intents.
+- **Migration Chain Safety:** Fixed column-before-index ordering in `002_roar_prompt13_hardening.sql`, added versioned idempotent `003_roar_prompt14_remediation.sql` (+ rollback), and added static ordering checks in `scripts/roar-pg-migrate.ts`.
+

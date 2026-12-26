@@ -5,9 +5,9 @@
 |---|---|---|
 | `creating` | Reserved in PG **before** calling payOS; unique index prevents concurrent duplicates. | Wait for finalization or webhook; stale > 10m should be queried via payOS `GET /v2/payment-requests/{orderCode}`. |
 | `pending` | payOS link created and awaiting transfer. | Customer pays or cancels safely. |
-| `provider_unknown` | Network timeout calling payOS after reservation. Do NOT blindly create a second link. | Query payOS by `orderCode` first; finalize if exists or cancel if not found. |
+| `provider_unknown` | Network timeout calling payOS after reservation. Included in `uq_roar_payments_one_active_payos` so no second link can be created until reconciled. | Admin runs `POST /api/payment/reconcile` (`orderCode`) to query payOS status first; finalizes if active/paid or cancels only if confirmed non-existent. |
 | `partially_paid` | Captured amount `< order_value_vnd`. | Collect remaining balance via new intent once allowed. |
-| `paid` | Net captured amount `== order_value_vnd`. | Immutable against cancellation. |
+| `paid` | Net captured amount `== order_value_vnd`. | Immutable against cancellation or stale reconciliation. |
 | `overpaid` | Captured amount `> order_value_vnd`. | Flag for finance reconciliation & manual refund approval. |
 | `failed` / `expired` / `cancelled` | Terminal non-paid intent. | Safe to create a new intent for the order. |
 

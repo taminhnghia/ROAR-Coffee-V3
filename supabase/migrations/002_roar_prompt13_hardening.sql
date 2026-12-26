@@ -12,7 +12,14 @@
 
 BEGIN;
 
--- 1. Durable Payment Intent States + Unique Active payOS Link Guard
+-- 1. Verified Firebase UID Ownership Binding (must exist BEFORE indexes reference firebase_uid)
+ALTER TABLE public.roar_orders
+  ADD COLUMN IF NOT EXISTS firebase_uid TEXT NOT NULL DEFAULT '';
+
+ALTER TABLE public.roar_payments
+  ADD COLUMN IF NOT EXISTS firebase_uid TEXT NOT NULL DEFAULT '';
+
+-- 2. Durable Payment Intent States + Unique Active payOS Link Guard
 ALTER TABLE public.roar_payments
   DROP CONSTRAINT IF EXISTS roar_payments_status_check;
 
@@ -33,9 +40,10 @@ ALTER TABLE public.roar_payments
     'refunded'
   ));
 
+DROP INDEX IF EXISTS public.uq_roar_payments_one_active_payos;
 CREATE UNIQUE INDEX IF NOT EXISTS uq_roar_payments_one_active_payos
   ON public.roar_payments (tenant_id, company_id, order_number)
-  WHERE provider = 'payos' AND status IN ('creating', 'pending', 'processing');
+  WHERE provider = 'payos' AND status IN ('creating', 'provider_unknown', 'pending', 'processing');
 
 CREATE INDEX IF NOT EXISTS idx_roar_payments_tenant_order
   ON public.roar_payments (tenant_id, company_id, order_number, created_at DESC);
@@ -43,13 +51,6 @@ CREATE INDEX IF NOT EXISTS idx_roar_payments_tenant_order
 CREATE INDEX IF NOT EXISTS idx_roar_payments_firebase_uid
   ON public.roar_payments (tenant_id, firebase_uid)
   WHERE firebase_uid IS NOT NULL AND firebase_uid <> '';
-
--- 2. Verified Firebase UID Ownership Binding
-ALTER TABLE public.roar_orders
-  ADD COLUMN IF NOT EXISTS firebase_uid TEXT NOT NULL DEFAULT '';
-
-ALTER TABLE public.roar_payments
-  ADD COLUMN IF NOT EXISTS firebase_uid TEXT NOT NULL DEFAULT '';
 
 CREATE INDEX IF NOT EXISTS idx_roar_orders_tenant_uid
   ON public.roar_orders (tenant_id, company_id, firebase_uid)

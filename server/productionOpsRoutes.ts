@@ -587,4 +587,51 @@ export function registerProductionOpsRoutes(app: express.Express, db: Database.D
   };
   app.get('/api/email/drain', handleExpressEmailDrain);
   app.post('/api/email/drain', handleExpressEmailDrain);
+
+  app.post('/api/payment/reconcile', async (req: AuthedRequest, res) => {
+    const caller = await resolveCaller(req);
+    if (!caller) {
+      res.status(401).json({ ok: false, error: 'Authentication required' });
+      return;
+    }
+    if (caller.role !== 'admin') {
+      res.status(403).json({ ok: false, error: 'Admin access required to reconcile payments' });
+      return;
+    }
+    res.status(503).json({
+      ok: false,
+      error: 'Live payOS reconciliation requires Supabase PostgreSQL (SUPABASE_DB_URL) and payOS credentials. Use /api/production/status to inspect readiness.',
+      errorCode: 'postgresql_required',
+    });
+  });
+
+  app.post('/api/checkout', async (req: AuthedRequest, res) => {
+    const caller = await resolveCaller(req);
+    if (!caller) {
+      res.status(401).json({ ok: false, error: 'Authentication required to checkout' });
+      return;
+    }
+    res.status(503).json({
+      ok: false,
+      error: 'Unified production checkout requires Supabase PostgreSQL and verified production acceptance gates. Use /api/production/status to inspect readiness.',
+      errorCode: 'commercial_gate_locked',
+    });
+  });
+
+  app.post('/api/email/reply', async (req: AuthedRequest, res) => {
+    const caller = await resolveCaller(req);
+    if (!caller) {
+      res.status(401).json({ ok: false, error: 'Authentication required' });
+      return;
+    }
+    if (caller.role !== 'admin') {
+      res.status(403).json({ ok: false, error: 'Admin access required to reply to email threads' });
+      return;
+    }
+    res.status(503).json({
+      ok: false,
+      error: 'Durable email reply routing requires Supabase PostgreSQL (SUPABASE_DB_URL) and Resend credentials. Use /api/email/send for local SQLite dev testing.',
+      errorCode: 'postgresql_required',
+    });
+  });
 }

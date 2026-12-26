@@ -236,6 +236,8 @@ export interface ProductionStatusReport {
   featureFlags: ProductionFeatureFlags;
   commercialTransactionsAllowed: boolean;
   realPaymentAllowed: boolean;
+  offlineCommercialAllowed: boolean;
+  offlineBlockingReasons: string[];
   realEmailSendingAllowed: boolean;
   inboundEmailAllowed: boolean;
   productionReady: boolean;
@@ -386,7 +388,7 @@ export function evaluateProductionStatus(ctx: GateEvaluationContext = {}): Produ
       configured: hasSupabaseDbUrl,
       verified: pgSchemaMigrated,
       status: pgSchemaMigrated ? 'verified' : hasSupabaseDbUrl ? 'configured' : 'missing_configuration',
-      evidenceNote: pgSchemaMigrated ? '001_roar_production_schema verified in roar_schema_migrations.' : 'Apply supabase/migrations/001_roar_production_schema.sql.',
+      evidenceNote: pgSchemaMigrated ? '001/002/003 migrations verified in roar_schema_migrations.' : 'Apply supabase/migrations/001, 002, and 003.',
     },
     {
       key: 'db_tx_verified',
@@ -662,6 +664,34 @@ export function evaluateProductionStatus(ctx: GateEvaluationContext = {}): Produ
     ownerSignoff &&
     blockingReasons.length === 0;
 
+  // Offline/manual commercial methods (COD, manual bank transfer, B2B credit) must ALSO pass all
+  // applicable commercial gates — never enabled solely by environment flags.
+  const OFFLINE_REQUIRED_GATE_IDS = new Set([
+    'gate_01_production_db',
+    'gate_02_backup_restore',
+    'gate_03_firebase_auth',
+    'gate_06_server_pricing',
+    'gate_07_refund_controls',
+    'gate_11_security_audit',
+    'gate_12_e2e_tested',
+    'gate_14_owner_signoff',
+  ]);
+  const offlineBlockingReasons: string[] = [];
+  if (!flags.COMMERCIAL_TRANSACTIONS_ENABLED) {
+    offlineBlockingReasons.push('COMMERCIAL_TRANSACTIONS_ENABLED is false');
+  }
+  for (const g of gates) {
+    if (OFFLINE_REQUIRED_GATE_IDS.has(g.id) && !g.passed) {
+      offlineBlockingReasons.push(`${g.id}: ${g.evidenceNote}`);
+    }
+  }
+  const offlineCommercialAllowed =
+    flags.COMMERCIAL_TRANSACTIONS_ENABLED &&
+    dbFullyVerified &&
+    securityVerified &&
+    ownerSignoff &&
+    offlineBlockingReasons.length === 0;
+
   const services: ProductionServiceCard[] = [
     {
       key: 'database',
@@ -756,6 +786,8 @@ export function evaluateProductionStatus(ctx: GateEvaluationContext = {}): Produ
     featureFlags: flags,
     commercialTransactionsAllowed: realPaymentAllowed,
     realPaymentAllowed,
+    offlineCommercialAllowed,
+    offlineBlockingReasons,
     realEmailSendingAllowed: flags.EMAIL_ENABLED && emailOutboundConfigured,
     inboundEmailAllowed: flags.EMAIL_INBOUND_ENABLED && emailInboundConfigured,
     productionReady: realPaymentAllowed,
