@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "exportedAt": "2026-12-26T08:40:44.073Z",
+  "exportedAt": "2026-12-26T10:31:46.052Z",
   "tables": {
     "products": [
       {
@@ -10,6 +10,7 @@
         "barcode": "8935312800012",
         "category": "roasted",
         "sub_category": "House Collection",
+        "categories_json": "[\"roasted\"]",
         "name_vi": "Cà phê rang xay ROAR Robusta House Blend",
         "name_en": "Roasted Coffee ROAR Robusta House Blend",
         "subtitle_vi": "100% Robusta Việt Nam · Nguyên liệu nhân xanh CBU chọn lọc",
@@ -34,7 +35,6 @@
         "low_stock_threshold": 15,
         "moq": "1 bag (Demo)",
         "status": "active",
-        "is_demo_data": 1,
         "mascot_slug": "tiger",
         "screen_size": "S16/S18",
         "processing_method": "CBU / Washed",
@@ -47,10 +47,9 @@
         "image_key": "/assets/roasted-ground/robusta-house-blend.jpg",
         "gallery_images_json": "[]",
         "rich_dossier_json": "",
+        "packaging_3d_json": "",
         "featured": 1,
-        "created_at": "2026-11-17 08:14:49",
-        "categories_json": "[\"roasted\"]",
-        "packaging_3d_json": ""
+        "created_at": "2026-11-17 08:14:49"
       },
       {
         "id": 2,
@@ -59,6 +58,7 @@
         "barcode": "8935312800050",
         "category": "roasted",
         "sub_category": "Specialty Selection",
+        "categories_json": "[\"roasted\"]",
         "name_vi": "Cà phê rang xay ROAR Arabica Selection",
         "name_en": "Roasted Coffee ROAR Arabica Selection",
         "subtitle_vi": "100% Arabica tuyển chọn · Nguyên liệu nhân xanh CBU",
@@ -83,7 +83,6 @@
         "low_stock_threshold": 15,
         "moq": "1 bag (Demo)",
         "status": "active",
-        "is_demo_data": 1,
         "mascot_slug": "fox",
         "screen_size": "S16/S18",
         "processing_method": "CBU / Washed",
@@ -96,10 +95,9 @@
         "image_key": "/assets/roasted-ground/arabica-selection.jpg",
         "gallery_images_json": "[]",
         "rich_dossier_json": "",
+        "packaging_3d_json": "",
         "featured": 1,
-        "created_at": "2026-11-17 08:14:49",
-        "categories_json": "[\"roasted\"]",
-        "packaging_3d_json": ""
+        "created_at": "2026-11-17 08:14:49"
       },
       {
         "id": 3,
@@ -108,6 +106,7 @@
         "barcode": "8935312800098",
         "category": "roasted",
         "sub_category": "Reserve Luxury",
+        "categories_json": "[\"roasted\"]",
         "name_vi": "Cà phê rang xay ROAR Signature Reserve",
         "name_en": "Roasted Coffee ROAR Signature Reserve",
         "subtitle_vi": "60% Robusta · 20% Culi · 20% Arabica · Linh vật Báo Đen",
@@ -132,7 +131,6 @@
         "low_stock_threshold": 15,
         "moq": "1 tin (Demo)",
         "status": "active",
-        "is_demo_data": 1,
         "mascot_slug": "black-panther",
         "screen_size": "S18 Selected",
         "processing_method": "CBU / Washed Reserve",
@@ -145,10 +143,9 @@
         "image_key": "/assets/roasted-ground/signature-reserve.jpg",
         "gallery_images_json": "[]",
         "rich_dossier_json": "",
+        "packaging_3d_json": "",
         "featured": 1,
-        "created_at": "2026-11-17 08:14:49",
-        "categories_json": "[\"roasted\"]",
-        "packaging_3d_json": ""
+        "created_at": "2026-11-17 08:14:49"
       },
       {
         "id": 4,
@@ -157,6 +154,7 @@
         "barcode": "8935312800128",
         "category": "roasted",
         "sub_category": "Personality Line",
+        "categories_json": "[\"roasted\"]",
         "name_vi": "Cà phê rang xay ROAR Đậm",
         "name_en": "Roasted Coffee ROAR Bold (Đậm)",
         "subtitle_vi": "Cá tính Hổ · Mạnh mẽ, quyết đoán, bản lĩnh",
@@ -181,7 +179,6 @@
         "low_stock_threshold": 15,
         "moq": "1 bag (Demo)",
         "status": "active",
-        "is_demo_data": 1,
         "mascot_slug": "tiger",
         "screen_size": "S16/S18",
         "processing_method": "Configurable",
@@ -194,10 +191,9 @@
         "image_key": "/assets/roasted-ground/roar-dam-bold.jpg",
         "gallery_images_json": "[]",
         "rich_dossier_json": "",
+        "packaging_3d_json": "",
         "featured": 0,
-        "created_at": "2026-11-17 08:14:49",
-        "categories_json": "[\"roasted\"]",
-        "packaging_3d_json": ""
+        "created_at": "2026-11-17 08:14:49"
       },
       {
         "id": 5,
@@ -206,6 +202,7 @@
         "barcode": "8935312800159",
         "category": "roasted",
         "sub_category": "Personality Line",
+        "categories_json": "[\"roasted\"]",
         "name_vi": "Cà phê rang xay ROAR Phin",
         "name_en": "Roasted Coffee ROAR Phin",
         "subtitle_vi": "Cá tính Sư Tử · Lãnh đạo, tự tin, uy nghi",
@@ -230,7 +227,6 @@
         "low_stock_threshold": 15,
         "moq": "1 bag (Demo)",
         "status": "active",
-        "is_demo_data": 1,
         "mascot_slug": "lion",
         "screen_size": "S16/S18",
         "processing_method": "Configurable",
@@ -243,10 +239,9 @@
         "image_key": "/assets/roasted-ground/roar-phin-heritage.jpg",
         "gallery_images_json": "[]",
         "rich_dossier_json": "",
+        "packaging_3d_json": "",
         "featured": 0,
-        "created_at": "2026-11-17 08:14:49",
-        "categories_json": "[\"roasted\"]",
-        "packaging_3d_json": ""
+        "created_at": "2026-11-17 08:14:49"
       },
       {
         "id": 6,
@@ -255,6 +250,7 @@
         "barcode": "8935312800173",
         "category": "roasted",
         "sub_category": "Personality Line",
+        "categories_json": "[\"roasted\",\"roasted_beans\"]",
         "name_vi": "Cà phê rang xay ROAR Espresso",
         "name_en": "Roasted Coffee ROAR Espresso",
         "subtitle_vi": "Cá tính Cáo (Fox) · Thông minh, linh hoạt, sáng tạo",
@@ -279,7 +275,6 @@
         "low_stock_threshold": 15,
         "moq": "1 bag (Demo)",
         "status": "active",
-        "is_demo_data": 1,
         "mascot_slug": "fox",
         "screen_size": "S16/S18",
         "processing_method": "Configurable",
@@ -292,10 +287,9 @@
         "image_key": "/assets/roasted-ground/roar-espresso.jpg",
         "gallery_images_json": "[]",
         "rich_dossier_json": "",
+        "packaging_3d_json": "",
         "featured": 1,
-        "created_at": "2026-11-17 08:14:49",
-        "categories_json": "[\"roasted\",\"roasted_beans\"]",
-        "packaging_3d_json": ""
+        "created_at": "2026-11-17 08:14:49"
       },
       {
         "id": 7,
@@ -304,6 +298,7 @@
         "barcode": "8935312800210",
         "category": "roasted",
         "sub_category": "Personality Line",
+        "categories_json": "[\"roasted\",\"roasted_beans\"]",
         "name_vi": "Cà phê rang xay ROAR Espresso Gold",
         "name_en": "Roasted Coffee ROAR Espresso Gold",
         "subtitle_vi": "Cá tính Đại Bàng (Eagle) · Tầm nhìn, tham vọng, bứt phá",
@@ -328,7 +323,6 @@
         "low_stock_threshold": 15,
         "moq": "1 bag (Demo)",
         "status": "active",
-        "is_demo_data": 1,
         "mascot_slug": "eagle",
         "screen_size": "S18 Selected",
         "processing_method": "CBU / Washed & Honey",
@@ -341,10 +335,9 @@
         "image_key": "/assets/roasted-ground/roar-espresso-gold.jpg",
         "gallery_images_json": "[]",
         "rich_dossier_json": "",
+        "packaging_3d_json": "",
         "featured": 1,
-        "created_at": "2026-11-17 08:14:49",
-        "categories_json": "[\"roasted\",\"roasted_beans\"]",
-        "packaging_3d_json": ""
+        "created_at": "2026-11-17 08:14:49"
       },
       {
         "id": 8,
@@ -353,6 +346,7 @@
         "barcode": "8935312802511",
         "category": "instant",
         "sub_category": "Instant Collection",
+        "categories_json": "[\"instant\"]",
         "name_vi": "Cà phê hòa tan ROAR Silver",
         "name_en": "Instant Coffee ROAR Silver Collection",
         "subtitle_vi": "Hòa tan Micro-Ground Robusta & Arabica (15% cà phê thật) · Ít ngọt thanh lịch · 18g/gói",
@@ -377,7 +371,6 @@
         "low_stock_threshold": 15,
         "moq": "1 hộp",
         "status": "active",
-        "is_demo_data": 0,
         "mascot_slug": "fox",
         "screen_size": "N/A",
         "processing_method": "Soluble Instant",
@@ -390,10 +383,9 @@
         "image_key": "instant_silver_chill",
         "gallery_images_json": "[]",
         "rich_dossier_json": "",
+        "packaging_3d_json": "",
         "featured": 1,
-        "created_at": "2026-11-17 08:14:49",
-        "categories_json": "[\"instant\"]",
-        "packaging_3d_json": ""
+        "created_at": "2026-11-17 08:14:49"
       },
       {
         "id": 9,
@@ -402,6 +394,7 @@
         "barcode": "8935312802535",
         "category": "instant",
         "sub_category": "Instant Collection",
+        "categories_json": "[\"instant\"]",
         "name_vi": "Cà phê hòa tan ROAR Gold",
         "name_en": "Instant Coffee ROAR Gold Collection",
         "subtitle_vi": "Sấy thăng hoa Freeze-Dried -40°C (16,5% Arabica Cầu Đất & Robusta S18) · Gói lớn 20g",
@@ -426,7 +419,6 @@
         "low_stock_threshold": 15,
         "moq": "1 hộp",
         "status": "active",
-        "is_demo_data": 0,
         "mascot_slug": "eagle",
         "screen_size": "N/A",
         "processing_method": "Soluble Instant",
@@ -439,10 +431,9 @@
         "image_key": "instant_gold_chill",
         "gallery_images_json": "[]",
         "rich_dossier_json": "",
+        "packaging_3d_json": "",
         "featured": 1,
-        "created_at": "2026-11-17 08:14:49",
-        "categories_json": "[\"instant\"]",
-        "packaging_3d_json": ""
+        "created_at": "2026-11-17 08:14:49"
       },
       {
         "id": 10,
@@ -451,6 +442,7 @@
         "barcode": "8935312806014",
         "category": "green_bean",
         "sub_category": "Robusta",
+        "categories_json": "[\"green_bean\"]",
         "name_vi": "Cà phê nhân xanh ROAR Robusta S14 — Chế biến khô (Natural)",
         "name_en": "Green Coffee Beans ROAR Robusta S14 — Natural Process",
         "subtitle_vi": "Mã RO-S14-NAT · Cà phê nhân xanh thương mại B2B",
@@ -475,7 +467,6 @@
         "low_stock_threshold": 15,
         "moq": "30kg / Sample 1kg",
         "status": "configurable_on_request",
-        "is_demo_data": 1,
         "mascot_slug": "",
         "screen_size": "S14",
         "processing_method": "NAT",
@@ -488,10 +479,9 @@
         "image_key": "/assets/green-beans/robusta-natural.jpg",
         "gallery_images_json": "[]",
         "rich_dossier_json": "",
+        "packaging_3d_json": "",
         "featured": 0,
-        "created_at": "2026-11-17 08:14:49",
-        "categories_json": "[\"green_bean\"]",
-        "packaging_3d_json": ""
+        "created_at": "2026-11-17 08:14:49"
       },
       {
         "id": 11,
@@ -500,6 +490,7 @@
         "barcode": "8935312806069",
         "category": "green_bean",
         "sub_category": "Robusta",
+        "categories_json": "[\"green_bean\"]",
         "name_vi": "Cà phê nhân xanh ROAR Robusta S14 — Chế biến Honey",
         "name_en": "Green Coffee Beans ROAR Robusta S14 — Honey Process",
         "subtitle_vi": "Mã RO-S14-HON · Cà phê nhân xanh thương mại B2B",
@@ -524,7 +515,6 @@
         "low_stock_threshold": 15,
         "moq": "30kg / Sample 1kg",
         "status": "configurable_on_request",
-        "is_demo_data": 1,
         "mascot_slug": "",
         "screen_size": "S14",
         "processing_method": "HON",
@@ -537,10 +527,9 @@
         "image_key": "/assets/green-beans/robusta-honey.jpg",
         "gallery_images_json": "[]",
         "rich_dossier_json": "",
+        "packaging_3d_json": "",
         "featured": 0,
-        "created_at": "2026-11-17 08:14:49",
-        "categories_json": "[\"green_bean\"]",
-        "packaging_3d_json": ""
+        "created_at": "2026-11-17 08:14:49"
       },
       {
         "id": 12,
@@ -549,6 +538,7 @@
         "barcode": "8935312806113",
         "category": "green_bean",
         "sub_category": "Robusta",
+        "categories_json": "[\"green_bean\"]",
         "name_vi": "Cà phê nhân xanh ROAR Robusta S14 — Chế biến ướt (CBU)",
         "name_en": "Green Coffee Beans ROAR Robusta S14 — Washed Process (CBU)",
         "subtitle_vi": "Mã RO-S14-CBU · Cà phê nhân xanh thương mại B2B",
@@ -573,7 +563,6 @@
         "low_stock_threshold": 15,
         "moq": "30kg / Sample 1kg",
         "status": "configurable_on_request",
-        "is_demo_data": 1,
         "mascot_slug": "",
         "screen_size": "S14",
         "processing_method": "CBU",
@@ -586,10 +575,9 @@
         "image_key": "/assets/green-beans/robusta-cbu.jpg",
         "gallery_images_json": "[]",
         "rich_dossier_json": "",
+        "packaging_3d_json": "",
         "featured": 0,
-        "created_at": "2026-11-17 08:14:49",
-        "categories_json": "[\"green_bean\"]",
-        "packaging_3d_json": ""
+        "created_at": "2026-11-17 08:14:49"
       },
       {
         "id": 13,
@@ -598,6 +586,7 @@
         "barcode": "8935312806168",
         "category": "green_bean",
         "sub_category": "Robusta",
+        "categories_json": "[\"green_bean\"]",
         "name_vi": "Cà phê nhân xanh ROAR Robusta S16 — Chế biến khô (Natural)",
         "name_en": "Green Coffee Beans ROAR Robusta S16 — Natural Process",
         "subtitle_vi": "Mã RO-S16-NAT · Cà phê nhân xanh thương mại B2B",
@@ -622,7 +611,6 @@
         "low_stock_threshold": 15,
         "moq": "30kg / Sample 1kg",
         "status": "configurable_on_request",
-        "is_demo_data": 1,
         "mascot_slug": "",
         "screen_size": "S16",
         "processing_method": "NAT",
@@ -635,10 +623,9 @@
         "image_key": "/assets/green-beans/robusta-natural.jpg",
         "gallery_images_json": "[]",
         "rich_dossier_json": "",
+        "packaging_3d_json": "",
         "featured": 0,
-        "created_at": "2026-11-17 08:14:49",
-        "categories_json": "[\"green_bean\"]",
-        "packaging_3d_json": ""
+        "created_at": "2026-11-17 08:14:49"
       },
       {
         "id": 14,
@@ -647,6 +634,7 @@
         "barcode": "8935312806212",
         "category": "green_bean",
         "sub_category": "Robusta",
+        "categories_json": "[\"green_bean\"]",
         "name_vi": "Cà phê nhân xanh ROAR Robusta S16 — Chế biến Honey",
         "name_en": "Green Coffee Beans ROAR Robusta S16 — Honey Process",
         "subtitle_vi": "Mã RO-S16-HON · Cà phê nhân xanh thương mại B2B",
@@ -671,7 +659,6 @@
         "low_stock_threshold": 15,
         "moq": "30kg / Sample 1kg",
         "status": "configurable_on_request",
-        "is_demo_data": 1,
         "mascot_slug": "",
         "screen_size": "S16",
         "processing_method": "HON",
@@ -684,10 +671,9 @@
         "image_key": "/assets/green-beans/robusta-honey.jpg",
         "gallery_images_json": "[]",
         "rich_dossier_json": "",
+        "packaging_3d_json": "",
         "featured": 0,
-        "created_at": "2026-11-17 08:14:49",
-        "categories_json": "[\"green_bean\"]",
-        "packaging_3d_json": ""
+        "created_at": "2026-11-17 08:14:49"
       },
       {
         "id": 15,
@@ -696,6 +682,7 @@
         "barcode": "8935312806267",
         "category": "green_bean",
         "sub_category": "Robusta",
+        "categories_json": "[\"green_bean\"]",
         "name_vi": "Cà phê nhân xanh ROAR Robusta S16 — Chế biến ướt (CBU)",
         "name_en": "Green Coffee Beans ROAR Robusta S16 — Washed Process (CBU)",
         "subtitle_vi": "Mã RO-S16-CBU · Cà phê nhân xanh thương mại B2B",
@@ -720,7 +707,6 @@
         "low_stock_threshold": 15,
         "moq": "30kg / Sample 1kg",
         "status": "configurable_on_request",
-        "is_demo_data": 1,
         "mascot_slug": "",
         "screen_size": "S16",
         "processing_method": "CBU",
@@ -733,10 +719,9 @@
         "image_key": "/assets/green-beans/robusta-cbu.jpg",
         "gallery_images_json": "[]",
         "rich_dossier_json": "",
+        "packaging_3d_json": "",
         "featured": 0,
-        "created_at": "2026-11-17 08:14:49",
-        "categories_json": "[\"green_bean\"]",
-        "packaging_3d_json": ""
+        "created_at": "2026-11-17 08:14:49"
       },
       {
         "id": 16,
@@ -745,6 +730,7 @@
         "barcode": "8935312806311",
         "category": "green_bean",
         "sub_category": "Robusta",
+        "categories_json": "[\"green_bean\"]",
         "name_vi": "Cà phê nhân xanh ROAR Robusta S18 — Chế biến khô (Natural)",
         "name_en": "Green Coffee Beans ROAR Robusta S18 — Natural Process",
         "subtitle_vi": "Mã RO-S18-NAT · Cà phê nhân xanh thương mại B2B",
@@ -769,7 +755,6 @@
         "low_stock_threshold": 15,
         "moq": "30kg / Sample 1kg",
         "status": "active",
-        "is_demo_data": 1,
         "mascot_slug": "",
         "screen_size": "S18",
         "processing_method": "NAT",
@@ -782,10 +767,9 @@
         "image_key": "/assets/green-beans/robusta-natural.jpg",
         "gallery_images_json": "[]",
         "rich_dossier_json": "",
+        "packaging_3d_json": "",
         "featured": 0,
-        "created_at": "2026-11-17 08:14:49",
-        "categories_json": "[\"green_bean\"]",
-        "packaging_3d_json": ""
+        "created_at": "2026-11-17 08:14:49"
       },
       {
         "id": 17,
@@ -794,6 +778,7 @@
         "barcode": "8935312806366",
         "category": "green_bean",
         "sub_category": "Robusta",
+        "categories_json": "[\"green_bean\"]",
         "name_vi": "Cà phê nhân xanh ROAR Robusta S18 — Chế biến Honey",
         "name_en": "Green Coffee Beans ROAR Robusta S18 — Honey Process",
         "subtitle_vi": "Mã RO-S18-HON · Cà phê nhân xanh thương mại B2B",
@@ -818,7 +803,6 @@
         "low_stock_threshold": 15,
         "moq": "30kg / Sample 1kg",
         "status": "active",
-        "is_demo_data": 1,
         "mascot_slug": "",
         "screen_size": "S18",
         "processing_method": "HON",
@@ -831,10 +815,9 @@
         "image_key": "/assets/green-beans/robusta-honey.jpg",
         "gallery_images_json": "[]",
         "rich_dossier_json": "",
+        "packaging_3d_json": "",
         "featured": 1,
-        "created_at": "2026-11-17 08:14:49",
-        "categories_json": "[\"green_bean\"]",
-        "packaging_3d_json": ""
+        "created_at": "2026-11-17 08:14:49"
       },
       {
         "id": 18,
@@ -843,6 +826,7 @@
         "barcode": "8935312806410",
         "category": "green_bean",
         "sub_category": "Robusta",
+        "categories_json": "[\"green_bean\"]",
         "name_vi": "Cà phê nhân xanh ROAR Robusta S18 — Chế biến ướt (CBU)",
         "name_en": "Green Coffee Beans ROAR Robusta S18 — Washed Process (CBU)",
         "subtitle_vi": "Mã RO-S18-CBU · Cà phê nhân xanh thương mại B2B",
@@ -867,7 +851,6 @@
         "low_stock_threshold": 15,
         "moq": "30kg / Sample 1kg",
         "status": "active",
-        "is_demo_data": 1,
         "mascot_slug": "",
         "screen_size": "S18",
         "processing_method": "CBU",
@@ -880,10 +863,9 @@
         "image_key": "/assets/green-beans/robusta-cbu.jpg",
         "gallery_images_json": "[]",
         "rich_dossier_json": "",
+        "packaging_3d_json": "",
         "featured": 0,
-        "created_at": "2026-11-17 08:14:49",
-        "categories_json": "[\"green_bean\"]",
-        "packaging_3d_json": ""
+        "created_at": "2026-11-17 08:14:49"
       },
       {
         "id": 19,
@@ -892,6 +874,7 @@
         "barcode": "8935312806465",
         "category": "green_bean",
         "sub_category": "Arabica",
+        "categories_json": "[\"green_bean\"]",
         "name_vi": "Cà phê nhân xanh ROAR Arabica S14 — Chế biến khô (Natural)",
         "name_en": "Green Coffee Beans ROAR Arabica S14 — Natural Process",
         "subtitle_vi": "Mã AR-S14-NAT · Cà phê nhân xanh thương mại B2B",
@@ -916,7 +899,6 @@
         "low_stock_threshold": 15,
         "moq": "30kg / Sample 1kg",
         "status": "configurable_on_request",
-        "is_demo_data": 1,
         "mascot_slug": "",
         "screen_size": "S14",
         "processing_method": "NAT",
@@ -929,10 +911,9 @@
         "image_key": "/assets/green-beans/arabica-natural.jpg",
         "gallery_images_json": "[]",
         "rich_dossier_json": "",
+        "packaging_3d_json": "",
         "featured": 0,
-        "created_at": "2026-11-17 08:14:49",
-        "categories_json": "[\"green_bean\"]",
-        "packaging_3d_json": ""
+        "created_at": "2026-11-17 08:14:49"
       },
       {
         "id": 20,
@@ -941,6 +922,7 @@
         "barcode": "8935312806519",
         "category": "green_bean",
         "sub_category": "Arabica",
+        "categories_json": "[\"green_bean\"]",
         "name_vi": "Cà phê nhân xanh ROAR Arabica S14 — Chế biến Honey",
         "name_en": "Green Coffee Beans ROAR Arabica S14 — Honey Process",
         "subtitle_vi": "Mã AR-S14-HON · Cà phê nhân xanh thương mại B2B",
@@ -965,7 +947,6 @@
         "low_stock_threshold": 15,
         "moq": "30kg / Sample 1kg",
         "status": "configurable_on_request",
-        "is_demo_data": 1,
         "mascot_slug": "",
         "screen_size": "S14",
         "processing_method": "HON",
@@ -978,10 +959,9 @@
         "image_key": "/assets/green-beans/arabica-honey.jpg",
         "gallery_images_json": "[]",
         "rich_dossier_json": "",
+        "packaging_3d_json": "",
         "featured": 0,
-        "created_at": "2026-11-17 08:14:49",
-        "categories_json": "[\"green_bean\"]",
-        "packaging_3d_json": ""
+        "created_at": "2026-11-17 08:14:49"
       },
       {
         "id": 21,
@@ -990,6 +970,7 @@
         "barcode": "8935312806564",
         "category": "green_bean",
         "sub_category": "Arabica",
+        "categories_json": "[\"green_bean\"]",
         "name_vi": "Cà phê nhân xanh ROAR Arabica S14 — Chế biến ướt (CBU)",
         "name_en": "Green Coffee Beans ROAR Arabica S14 — Washed Process (CBU)",
         "subtitle_vi": "Mã AR-S14-CBU · Cà phê nhân xanh thương mại B2B",
@@ -1014,7 +995,6 @@
         "low_stock_threshold": 15,
         "moq": "30kg / Sample 1kg",
         "status": "configurable_on_request",
-        "is_demo_data": 1,
         "mascot_slug": "",
         "screen_size": "S14",
         "processing_method": "CBU",
@@ -1027,10 +1007,9 @@
         "image_key": "/assets/green-beans/arabica-cbu.jpg",
         "gallery_images_json": "[]",
         "rich_dossier_json": "",
+        "packaging_3d_json": "",
         "featured": 0,
-        "created_at": "2026-11-17 08:14:49",
-        "categories_json": "[\"green_bean\"]",
-        "packaging_3d_json": ""
+        "created_at": "2026-11-17 08:14:49"
       },
       {
         "id": 22,
@@ -1039,6 +1018,7 @@
         "barcode": "8935312806618",
         "category": "green_bean",
         "sub_category": "Arabica",
+        "categories_json": "[\"green_bean\"]",
         "name_vi": "Cà phê nhân xanh ROAR Arabica S16 — Chế biến khô (Natural)",
         "name_en": "Green Coffee Beans ROAR Arabica S16 — Natural Process",
         "subtitle_vi": "Mã AR-S16-NAT · Cà phê nhân xanh thương mại B2B",
@@ -1063,7 +1043,6 @@
         "low_stock_threshold": 15,
         "moq": "30kg / Sample 1kg",
         "status": "active",
-        "is_demo_data": 1,
         "mascot_slug": "",
         "screen_size": "S16",
         "processing_method": "NAT",
@@ -1076,10 +1055,9 @@
         "image_key": "/assets/green-beans/arabica-natural.jpg",
         "gallery_images_json": "[]",
         "rich_dossier_json": "",
+        "packaging_3d_json": "",
         "featured": 0,
-        "created_at": "2026-11-17 08:14:49",
-        "categories_json": "[\"green_bean\"]",
-        "packaging_3d_json": ""
+        "created_at": "2026-11-17 08:14:49"
       },
       {
         "id": 23,
@@ -1088,6 +1066,7 @@
         "barcode": "8935312806663",
         "category": "green_bean",
         "sub_category": "Arabica",
+        "categories_json": "[\"green_bean\"]",
         "name_vi": "Cà phê nhân xanh ROAR Arabica S16 — Chế biến Honey",
         "name_en": "Green Coffee Beans ROAR Arabica S16 — Honey Process",
         "subtitle_vi": "Mã AR-S16-HON · Cà phê nhân xanh thương mại B2B",
@@ -1112,7 +1091,6 @@
         "low_stock_threshold": 15,
         "moq": "30kg / Sample 1kg",
         "status": "active",
-        "is_demo_data": 1,
         "mascot_slug": "",
         "screen_size": "S16",
         "processing_method": "HON",
@@ -1125,10 +1103,9 @@
         "image_key": "/assets/green-beans/arabica-honey.jpg",
         "gallery_images_json": "[]",
         "rich_dossier_json": "",
+        "packaging_3d_json": "",
         "featured": 0,
-        "created_at": "2026-11-17 08:14:49",
-        "categories_json": "[\"green_bean\"]",
-        "packaging_3d_json": ""
+        "created_at": "2026-11-17 08:14:49"
       },
       {
         "id": 24,
@@ -1137,6 +1114,7 @@
         "barcode": "8935312806717",
         "category": "green_bean",
         "sub_category": "Arabica",
+        "categories_json": "[\"green_bean\"]",
         "name_vi": "Cà phê nhân xanh ROAR Arabica S16 — Chế biến ướt (CBU)",
         "name_en": "Green Coffee Beans ROAR Arabica S16 — Washed Process (CBU)",
         "subtitle_vi": "Mã AR-S16-CBU · Cà phê nhân xanh thương mại B2B",
@@ -1161,7 +1139,6 @@
         "low_stock_threshold": 15,
         "moq": "30kg / Sample 1kg",
         "status": "active",
-        "is_demo_data": 1,
         "mascot_slug": "",
         "screen_size": "S16",
         "processing_method": "CBU",
@@ -1174,10 +1151,9 @@
         "image_key": "/assets/green-beans/arabica-cbu.jpg",
         "gallery_images_json": "[]",
         "rich_dossier_json": "",
+        "packaging_3d_json": "",
         "featured": 1,
-        "created_at": "2026-11-17 08:14:49",
-        "categories_json": "[\"green_bean\"]",
-        "packaging_3d_json": ""
+        "created_at": "2026-11-17 08:14:49"
       },
       {
         "id": 25,
@@ -1186,6 +1162,7 @@
         "barcode": "8935312806762",
         "category": "green_bean",
         "sub_category": "Arabica",
+        "categories_json": "[\"green_bean\"]",
         "name_vi": "Cà phê nhân xanh ROAR Arabica S18 — Chế biến khô (Natural)",
         "name_en": "Green Coffee Beans ROAR Arabica S18 — Natural Process",
         "subtitle_vi": "Mã AR-S18-NAT · Cà phê nhân xanh thương mại B2B",
@@ -1210,7 +1187,6 @@
         "low_stock_threshold": 15,
         "moq": "30kg / Sample 1kg",
         "status": "active",
-        "is_demo_data": 1,
         "mascot_slug": "",
         "screen_size": "S18",
         "processing_method": "NAT",
@@ -1223,10 +1199,9 @@
         "image_key": "/assets/green-beans/arabica-natural.jpg",
         "gallery_images_json": "[]",
         "rich_dossier_json": "",
+        "packaging_3d_json": "",
         "featured": 0,
-        "created_at": "2026-11-17 08:14:49",
-        "categories_json": "[\"green_bean\"]",
-        "packaging_3d_json": ""
+        "created_at": "2026-11-17 08:14:49"
       },
       {
         "id": 26,
@@ -1235,6 +1210,7 @@
         "barcode": "8935312806816",
         "category": "green_bean",
         "sub_category": "Arabica",
+        "categories_json": "[\"green_bean\"]",
         "name_vi": "Cà phê nhân xanh ROAR Arabica S18 — Chế biến Honey",
         "name_en": "Green Coffee Beans ROAR Arabica S18 — Honey Process",
         "subtitle_vi": "Mã AR-S18-HON · Cà phê nhân xanh thương mại B2B",
@@ -1259,7 +1235,6 @@
         "low_stock_threshold": 15,
         "moq": "30kg / Sample 1kg",
         "status": "active",
-        "is_demo_data": 1,
         "mascot_slug": "",
         "screen_size": "S18",
         "processing_method": "HON",
@@ -1272,10 +1247,9 @@
         "image_key": "/assets/green-beans/arabica-honey.jpg",
         "gallery_images_json": "[]",
         "rich_dossier_json": "",
+        "packaging_3d_json": "",
         "featured": 0,
-        "created_at": "2026-11-17 08:14:49",
-        "categories_json": "[\"green_bean\"]",
-        "packaging_3d_json": ""
+        "created_at": "2026-11-17 08:14:49"
       },
       {
         "id": 27,
@@ -1284,6 +1258,7 @@
         "barcode": "8935312806861",
         "category": "green_bean",
         "sub_category": "Arabica",
+        "categories_json": "[\"green_bean\"]",
         "name_vi": "Cà phê nhân xanh ROAR Arabica S18 — Chế biến ướt (CBU)",
         "name_en": "Green Coffee Beans ROAR Arabica S18 — Washed Process (CBU)",
         "subtitle_vi": "Mã AR-S18-CBU · Cà phê nhân xanh thương mại B2B",
@@ -1308,7 +1283,6 @@
         "low_stock_threshold": 15,
         "moq": "30kg / Sample 1kg",
         "status": "active",
-        "is_demo_data": 1,
         "mascot_slug": "",
         "screen_size": "S18",
         "processing_method": "CBU",
@@ -1321,10 +1295,9 @@
         "image_key": "/assets/green-beans/arabica-cbu.jpg",
         "gallery_images_json": "[]",
         "rich_dossier_json": "",
+        "packaging_3d_json": "",
         "featured": 0,
-        "created_at": "2026-11-17 08:14:49",
-        "categories_json": "[\"green_bean\"]",
-        "packaging_3d_json": ""
+        "created_at": "2026-11-17 08:14:49"
       },
       {
         "id": 28,
@@ -1333,6 +1306,7 @@
         "barcode": "8935312806915",
         "category": "green_bean",
         "sub_category": "Culi / Peaberry",
+        "categories_json": "[\"green_bean\"]",
         "name_vi": "Cà phê nhân xanh ROAR Culi / Peaberry S14 — Chế biến khô (Natural)",
         "name_en": "Green Coffee Beans ROAR Culi / Peaberry S14 — Natural Process",
         "subtitle_vi": "Mã CU-S14-NAT · Phân loại hình thái hạt đơn (Peaberry)",
@@ -1357,7 +1331,6 @@
         "low_stock_threshold": 15,
         "moq": "30kg / Sample 1kg",
         "status": "configurable_on_request",
-        "is_demo_data": 1,
         "mascot_slug": "",
         "screen_size": "S14",
         "processing_method": "NAT",
@@ -1370,10 +1343,9 @@
         "image_key": "/assets/green-beans/culi-natural.jpg",
         "gallery_images_json": "[]",
         "rich_dossier_json": "",
+        "packaging_3d_json": "",
         "featured": 0,
-        "created_at": "2026-11-17 08:14:49",
-        "categories_json": "[\"green_bean\"]",
-        "packaging_3d_json": ""
+        "created_at": "2026-11-17 08:14:49"
       },
       {
         "id": 29,
@@ -1382,6 +1354,7 @@
         "barcode": "8935312806960",
         "category": "green_bean",
         "sub_category": "Culi / Peaberry",
+        "categories_json": "[\"green_bean\"]",
         "name_vi": "Cà phê nhân xanh ROAR Culi / Peaberry S14 — Chế biến Honey",
         "name_en": "Green Coffee Beans ROAR Culi / Peaberry S14 — Honey Process",
         "subtitle_vi": "Mã CU-S14-HON · Phân loại hình thái hạt đơn (Peaberry)",
@@ -1406,7 +1379,6 @@
         "low_stock_threshold": 15,
         "moq": "30kg / Sample 1kg",
         "status": "configurable_on_request",
-        "is_demo_data": 1,
         "mascot_slug": "",
         "screen_size": "S14",
         "processing_method": "HON",
@@ -1419,10 +1391,9 @@
         "image_key": "/assets/green-beans/culi-honey.jpg",
         "gallery_images_json": "[]",
         "rich_dossier_json": "",
+        "packaging_3d_json": "",
         "featured": 0,
-        "created_at": "2026-11-17 08:14:49",
-        "categories_json": "[\"green_bean\"]",
-        "packaging_3d_json": ""
+        "created_at": "2026-11-17 08:14:49"
       },
       {
         "id": 30,
@@ -1431,6 +1402,7 @@
         "barcode": "8935312807011",
         "category": "green_bean",
         "sub_category": "Culi / Peaberry",
+        "categories_json": "[\"green_bean\"]",
         "name_vi": "Cà phê nhân xanh ROAR Culi / Peaberry S14 — Chế biến ướt (CBU)",
         "name_en": "Green Coffee Beans ROAR Culi / Peaberry S14 — Washed Process (CBU)",
         "subtitle_vi": "Mã CU-S14-CBU · Phân loại hình thái hạt đơn (Peaberry)",
@@ -1455,7 +1427,6 @@
         "low_stock_threshold": 15,
         "moq": "30kg / Sample 1kg",
         "status": "configurable_on_request",
-        "is_demo_data": 1,
         "mascot_slug": "",
         "screen_size": "S14",
         "processing_method": "CBU",
@@ -1468,10 +1439,9 @@
         "image_key": "/assets/green-beans/culi-cbu.jpg",
         "gallery_images_json": "[]",
         "rich_dossier_json": "",
+        "packaging_3d_json": "",
         "featured": 0,
-        "created_at": "2026-11-17 08:14:49",
-        "categories_json": "[\"green_bean\"]",
-        "packaging_3d_json": ""
+        "created_at": "2026-11-17 08:14:49"
       },
       {
         "id": 31,
@@ -1480,6 +1450,7 @@
         "barcode": "8935312807066",
         "category": "green_bean",
         "sub_category": "Culi / Peaberry",
+        "categories_json": "[\"green_bean\"]",
         "name_vi": "Cà phê nhân xanh ROAR Culi / Peaberry S16 — Chế biến khô (Natural)",
         "name_en": "Green Coffee Beans ROAR Culi / Peaberry S16 — Natural Process",
         "subtitle_vi": "Mã CU-S16-NAT · Phân loại hình thái hạt đơn (Peaberry)",
@@ -1504,7 +1475,6 @@
         "low_stock_threshold": 15,
         "moq": "30kg / Sample 1kg",
         "status": "configurable_on_request",
-        "is_demo_data": 1,
         "mascot_slug": "",
         "screen_size": "S16",
         "processing_method": "NAT",
@@ -1517,10 +1487,9 @@
         "image_key": "/assets/green-beans/culi-natural.jpg",
         "gallery_images_json": "[]",
         "rich_dossier_json": "",
+        "packaging_3d_json": "",
         "featured": 0,
-        "created_at": "2026-11-17 08:14:49",
-        "categories_json": "[\"green_bean\"]",
-        "packaging_3d_json": ""
+        "created_at": "2026-11-17 08:14:49"
       },
       {
         "id": 32,
@@ -1529,6 +1498,7 @@
         "barcode": "8935312807110",
         "category": "green_bean",
         "sub_category": "Culi / Peaberry",
+        "categories_json": "[\"green_bean\"]",
         "name_vi": "Cà phê nhân xanh ROAR Culi / Peaberry S16 — Chế biến Honey",
         "name_en": "Green Coffee Beans ROAR Culi / Peaberry S16 — Honey Process",
         "subtitle_vi": "Mã CU-S16-HON · Phân loại hình thái hạt đơn (Peaberry)",
@@ -1553,7 +1523,6 @@
         "low_stock_threshold": 15,
         "moq": "30kg / Sample 1kg",
         "status": "configurable_on_request",
-        "is_demo_data": 1,
         "mascot_slug": "",
         "screen_size": "S16",
         "processing_method": "HON",
@@ -1566,10 +1535,9 @@
         "image_key": "/assets/green-beans/culi-honey.jpg",
         "gallery_images_json": "[]",
         "rich_dossier_json": "",
+        "packaging_3d_json": "",
         "featured": 0,
-        "created_at": "2026-11-17 08:14:49",
-        "categories_json": "[\"green_bean\"]",
-        "packaging_3d_json": ""
+        "created_at": "2026-11-17 08:14:49"
       },
       {
         "id": 33,
@@ -1578,6 +1546,7 @@
         "barcode": "8935312807165",
         "category": "green_bean",
         "sub_category": "Culi / Peaberry",
+        "categories_json": "[\"green_bean\"]",
         "name_vi": "Cà phê nhân xanh ROAR Culi / Peaberry S16 — Chế biến ướt (CBU)",
         "name_en": "Green Coffee Beans ROAR Culi / Peaberry S16 — Washed Process (CBU)",
         "subtitle_vi": "Mã CU-S16-CBU · Phân loại hình thái hạt đơn (Peaberry)",
@@ -1602,7 +1571,6 @@
         "low_stock_threshold": 15,
         "moq": "30kg / Sample 1kg",
         "status": "configurable_on_request",
-        "is_demo_data": 1,
         "mascot_slug": "",
         "screen_size": "S16",
         "processing_method": "CBU",
@@ -1615,10 +1583,9 @@
         "image_key": "/assets/green-beans/culi-cbu.jpg",
         "gallery_images_json": "[]",
         "rich_dossier_json": "",
+        "packaging_3d_json": "",
         "featured": 0,
-        "created_at": "2026-11-17 08:14:49",
-        "categories_json": "[\"green_bean\"]",
-        "packaging_3d_json": ""
+        "created_at": "2026-11-17 08:14:49"
       },
       {
         "id": 34,
@@ -1627,6 +1594,7 @@
         "barcode": "8935312807219",
         "category": "green_bean",
         "sub_category": "Culi / Peaberry",
+        "categories_json": "[\"green_bean\"]",
         "name_vi": "Cà phê nhân xanh ROAR Culi / Peaberry S18 — Chế biến khô (Natural)",
         "name_en": "Green Coffee Beans ROAR Culi / Peaberry S18 — Natural Process",
         "subtitle_vi": "Mã CU-S18-NAT · Phân loại hình thái hạt đơn (Peaberry)",
@@ -1651,7 +1619,6 @@
         "low_stock_threshold": 15,
         "moq": "30kg / Sample 1kg",
         "status": "active",
-        "is_demo_data": 1,
         "mascot_slug": "",
         "screen_size": "S18",
         "processing_method": "NAT",
@@ -1664,10 +1631,9 @@
         "image_key": "/assets/green-beans/culi-natural.jpg",
         "gallery_images_json": "[]",
         "rich_dossier_json": "",
+        "packaging_3d_json": "",
         "featured": 0,
-        "created_at": "2026-11-17 08:14:49",
-        "categories_json": "[\"green_bean\"]",
-        "packaging_3d_json": ""
+        "created_at": "2026-11-17 08:14:49"
       },
       {
         "id": 35,
@@ -1676,6 +1642,7 @@
         "barcode": "8935312807264",
         "category": "green_bean",
         "sub_category": "Culi / Peaberry",
+        "categories_json": "[\"green_bean\"]",
         "name_vi": "Cà phê nhân xanh ROAR Culi / Peaberry S18 — Chế biến Honey",
         "name_en": "Green Coffee Beans ROAR Culi / Peaberry S18 — Honey Process",
         "subtitle_vi": "Mã CU-S18-HON · Phân loại hình thái hạt đơn (Peaberry)",
@@ -1700,7 +1667,6 @@
         "low_stock_threshold": 15,
         "moq": "30kg / Sample 1kg",
         "status": "active",
-        "is_demo_data": 1,
         "mascot_slug": "",
         "screen_size": "S18",
         "processing_method": "HON",
@@ -1713,10 +1679,9 @@
         "image_key": "/assets/green-beans/culi-honey.jpg",
         "gallery_images_json": "[]",
         "rich_dossier_json": "",
+        "packaging_3d_json": "",
         "featured": 0,
-        "created_at": "2026-11-17 08:14:49",
-        "categories_json": "[\"green_bean\"]",
-        "packaging_3d_json": ""
+        "created_at": "2026-11-17 08:14:49"
       },
       {
         "id": 36,
@@ -1725,6 +1690,7 @@
         "barcode": "8935312807318",
         "category": "green_bean",
         "sub_category": "Culi / Peaberry",
+        "categories_json": "[\"green_bean\"]",
         "name_vi": "Cà phê nhân xanh ROAR Culi / Peaberry S18 — Chế biến ướt (CBU)",
         "name_en": "Green Coffee Beans ROAR Culi / Peaberry S18 — Washed Process (CBU)",
         "subtitle_vi": "Mã CU-S18-CBU · Phân loại hình thái hạt đơn (Peaberry)",
@@ -1749,7 +1715,6 @@
         "low_stock_threshold": 15,
         "moq": "30kg / Sample 1kg",
         "status": "active",
-        "is_demo_data": 1,
         "mascot_slug": "",
         "screen_size": "S18",
         "processing_method": "CBU",
@@ -1762,10 +1727,9 @@
         "image_key": "/assets/green-beans/culi-cbu.jpg",
         "gallery_images_json": "[]",
         "rich_dossier_json": "",
+        "packaging_3d_json": "",
         "featured": 0,
-        "created_at": "2026-11-17 08:14:49",
-        "categories_json": "[\"green_bean\"]",
-        "packaging_3d_json": ""
+        "created_at": "2026-11-17 08:14:49"
       },
       {
         "id": 37,
@@ -1774,6 +1738,7 @@
         "barcode": "8935312801019",
         "category": "roasted_beans",
         "sub_category": "RO-S18",
+        "categories_json": "[\"roasted_beans\"]",
         "name_vi": "Cà phê hạt rang ROAR Robusta S18",
         "name_en": "Roasted Coffee Beans ROAR Robusta S18",
         "subtitle_vi": "Mã phẩm cấp RO-S18 · Hạt rang nguyên chất sàng 18 tiêu chuẩn quán & rang xay sỉ",
@@ -1798,7 +1763,6 @@
         "low_stock_threshold": 15,
         "moq": "1 kg",
         "status": "active",
-        "is_demo_data": 1,
         "mascot_slug": "",
         "screen_size": "S18 (7.1mm)",
         "processing_method": "Natural (Phơi giàn tự nhiên)",
@@ -1811,10 +1775,9 @@
         "image_key": "/assets/roasted-beans/robusta-s18.jpg",
         "gallery_images_json": "[]",
         "rich_dossier_json": "",
+        "packaging_3d_json": "",
         "featured": 1,
-        "created_at": "2026-11-17 10:56:10",
-        "categories_json": "[\"roasted_beans\"]",
-        "packaging_3d_json": ""
+        "created_at": "2026-11-17 10:56:10"
       },
       {
         "id": 38,
@@ -1823,6 +1786,7 @@
         "barcode": "8935312801064",
         "category": "roasted_beans",
         "sub_category": "CU-S18",
+        "categories_json": "[\"roasted_beans\"]",
         "name_vi": "Cà phê hạt rang ROAR Culi S18",
         "name_en": "Roasted Coffee Beans ROAR Culi S18",
         "subtitle_vi": "Mã phẩm cấp CU-S18 · Hạt đơn tròn (Peaberry) rang mộc đậm đà chiều sâu",
@@ -1847,7 +1811,6 @@
         "low_stock_threshold": 15,
         "moq": "1 kg",
         "status": "active",
-        "is_demo_data": 1,
         "mascot_slug": "",
         "screen_size": "S18 Peaberry",
         "processing_method": "Natural (Thu hái chín chọn lọc)",
@@ -1860,10 +1823,9 @@
         "image_key": "/assets/roasted-beans/culi-s18.jpg",
         "gallery_images_json": "[]",
         "rich_dossier_json": "",
+        "packaging_3d_json": "",
         "featured": 1,
-        "created_at": "2026-11-17 10:56:10",
-        "categories_json": "[\"roasted_beans\"]",
-        "packaging_3d_json": ""
+        "created_at": "2026-11-17 10:56:10"
       },
       {
         "id": 39,
@@ -1872,6 +1834,7 @@
         "barcode": "8935312801118",
         "category": "roasted_beans",
         "sub_category": "AR-S18",
+        "categories_json": "[\"roasted_beans\"]",
         "name_vi": "Cà phê hạt rang ROAR Arabica S18",
         "name_en": "Roasted Coffee Beans ROAR Arabica S18",
         "subtitle_vi": "Mã phẩm cấp AR-S18 · Arabica Cầu Đất – Lâm Đồng hương hoa trái thanh tao",
@@ -1896,7 +1859,6 @@
         "low_stock_threshold": 15,
         "moq": "1 kg",
         "status": "active",
-        "is_demo_data": 1,
         "mascot_slug": "",
         "screen_size": "S18 (7.1mm+)",
         "processing_method": "Washed / Natural Highland Lot",
@@ -1909,10 +1871,9 @@
         "image_key": "/assets/roasted-beans/arabica-s18.jpg",
         "gallery_images_json": "[]",
         "rich_dossier_json": "",
+        "packaging_3d_json": "",
         "featured": 1,
-        "created_at": "2026-11-17 10:56:10",
-        "categories_json": "[\"roasted_beans\"]",
-        "packaging_3d_json": ""
+        "created_at": "2026-11-17 10:56:10"
       },
       {
         "id": 40,
@@ -1921,6 +1882,7 @@
         "barcode": "8935312801163",
         "category": "roasted_beans",
         "sub_category": "AR-S18-CBU",
+        "categories_json": "[\"roasted_beans\"]",
         "name_vi": "Cà phê hạt rang ROAR Arabica S18 CBU",
         "name_en": "Roasted Coffee Beans ROAR Arabica S18 CBU",
         "subtitle_vi": "Mã phẩm cấp AR-S18-CBU · Arabica chế biến ướt (CBU) sạch vị tiêu chuẩn cao",
@@ -1945,7 +1907,6 @@
         "low_stock_threshold": 15,
         "moq": "1 kg",
         "status": "active",
-        "is_demo_data": 1,
         "mascot_slug": "",
         "screen_size": "S18 (7.1mm+)",
         "processing_method": "CBU (Full Washed)",
@@ -1958,10 +1919,9 @@
         "image_key": "/assets/roasted-beans/arabica-s18-cbu.jpg",
         "gallery_images_json": "[]",
         "rich_dossier_json": "",
+        "packaging_3d_json": "",
         "featured": 1,
-        "created_at": "2026-11-17 10:56:10",
-        "categories_json": "[\"roasted_beans\"]",
-        "packaging_3d_json": ""
+        "created_at": "2026-11-17 10:56:10"
       },
       {
         "id": 41,
@@ -1970,6 +1930,7 @@
         "barcode": "8935312801217",
         "category": "roasted_beans",
         "sub_category": "RO-S18-CBU",
+        "categories_json": "[\"roasted_beans\"]",
         "name_vi": "Cà phê hạt rang ROAR Robusta S18 CBU",
         "name_en": "Roasted Coffee Beans ROAR Robusta S18 CBU",
         "subtitle_vi": "Mã phẩm cấp RO-S18-CBU · Fine Robusta chế biến ướt sạch vị, ngọt hậu cho Espresso",
@@ -1994,7 +1955,6 @@
         "low_stock_threshold": 15,
         "moq": "1 kg",
         "status": "active",
-        "is_demo_data": 1,
         "mascot_slug": "",
         "screen_size": "S18 (7.1mm)",
         "processing_method": "CBU (Full Washed Fine Robusta)",
@@ -2007,10 +1967,9 @@
         "image_key": "/assets/roasted-beans/robusta-s18-cbu.jpg",
         "gallery_images_json": "[]",
         "rich_dossier_json": "",
+        "packaging_3d_json": "",
         "featured": 1,
-        "created_at": "2026-11-17 10:56:10",
-        "categories_json": "[\"roasted_beans\"]",
-        "packaging_3d_json": ""
+        "created_at": "2026-11-17 10:56:10"
       },
       {
         "id": 42,
@@ -2019,6 +1978,7 @@
         "barcode": "8935312801262",
         "category": "roasted_beans",
         "sub_category": "RO-S18-HONEY",
+        "categories_json": "[\"roasted_beans\"]",
         "name_vi": "Cà phê hạt rang ROAR Robusta S18 Honey",
         "name_en": "Roasted Coffee Beans ROAR Robusta S18 Honey",
         "subtitle_vi": "Mã phẩm cấp RO-S18-HONEY · Robusta S18 chế biến mật ong ngọt đậm hương trái chín",
@@ -2043,7 +2003,6 @@
         "low_stock_threshold": 15,
         "moq": "1 kg",
         "status": "active",
-        "is_demo_data": 1,
         "mascot_slug": "",
         "screen_size": "S18 (7.1mm)",
         "processing_method": "Honey Process (Phơi giàn nâng cao)",
@@ -2056,10 +2015,9 @@
         "image_key": "/assets/roasted-beans/robusta-s18-honey.jpg",
         "gallery_images_json": "[]",
         "rich_dossier_json": "",
+        "packaging_3d_json": "",
         "featured": 1,
-        "created_at": "2026-11-17 10:56:10",
-        "categories_json": "[\"roasted_beans\"]",
-        "packaging_3d_json": ""
+        "created_at": "2026-11-17 10:56:10"
       },
       {
         "id": 49,
@@ -2068,6 +2026,7 @@
         "barcode": "8935312805512",
         "category": "gift_voucher",
         "sub_category": "Gift Voucher",
+        "categories_json": "[\"gift_voucher\"]",
         "name_vi": "Thẻ Quà Tặng ROAR Gift Voucher 50.000₫",
         "name_en": "ROAR Coffee Gift Voucher 50,000 VND",
         "subtitle_vi": "Phiếu quà tặng điện tử & thẻ cứng mệnh giá 50.000₫ — áp dụng toàn hệ thống ROAR COFFEE®",
@@ -2092,7 +2051,6 @@
         "low_stock_threshold": 15,
         "moq": "1",
         "status": "active",
-        "is_demo_data": 1,
         "mascot_slug": "",
         "screen_size": "",
         "processing_method": "",
@@ -2105,10 +2063,9 @@
         "image_key": "/assets/vouchers/gift-voucher-50k.jpg",
         "gallery_images_json": "[]",
         "rich_dossier_json": "",
+        "packaging_3d_json": "",
         "featured": 1,
-        "created_at": "2026-11-19 18:16:28",
-        "categories_json": "[\"gift_voucher\"]",
-        "packaging_3d_json": ""
+        "created_at": "2026-11-19 18:16:28"
       },
       {
         "id": 50,
@@ -2117,6 +2074,7 @@
         "barcode": "8935312805536",
         "category": "gift_voucher",
         "sub_category": "Gift Voucher",
+        "categories_json": "[\"gift_voucher\"]",
         "name_vi": "Thẻ Quà Tặng ROAR Gift Voucher 100.000₫",
         "name_en": "ROAR Coffee Gift Voucher 100,000 VND",
         "subtitle_vi": "Phiếu quà tặng mệnh giá 100.000₫ — tặng kèm thiệp chúc mừng sang trọng",
@@ -2141,7 +2099,6 @@
         "low_stock_threshold": 15,
         "moq": "1",
         "status": "active",
-        "is_demo_data": 1,
         "mascot_slug": "",
         "screen_size": "",
         "processing_method": "",
@@ -2154,10 +2111,9 @@
         "image_key": "/assets/vouchers/gift-voucher-100k.jpg",
         "gallery_images_json": "[]",
         "rich_dossier_json": "",
+        "packaging_3d_json": "",
         "featured": 1,
-        "created_at": "2026-11-19 18:16:28",
-        "categories_json": "[\"gift_voucher\"]",
-        "packaging_3d_json": ""
+        "created_at": "2026-11-19 18:16:28"
       },
       {
         "id": 51,
@@ -2166,6 +2122,7 @@
         "barcode": "8935312805550",
         "category": "gift_voucher",
         "sub_category": "Gift Voucher",
+        "categories_json": "[\"gift_voucher\"]",
         "name_vi": "Thẻ Quà Tặng ROAR Gift Voucher 500.000₫",
         "name_en": "ROAR Coffee Gift Voucher 500,000 VND",
         "subtitle_vi": "Thẻ quà tặng cao cấp mệnh giá 500.000₫ — thiết kế đen huyền ép kim vàng",
@@ -2190,7 +2147,6 @@
         "low_stock_threshold": 15,
         "moq": "1",
         "status": "active",
-        "is_demo_data": 1,
         "mascot_slug": "",
         "screen_size": "",
         "processing_method": "",
@@ -2203,10 +2159,9 @@
         "image_key": "/assets/vouchers/gift-voucher-500k.jpg",
         "gallery_images_json": "[]",
         "rich_dossier_json": "",
+        "packaging_3d_json": "",
         "featured": 1,
-        "created_at": "2026-11-19 18:16:28",
-        "categories_json": "[\"gift_voucher\"]",
-        "packaging_3d_json": ""
+        "created_at": "2026-11-19 18:16:28"
       },
       {
         "id": 52,
@@ -2215,6 +2170,7 @@
         "barcode": "8935312805574",
         "category": "gift_voucher",
         "sub_category": "Gift Voucher",
+        "categories_json": "[\"gift_voucher\"]",
         "name_vi": "Thẻ Quà Tặng ROAR Gift Voucher 1.000.000₫",
         "name_en": "ROAR Coffee Gift Voucher 1,000,000 VND",
         "subtitle_vi": "Thẻ quà tặng VIP mệnh giá 1.000.000₫ — đặc quyền khách hàng Signature Reserve",
@@ -2239,7 +2195,6 @@
         "low_stock_threshold": 15,
         "moq": "1",
         "status": "active",
-        "is_demo_data": 1,
         "mascot_slug": "",
         "screen_size": "",
         "processing_method": "",
@@ -2252,10 +2207,9 @@
         "image_key": "/assets/vouchers/gift-voucher-1m.jpg",
         "gallery_images_json": "[]",
         "rich_dossier_json": "",
+        "packaging_3d_json": "",
         "featured": 1,
-        "created_at": "2026-11-19 18:16:28",
-        "categories_json": "[\"gift_voucher\"]",
-        "packaging_3d_json": ""
+        "created_at": "2026-11-19 18:16:28"
       },
       {
         "id": 59,
@@ -2264,6 +2218,7 @@
         "barcode": "8935312800241",
         "category": "roasted",
         "sub_category": "Rang xay 500g",
+        "categories_json": "[\"roasted\"]",
         "name_vi": "Cà phê rang xay ROAR Đậm gói 500g",
         "name_en": "Roasted Coffee ROAR Bold 500g Pack",
         "subtitle_vi": "Gói 500g · Đậm vị truyền thống, hậu sô-cô-la đắng dịu chuẩn Phin Việt",
@@ -2288,7 +2243,6 @@
         "low_stock_threshold": 15,
         "moq": "1 gói",
         "status": "active",
-        "is_demo_data": 0,
         "mascot_slug": "tiger",
         "screen_size": "S16/S18",
         "processing_method": "Natural & CBU",
@@ -2301,10 +2255,9 @@
         "image_key": "/assets/roasted-ground/roar-dam-bold.jpg",
         "gallery_images_json": "[]",
         "rich_dossier_json": "",
+        "packaging_3d_json": "",
         "featured": 1,
-        "created_at": "2026-11-24 09:33:56",
-        "categories_json": "[\"roasted\"]",
-        "packaging_3d_json": ""
+        "created_at": "2026-11-24 09:33:56"
       },
       {
         "id": 60,
@@ -2313,6 +2266,7 @@
         "barcode": "8935312800258",
         "category": "roasted",
         "sub_category": "Rang xay 500g",
+        "categories_json": "[\"roasted\"]",
         "name_vi": "Cà phê rang xay ROAR Hài Hòa gói 500g",
         "name_en": "Roasted Coffee ROAR Balanced 500g Pack",
         "subtitle_vi": "Gói 500g · Cân bằng giữa vị đắng thanh và hương thơm dịu nhẹ mỗi ngày",
@@ -2337,7 +2291,6 @@
         "low_stock_threshold": 15,
         "moq": "1 gói",
         "status": "active",
-        "is_demo_data": 0,
         "mascot_slug": "lion",
         "screen_size": "S16/S18",
         "processing_method": "Washed & Natural",
@@ -2350,10 +2303,9 @@
         "image_key": "/assets/roasted-ground/robusta-house-blend.jpg",
         "gallery_images_json": "[]",
         "rich_dossier_json": "",
+        "packaging_3d_json": "",
         "featured": 0,
-        "created_at": "2026-11-24 09:33:56",
-        "categories_json": "[\"roasted\"]",
-        "packaging_3d_json": ""
+        "created_at": "2026-11-24 09:33:56"
       },
       {
         "id": 61,
@@ -2362,6 +2314,7 @@
         "barcode": "8935312800265",
         "category": "roasted",
         "sub_category": "Rang xay 500g",
+        "categories_json": "[\"roasted\"]",
         "name_vi": "Cà phê rang xay ROAR Thơm gói 500g",
         "name_en": "Roasted Coffee ROAR Aromatic 500g Pack",
         "subtitle_vi": "Gói 500g · Hương hoa quả chín thanh tao, hậu ngọt dịu tinh tế",
@@ -2386,7 +2339,6 @@
         "low_stock_threshold": 15,
         "moq": "1 gói",
         "status": "active",
-        "is_demo_data": 0,
         "mascot_slug": "fox",
         "screen_size": "S18 Selected",
         "processing_method": "CBU Washed & Honey",
@@ -2399,10 +2351,9 @@
         "image_key": "/assets/roasted-ground/arabica-selection.jpg",
         "gallery_images_json": "[]",
         "rich_dossier_json": "",
+        "packaging_3d_json": "",
         "featured": 0,
-        "created_at": "2026-11-24 09:33:56",
-        "categories_json": "[\"roasted\"]",
-        "packaging_3d_json": ""
+        "created_at": "2026-11-24 09:33:56"
       },
       {
         "id": 62,
@@ -2411,6 +2362,7 @@
         "barcode": "8935312800272",
         "category": "roasted",
         "sub_category": "Rang xay 500g",
+        "categories_json": "[\"roasted\",\"roasted_beans\"]",
         "name_vi": "Cà phê rang xay ROAR Espresso gói 500g",
         "name_en": "Roasted Coffee ROAR Espresso 500g Pack",
         "subtitle_vi": "Gói 500g · Độ mịn chuẩn máy pha Espresso, lớp crema dày mịn",
@@ -2435,7 +2387,6 @@
         "low_stock_threshold": 15,
         "moq": "1 gói",
         "status": "active",
-        "is_demo_data": 0,
         "mascot_slug": "eagle",
         "screen_size": "S18 Selected",
         "processing_method": "CBU Washed",
@@ -2448,10 +2399,9 @@
         "image_key": "/assets/roasted-ground/roar-espresso.jpg",
         "gallery_images_json": "[]",
         "rich_dossier_json": "",
+        "packaging_3d_json": "",
         "featured": 1,
-        "created_at": "2026-11-24 09:33:56",
-        "categories_json": "[\"roasted\",\"roasted_beans\"]",
-        "packaging_3d_json": ""
+        "created_at": "2026-11-24 09:33:56"
       },
       {
         "id": 63,
@@ -2460,6 +2410,7 @@
         "barcode": "8935312801316",
         "category": "roasted_beans",
         "sub_category": "Hạt rang 200g",
+        "categories_json": "[\"roasted_beans\"]",
         "name_vi": "Cà phê hạt rang ROAR Arabica túi 200g",
         "name_en": "Roasted Coffee Beans ROAR Arabica 200g Pouch",
         "subtitle_vi": "Túi 200g · 100% Hạt Arabica nguyên chất rang vừa, giữ trọn hương hoa quả",
@@ -2484,7 +2435,6 @@
         "low_stock_threshold": 15,
         "moq": "1 gói",
         "status": "active",
-        "is_demo_data": 0,
         "mascot_slug": "fox",
         "screen_size": "S18 Selected",
         "processing_method": "CBU Washed",
@@ -2497,10 +2447,9 @@
         "image_key": "/assets/roasted-beans/arabica-s18.jpg",
         "gallery_images_json": "[]",
         "rich_dossier_json": "",
+        "packaging_3d_json": "",
         "featured": 1,
-        "created_at": "2026-11-24 09:33:56",
-        "categories_json": "[\"roasted_beans\"]",
-        "packaging_3d_json": ""
+        "created_at": "2026-11-24 09:33:56"
       },
       {
         "id": 64,
@@ -2509,6 +2458,7 @@
         "barcode": "8935312801323",
         "category": "roasted_beans",
         "sub_category": "Hạt rang 200g",
+        "categories_json": "[\"roasted_beans\"]",
         "name_vi": "Cà phê hạt rang ROAR Robusta túi 200g",
         "name_en": "Roasted Coffee Beans ROAR Robusta 200g Pouch",
         "subtitle_vi": "Túi 200g · 100% Hạt Robusta Tây Nguyên rang mộc, body dày crema đậm",
@@ -2533,7 +2483,6 @@
         "low_stock_threshold": 15,
         "moq": "1 gói",
         "status": "active",
-        "is_demo_data": 0,
         "mascot_slug": "tiger",
         "screen_size": "S18 Selected",
         "processing_method": "Natural",
@@ -2546,10 +2495,9 @@
         "image_key": "/assets/roasted-beans/robusta-s18.jpg",
         "gallery_images_json": "[]",
         "rich_dossier_json": "",
+        "packaging_3d_json": "",
         "featured": 0,
-        "created_at": "2026-11-24 09:33:56",
-        "categories_json": "[\"roasted_beans\"]",
-        "packaging_3d_json": ""
+        "created_at": "2026-11-24 09:33:56"
       },
       {
         "id": 65,
@@ -2558,6 +2506,7 @@
         "barcode": "8935312801330",
         "category": "roasted_beans",
         "sub_category": "Hạt rang 200g",
+        "categories_json": "[\"roasted_beans\"]",
         "name_vi": "Cà phê hạt rang ROAR Culi gói 200g",
         "name_en": "Roasted Coffee Beans ROAR Culi 200g Pack",
         "subtitle_vi": "Gói 200g · Hạt đơn tròn tuyển chọn, vị đậm sâu và hàm lượng tinh dầu cao",
@@ -2582,7 +2531,6 @@
         "low_stock_threshold": 15,
         "moq": "1 gói",
         "status": "active",
-        "is_demo_data": 0,
         "mascot_slug": "black-panther",
         "screen_size": "S18 Peaberry",
         "processing_method": "Natural",
@@ -2595,10 +2543,9 @@
         "image_key": "/assets/roasted-beans/culi-s18.jpg",
         "gallery_images_json": "[]",
         "rich_dossier_json": "",
+        "packaging_3d_json": "",
         "featured": 0,
-        "created_at": "2026-11-24 09:33:56",
-        "categories_json": "[\"roasted_beans\"]",
-        "packaging_3d_json": ""
+        "created_at": "2026-11-24 09:33:56"
       },
       {
         "id": 66,
@@ -2607,6 +2554,7 @@
         "barcode": "8935312802559",
         "category": "instant",
         "sub_category": "Hòa tan 3in1",
+        "categories_json": "[\"instant\"]",
         "name_vi": "Cà phê hòa tan ROAR 3 in 1 hộp 10 gói x 17g",
         "name_en": "Instant Coffee ROAR 3 in 1 Box 10 Sticks x 17g",
         "subtitle_vi": "Hộp 10 gói × 17g (170g) · 13,5% tinh chất cà phê Tây Nguyên · Tan mịn trong 10 giây",
@@ -2631,7 +2579,6 @@
         "low_stock_threshold": 15,
         "moq": "1 hộp",
         "status": "active",
-        "is_demo_data": 0,
         "mascot_slug": "fox",
         "screen_size": "N/A",
         "processing_method": "Soluble 3in1",
@@ -2644,10 +2591,9 @@
         "image_key": "instant_3in1_box_chill",
         "gallery_images_json": "[]",
         "rich_dossier_json": "",
+        "packaging_3d_json": "",
         "featured": 1,
-        "created_at": "2026-11-24 09:33:56",
-        "categories_json": "[\"instant\"]",
-        "packaging_3d_json": ""
+        "created_at": "2026-11-24 09:33:56"
       },
       {
         "id": 67,
@@ -2656,6 +2602,7 @@
         "barcode": "8935312802566",
         "category": "instant",
         "sub_category": "Hòa tan 3in1",
+        "categories_json": "[\"instant\"]",
         "name_vi": "Cà phê hòa tan ROAR 3 in 1 túi 45 gói x 17g",
         "name_en": "Instant Coffee ROAR 3 in 1 Pouch 45 Sticks x 17g",
         "subtitle_vi": "Túi lớn 45 gói × 17g (765g) · 13,5% tinh chất cà phê · Tiết kiệm chuẩn gia đình & pantry",
@@ -2680,7 +2627,6 @@
         "low_stock_threshold": 15,
         "moq": "1 túi",
         "status": "active",
-        "is_demo_data": 0,
         "mascot_slug": "lion",
         "screen_size": "N/A",
         "processing_method": "Soluble 3in1",
@@ -2693,10 +2639,9 @@
         "image_key": "instant_3in1_pouch_45_chill",
         "gallery_images_json": "[]",
         "rich_dossier_json": "",
+        "packaging_3d_json": "",
         "featured": 1,
-        "created_at": "2026-11-24 09:33:56",
-        "categories_json": "[\"instant\"]",
-        "packaging_3d_json": ""
+        "created_at": "2026-11-24 09:33:56"
       },
       {
         "id": 68,
@@ -2705,6 +2650,7 @@
         "barcode": "8935312802573",
         "category": "instant",
         "sub_category": "Cà phê Muối",
+        "categories_json": "[\"instant\"]",
         "name_vi": "Cà phê hòa tan ROAR Muối hộp 10 gói x 18g",
         "name_en": "Instant Coffee ROAR Salted Box 10 Sticks x 18g",
         "subtitle_vi": "Hộp 10 gói × 18g (180g) · 12,5% Robusta rang đậm & 1,1% muối biển tinh khiết chuẩn vị Huế",
@@ -2729,7 +2675,6 @@
         "low_stock_threshold": 15,
         "moq": "1 hộp",
         "status": "active",
-        "is_demo_data": 0,
         "mascot_slug": "owl",
         "screen_size": "N/A",
         "processing_method": "Soluble Salted Cream",
@@ -2742,10 +2687,9 @@
         "image_key": "instant_salted_coffee_chill",
         "gallery_images_json": "[]",
         "rich_dossier_json": "",
+        "packaging_3d_json": "",
         "featured": 1,
-        "created_at": "2026-11-24 09:33:56",
-        "categories_json": "[\"instant\"]",
-        "packaging_3d_json": ""
+        "created_at": "2026-11-24 09:33:56"
       },
       {
         "id": 69,
@@ -2754,6 +2698,7 @@
         "barcode": "8935312805017",
         "category": "pepper",
         "sub_category": "Tiêu Đen Xay",
+        "categories_json": "[\"pepper\"]",
         "name_vi": "Tiêu Đen Xay 45 G",
         "name_en": "Highland Ground Black Pepper 45g Jar",
         "subtitle_vi": "Hũ 45g · Tiêu đen Tây Nguyên xay mịn nguyên chất 100%, cay thơm nồng ấm",
@@ -2778,7 +2723,6 @@
         "low_stock_threshold": 15,
         "moq": "1 hũ",
         "status": "active",
-        "is_demo_data": 0,
         "mascot_slug": "",
         "screen_size": "Xay mịn",
         "processing_method": "Clean Sun-Dried & Milled",
@@ -2791,10 +2735,9 @@
         "image_key": "pepper_ground_black_jar",
         "gallery_images_json": "[]",
         "rich_dossier_json": "",
+        "packaging_3d_json": "",
         "featured": 0,
-        "created_at": "2026-11-24 09:33:56",
-        "categories_json": "[\"pepper\"]",
-        "packaging_3d_json": ""
+        "created_at": "2026-11-24 09:33:56"
       },
       {
         "id": 70,
@@ -2803,6 +2746,7 @@
         "barcode": "8935312805024",
         "category": "pepper",
         "sub_category": "Tiêu Đen Xay",
+        "categories_json": "[\"pepper\"]",
         "name_vi": "Tiêu Đen Xay 90 G",
         "name_en": "Highland Ground Black Pepper 90g Jar",
         "subtitle_vi": "Hũ lớn 90g · Tiêu đen xay mịn nguyên chất cho bếp ăn và nhà hàng",
@@ -2827,7 +2771,6 @@
         "low_stock_threshold": 15,
         "moq": "1 hũ",
         "status": "active",
-        "is_demo_data": 0,
         "mascot_slug": "",
         "screen_size": "Xay mịn",
         "processing_method": "Clean Sun-Dried & Milled",
@@ -2840,10 +2783,9 @@
         "image_key": "pepper_ground_black_jar",
         "gallery_images_json": "[]",
         "rich_dossier_json": "",
+        "packaging_3d_json": "",
         "featured": 0,
-        "created_at": "2026-11-24 09:33:56",
-        "categories_json": "[\"pepper\"]",
-        "packaging_3d_json": ""
+        "created_at": "2026-11-24 09:33:56"
       },
       {
         "id": 71,
@@ -2852,6 +2794,7 @@
         "barcode": "8935312805031",
         "category": "pepper",
         "sub_category": "Tiêu Sọ",
+        "categories_json": "[\"pepper\"]",
         "name_vi": "Tiêu Đen Sọ 45 G",
         "name_en": "Highland White / Hulled Black Pepper 45g Jar",
         "subtitle_vi": "Hũ 45g · Tiêu sọ bỏ vỏ chọn lọc từ hạt chín đỏ, thơm thanh tinh khiết",
@@ -2876,7 +2819,6 @@
         "low_stock_threshold": 15,
         "moq": "1 hũ",
         "status": "active",
-        "is_demo_data": 0,
         "mascot_slug": "",
         "screen_size": "Hạt sọ tuyển chọn",
         "processing_method": "Water-Retted & Hulled",
@@ -2889,10 +2831,9 @@
         "image_key": "pepper_hulled_white_jar",
         "gallery_images_json": "[]",
         "rich_dossier_json": "",
+        "packaging_3d_json": "",
         "featured": 0,
-        "created_at": "2026-11-24 09:33:56",
-        "categories_json": "[\"pepper\"]",
-        "packaging_3d_json": ""
+        "created_at": "2026-11-24 09:33:56"
       },
       {
         "id": 72,
@@ -2901,6 +2842,7 @@
         "barcode": "8935312805048",
         "category": "pepper",
         "sub_category": "Tiêu Sọ",
+        "categories_json": "[\"pepper\"]",
         "name_vi": "Tiêu Đen Sọ 90 G",
         "name_en": "Highland White / Hulled Black Pepper 90g Jar",
         "subtitle_vi": "Hũ lớn 90g · Tiêu sọ tinh khiết dịu hương cho gian bếp và đầu bếp",
@@ -2925,7 +2867,6 @@
         "low_stock_threshold": 15,
         "moq": "1 hũ",
         "status": "active",
-        "is_demo_data": 0,
         "mascot_slug": "",
         "screen_size": "Hạt sọ tuyển chọn",
         "processing_method": "Water-Retted & Hulled",
@@ -2938,10 +2879,9 @@
         "image_key": "pepper_hulled_white_jar",
         "gallery_images_json": "[]",
         "rich_dossier_json": "",
+        "packaging_3d_json": "",
         "featured": 0,
-        "created_at": "2026-11-24 09:33:56",
-        "categories_json": "[\"pepper\"]",
-        "packaging_3d_json": ""
+        "created_at": "2026-11-24 09:33:56"
       },
       {
         "id": 73,
@@ -2950,6 +2890,7 @@
         "barcode": "8935312805055",
         "category": "pepper",
         "sub_category": "Tiêu Cối Xay",
+        "categories_json": "[\"pepper\"]",
         "name_vi": "Tiêu Đen Hạt Cối Xay 70 G",
         "name_en": "Whole Black Peppercorns Grinder Jar 70g",
         "subtitle_vi": "Hũ Cối Xay 70g · Hạt tiêu đen mẩy sàng lớn kèm nắp cối xay tươi trực tiếp tại bàn",
@@ -2974,7 +2915,6 @@
         "low_stock_threshold": 15,
         "moq": "1 hũ",
         "status": "active",
-        "is_demo_data": 0,
         "mascot_slug": "",
         "screen_size": "Hạt mẩy ≥ 4.5mm",
         "processing_method": "Sun-Dried Whole Graded",
@@ -2987,10 +2927,9 @@
         "image_key": "pepper_black_grinder_jar",
         "gallery_images_json": "[]",
         "rich_dossier_json": "",
+        "packaging_3d_json": "",
         "featured": 1,
-        "created_at": "2026-11-24 09:33:56",
-        "categories_json": "[\"pepper\"]",
-        "packaging_3d_json": ""
+        "created_at": "2026-11-24 09:33:56"
       },
       {
         "id": 74,
@@ -2999,6 +2938,7 @@
         "barcode": "8935312805062",
         "category": "pepper",
         "sub_category": "Tiêu Cối Xay",
+        "categories_json": "[\"pepper\"]",
         "name_vi": "Tiêu Sọ Hạt Cối Xay 70 G",
         "name_en": "Whole White Peppercorns Grinder Jar 70g",
         "subtitle_vi": "Hũ Cối Xay 70g · Tiêu sọ nguyên hạt cao cấp kèm đầu xay tươi chuẩn bàn ăn",
@@ -3023,7 +2963,6 @@
         "low_stock_threshold": 15,
         "moq": "1 hũ",
         "status": "active",
-        "is_demo_data": 0,
         "mascot_slug": "",
         "screen_size": "Hạt sọ tròn chọn lọc",
         "processing_method": "Water-Retted & Hulled Whole",
@@ -3036,10 +2975,9 @@
         "image_key": "pepper_white_grinder_jar",
         "gallery_images_json": "[]",
         "rich_dossier_json": "",
+        "packaging_3d_json": "",
         "featured": 1,
-        "created_at": "2026-11-24 09:33:56",
-        "categories_json": "[\"pepper\"]",
-        "packaging_3d_json": ""
+        "created_at": "2026-11-24 09:33:56"
       },
       {
         "id": 97,
@@ -3048,6 +2986,7 @@
         "barcode": "8935312802016",
         "category": "drip_bag",
         "sub_category": "Cà phê phin giấy",
+        "categories_json": "[\"drip_bag\"]",
         "name_vi": "Cà phê phin giấy ROAR Đậm Vị",
         "name_en": "Drip Bag Coffee ROAR Đậm Vị",
         "subtitle_vi": "100% Robusta chế biến ướt. Vị đậm, thiên về cacao.",
@@ -3072,7 +3011,6 @@
         "low_stock_threshold": 15,
         "moq": "1 hộp",
         "status": "active",
-        "is_demo_data": 0,
         "mascot_slug": "",
         "screen_size": "10 g / phin",
         "processing_method": "CBU (Chế biến ướt / Washed)",
@@ -3085,10 +3023,9 @@
         "image_key": "drip_dam_vi_box10",
         "gallery_images_json": "[]",
         "rich_dossier_json": "",
+        "packaging_3d_json": "",
         "featured": 1,
-        "created_at": "2026-11-28 13:12:38",
-        "categories_json": "[\"drip_bag\"]",
-        "packaging_3d_json": ""
+        "created_at": "2026-11-28 13:12:38"
       },
       {
         "id": 98,
@@ -3097,6 +3034,7 @@
         "barcode": "8935312802030",
         "category": "drip_bag",
         "sub_category": "Cà phê phin giấy",
+        "categories_json": "[\"drip_bag\"]",
         "name_vi": "Cà phê phin giấy ROAR Gu Việt",
         "name_en": "Drip Bag Coffee ROAR Gu Việt",
         "subtitle_vi": "80% Robusta, 20% Arabica. Vị đậm vừa, hương thơm cân bằng.",
@@ -3121,7 +3059,6 @@
         "low_stock_threshold": 15,
         "moq": "1 hộp",
         "status": "active",
-        "is_demo_data": 0,
         "mascot_slug": "",
         "screen_size": "10 g / phin",
         "processing_method": "Robusta & Arabica Blend",
@@ -3134,10 +3071,9 @@
         "image_key": "drip_gu_viet_box10",
         "gallery_images_json": "[]",
         "rich_dossier_json": "",
+        "packaging_3d_json": "",
         "featured": 1,
-        "created_at": "2026-11-28 13:12:38",
-        "categories_json": "[\"drip_bag\"]",
-        "packaging_3d_json": ""
+        "created_at": "2026-11-28 13:12:38"
       },
       {
         "id": 99,
@@ -3146,6 +3082,7 @@
         "barcode": "8935312802054",
         "category": "drip_bag",
         "sub_category": "Cà phê phin giấy",
+        "categories_json": "[\"drip_bag\"]",
         "name_vi": "Cà phê phin giấy ROAR Vị Thanh",
         "name_en": "Drip Bag Coffee ROAR Vị Thanh",
         "subtitle_vi": "100% Arabica chế biến ướt. Hương thơm, vị thanh và chua nhẹ.",
@@ -3170,7 +3107,6 @@
         "low_stock_threshold": 15,
         "moq": "1 hộp",
         "status": "active",
-        "is_demo_data": 0,
         "mascot_slug": "",
         "screen_size": "10 g / phin",
         "processing_method": "CBU (Chế biến ướt / Washed)",
@@ -3183,10 +3119,9 @@
         "image_key": "drip_vi_thanh_box10",
         "gallery_images_json": "[]",
         "rich_dossier_json": "",
+        "packaging_3d_json": "",
         "featured": 1,
-        "created_at": "2026-11-28 13:12:38",
-        "categories_json": "[\"drip_bag\"]",
-        "packaging_3d_json": ""
+        "created_at": "2026-11-28 13:12:38"
       },
       {
         "id": 557,
@@ -3195,6 +3130,7 @@
         "barcode": "8935312800289",
         "category": "roasted",
         "sub_category": "Rang xay Linh Vật 500g",
+        "categories_json": "[\"roasted\"]",
         "name_vi": "Cà phê rang xay ROAR Sói Bền Bỉ gói 500g",
         "name_en": "Roasted Coffee ROAR Steadfast Wolf 500g",
         "subtitle_vi": "Gói 500g · 70% Robusta Honey S18 & 30% Culi Natural · Đậm êm bền bỉ, chịu đá cực tốt",
@@ -3219,7 +3155,6 @@
         "low_stock_threshold": 15,
         "moq": "1 gói",
         "status": "active",
-        "is_demo_data": 0,
         "mascot_slug": "wolf",
         "screen_size": "S18 Selected",
         "processing_method": "Honey & Natural",
@@ -3232,10 +3167,9 @@
         "image_key": "product_wolf_roast",
         "gallery_images_json": "[]",
         "rich_dossier_json": "",
+        "packaging_3d_json": "",
         "featured": 1,
-        "created_at": "2026-11-30 10:14:04",
-        "categories_json": "[\"roasted\"]",
-        "packaging_3d_json": ""
+        "created_at": "2026-11-30 10:14:04"
       },
       {
         "id": 558,
@@ -3244,6 +3178,7 @@
         "barcode": "8935312800296",
         "category": "roasted",
         "sub_category": "Rang xay Linh Vật 500g",
+        "categories_json": "[\"roasted\"]",
         "name_vi": "Cà phê rang xay ROAR Cú Mèo Thanh Tao gói 500g",
         "name_en": "Roasted Coffee ROAR Scholar Owl 500g",
         "subtitle_vi": "Gói 500g · 100% Arabica Cầu Đất 1.500m · Hương hoa nhài, cam chanh & trà ô long trong trẻo",
@@ -3268,7 +3203,6 @@
         "low_stock_threshold": 15,
         "moq": "1 gói",
         "status": "active",
-        "is_demo_data": 0,
         "mascot_slug": "owl",
         "screen_size": "S18 Selected",
         "processing_method": "CBU Washed & Honey",
@@ -3281,10 +3215,9 @@
         "image_key": "product_owl_roast",
         "gallery_images_json": "[]",
         "rich_dossier_json": "",
+        "packaging_3d_json": "",
         "featured": 1,
-        "created_at": "2026-11-30 10:14:04",
-        "categories_json": "[\"roasted\"]",
-        "packaging_3d_json": ""
+        "created_at": "2026-11-30 10:14:04"
       },
       {
         "id": 559,
@@ -3293,6 +3226,7 @@
         "barcode": "8935312800302",
         "category": "roasted",
         "sub_category": "Rang xay Linh Vật 500g",
+        "categories_json": "[\"roasted\"]",
         "name_vi": "Cà phê rang xay ROAR Rồng Thăng Long gói 500g",
         "name_en": "Roasted Coffee ROAR Imperial Dragon 500g",
         "subtitle_vi": "Gói 500g · 50% Robusta Honey S18 · 30% Arabica CBU · 20% Culi S18 · Đậm uy lực, hậu mật ong & cacao",
@@ -3317,7 +3251,6 @@
         "low_stock_threshold": 15,
         "moq": "1 gói",
         "status": "active",
-        "is_demo_data": 0,
         "mascot_slug": "dragon",
         "screen_size": "S18 Selected",
         "processing_method": "Honey & CBU Washed",
@@ -3330,10 +3263,9 @@
         "image_key": "product_dragon_roast",
         "gallery_images_json": "[]",
         "rich_dossier_json": "",
+        "packaging_3d_json": "",
         "featured": 1,
-        "created_at": "2026-11-30 10:14:04",
-        "categories_json": "[\"roasted\"]",
-        "packaging_3d_json": ""
+        "created_at": "2026-11-30 10:14:04"
       },
       {
         "id": 575,
@@ -3342,6 +3274,7 @@
         "barcode": "8935312805598",
         "category": "gift_voucher",
         "sub_category": "Quà Tặng Merchandise",
+        "categories_json": "[\"gift_voucher\"]",
         "name_vi": "Ly Sứ ROAR Heritage 350ml (Viền Vàng Kim)",
         "name_en": "ROAR Heritage Matte Ceramic Mug 350ml",
         "subtitle_vi": "Gốm sứ men lì xanh rừng #003D25 viền mạ vàng champagne · Logo ROAR in nổi sang trọng",
@@ -3366,7 +3299,6 @@
         "low_stock_threshold": 15,
         "moq": "1",
         "status": "active",
-        "is_demo_data": 1,
         "mascot_slug": "",
         "screen_size": "",
         "processing_method": "",
@@ -3379,10 +3311,9 @@
         "image_key": "merch_roar_mug",
         "gallery_images_json": "[]",
         "rich_dossier_json": "",
+        "packaging_3d_json": "",
         "featured": 1,
-        "created_at": "2026-12-02 09:41:09",
-        "categories_json": "[\"gift_voucher\"]",
-        "packaging_3d_json": ""
+        "created_at": "2026-12-02 09:41:09"
       },
       {
         "id": 576,
@@ -3391,6 +3322,7 @@
         "barcode": "8935312805611",
         "category": "gift_voucher",
         "sub_category": "Quà Tặng Merchandise",
+        "categories_json": "[\"gift_voucher\"]",
         "name_vi": "Phin Cà Phê Nhôm Anodized Cao Cấp ROAR",
         "name_en": "ROAR Anodized Aluminum Vietnamese Phin Filter",
         "subtitle_vi": "Nhôm Anodized xanh rừng kết hợp nắp & gài mạ vàng champagne · Lỗ chiết xuất chuẩn dòng chảy",
@@ -3415,7 +3347,6 @@
         "low_stock_threshold": 15,
         "moq": "1",
         "status": "active",
-        "is_demo_data": 1,
         "mascot_slug": "",
         "screen_size": "",
         "processing_method": "",
@@ -3428,10 +3359,9 @@
         "image_key": "merch_roar_phin",
         "gallery_images_json": "[]",
         "rich_dossier_json": "",
+        "packaging_3d_json": "",
         "featured": 1,
-        "created_at": "2026-12-02 09:41:09",
-        "categories_json": "[\"gift_voucher\"]",
-        "packaging_3d_json": ""
+        "created_at": "2026-12-02 09:41:09"
       },
       {
         "id": 577,
@@ -3440,6 +3370,7 @@
         "barcode": "8935312805635",
         "category": "gift_voucher",
         "sub_category": "Quà Tặng Merchandise",
+        "categories_json": "[\"gift_voucher\"]",
         "name_vi": "Bình Giữ Nhiệt ROAR Inox 304 Cao Cấp 500ml",
         "name_en": "ROAR 304 Stainless Insulated Vacuum Bottle 500ml",
         "subtitle_vi": "Inox 304 hai lớp chân không · Giữ nóng 12h / lạnh 24h · Sơn tĩnh điện xanh rừng viền cổ vàng",
@@ -3464,7 +3395,6 @@
         "low_stock_threshold": 15,
         "moq": "1",
         "status": "active",
-        "is_demo_data": 1,
         "mascot_slug": "",
         "screen_size": "",
         "processing_method": "",
@@ -3477,10 +3407,9 @@
         "image_key": "merch_roar_thermos",
         "gallery_images_json": "[]",
         "rich_dossier_json": "",
+        "packaging_3d_json": "",
         "featured": 1,
-        "created_at": "2026-12-02 09:41:09",
-        "categories_json": "[\"gift_voucher\"]",
-        "packaging_3d_json": ""
+        "created_at": "2026-12-02 09:41:09"
       },
       {
         "id": 578,
@@ -3489,6 +3418,7 @@
         "barcode": "8935312805659",
         "category": "gift_voucher",
         "sub_category": "Quà Tặng Merchandise",
+        "categories_json": "[\"gift_voucher\"]",
         "name_vi": "Nón Lưỡi Trai ROAR COFFEE® Cotton Thêu Nổi",
         "name_en": "ROAR COFFEE® Embroidered Cotton Twill Cap",
         "subtitle_vi": "Vải kaki cotton 100% thoáng khí · Logo ROAR thêu chỉ vàng kim 3D sắc nét · Khóa đồng điều chỉnh",
@@ -3513,7 +3443,6 @@
         "low_stock_threshold": 15,
         "moq": "1",
         "status": "active",
-        "is_demo_data": 1,
         "mascot_slug": "",
         "screen_size": "",
         "processing_method": "",
@@ -3526,10 +3455,9 @@
         "image_key": "merch_roar_cap",
         "gallery_images_json": "[]",
         "rich_dossier_json": "",
+        "packaging_3d_json": "",
         "featured": 1,
-        "created_at": "2026-12-02 09:41:09",
-        "categories_json": "[\"gift_voucher\"]",
-        "packaging_3d_json": ""
+        "created_at": "2026-12-02 09:41:09"
       },
       {
         "id": 579,
@@ -3538,6 +3466,7 @@
         "barcode": "8935312805666",
         "category": "gift_voucher",
         "sub_category": "Quà Tặng Merchandise",
+        "categories_json": "[\"gift_voucher\"]",
         "name_vi": "Dù Gập Tự Động 2 Chiều ROAR Chống Tia UV 50+",
         "name_en": "ROAR Auto-Open/Close UV50+ Folding Umbrella",
         "subtitle_vi": "Tán dù xanh rừng phủ đen chống tia UV 99% · Khung sợi thủy tinh chống lật gió · Cán gỗ óc chó nút đồng",
@@ -3562,7 +3491,6 @@
         "low_stock_threshold": 15,
         "moq": "1",
         "status": "active",
-        "is_demo_data": 1,
         "mascot_slug": "",
         "screen_size": "",
         "processing_method": "",
@@ -3575,10 +3503,9 @@
         "image_key": "merch_roar_umbrella",
         "gallery_images_json": "[]",
         "rich_dossier_json": "",
+        "packaging_3d_json": "",
         "featured": 1,
-        "created_at": "2026-12-02 09:41:09",
-        "categories_json": "[\"gift_voucher\"]",
-        "packaging_3d_json": ""
+        "created_at": "2026-12-02 09:41:09"
       },
       {
         "id": 580,
@@ -3587,6 +3514,7 @@
         "barcode": "8935312805673",
         "category": "gift_voucher",
         "sub_category": "Quà Tặng Merchandise",
+        "categories_json": "[\"gift_voucher\"]",
         "name_vi": "Túi Tote Canvas ROAR & Bộ Sổ Tay Thưởng Vị",
         "name_en": "ROAR Heavyweight Canvas Tote & Tasting Notebook Set",
         "subtitle_vi": "Canvas mộc 12oz quai xanh rừng đinh tán đồng · Tùy chọn kèm sổ tay bìa cứng & bút kim loại",
@@ -3611,7 +3539,6 @@
         "low_stock_threshold": 15,
         "moq": "1",
         "status": "active",
-        "is_demo_data": 1,
         "mascot_slug": "",
         "screen_size": "",
         "processing_method": "",
@@ -3624,10 +3551,9 @@
         "image_key": "merch_roar_tote",
         "gallery_images_json": "[]",
         "rich_dossier_json": "",
+        "packaging_3d_json": "",
         "featured": 1,
-        "created_at": "2026-12-02 09:41:09",
-        "categories_json": "[\"gift_voucher\"]",
-        "packaging_3d_json": ""
+        "created_at": "2026-12-02 09:41:09"
       },
       {
         "id": 609,
@@ -3636,6 +3562,7 @@
         "barcode": "8935312803013",
         "category": "nuts_snacks_cacao",
         "sub_category": "Hạt",
+        "categories_json": "[\"nuts_snacks_cacao\"]",
         "name_vi": "Điều rang muối vỏ lụa",
         "name_en": "Salted Skin-on Cashews",
         "subtitle_vi": "Còn vỏ lụa · Điều Bình Phước cỡ đại W240 rang củi muối biển giòn rụm, béo bùi đậm đà",
@@ -3660,7 +3587,6 @@
         "low_stock_threshold": 15,
         "moq": "1 gói",
         "status": "active",
-        "is_demo_data": 0,
         "mascot_slug": "",
         "screen_size": "Còn vỏ lụa",
         "processing_method": "Dry Fire-Roasted · Sea Salt · Skin-on",
@@ -3673,10 +3599,9 @@
         "image_key": "nuts_cashew_salted_roar",
         "gallery_images_json": "[{\"imageKey\":\"nuts_cashew_salted_roar\",\"angleId\":\"macro-texture\",\"angleBadgeVi\":\"Cận cảnh\",\"angleBadgeEn\":\"Macro\",\"imageClass\":\"scale-[1.50] origin-[36%_72%]\",\"captionVi\":\"Cận cảnh hạt điều W240 còn nguyên vỏ lụa rang củi muối biển giòn rụm\",\"captionEn\":\"Macro close-up of fire-roasted W240 skin-on cashews with sea salt\"},{\"imageKey\":\"nuts_cashew_salted_roar\",\"angleId\":\"detail-45\",\"angleBadgeVi\":\"Chi tiết 45°\",\"angleBadgeEn\":\"45° Detail\",\"imageClass\":\"scale-[1.34] origin-[72%_38%]\",\"captionVi\":\"Điều rang muối vỏ lụa ROAR — Góc chi tiết quy cách đóng gói túi zip kín khí giữ giòn\",\"captionEn\":\"ROAR Salted Skin-on Cashews — Detail view of airtight zip pouch preserving fresh crunch\"},{\"imageKey\":\"nuts_cafe_pairing_flight_roar\",\"angleId\":\"pairing\",\"angleBadgeVi\":\"Thưởng vị\",\"angleBadgeEn\":\"Pairing\",\"captionVi\":\"Điều rang muối vỏ lụa ROAR — Góc thưởng thức thực tế trên khay kết hợp Cà phê Phin & Espresso ROAR\",\"captionEn\":\"ROAR Salted Skin-on Cashews — Real-life café serving paired with ROAR Vietnamese Phin & Espresso\"}]",
         "rich_dossier_json": "",
+        "packaging_3d_json": "",
         "featured": 1,
-        "created_at": "2026-12-04 08:48:12",
-        "categories_json": "[\"nuts_snacks_cacao\"]",
-        "packaging_3d_json": ""
+        "created_at": "2026-12-04 08:48:12"
       },
       {
         "id": 610,
@@ -3685,6 +3610,7 @@
         "barcode": "8935312803037",
         "category": "nuts_snacks_cacao",
         "sub_category": "Hạt",
+        "categories_json": "[\"nuts_snacks_cacao\"]",
         "name_vi": "Điều nguyên vị tách vỏ",
         "name_en": "Plain Cashew Kernels",
         "subtitle_vi": "100% nhân · Điều nguyên hạt tách sạch vỏ lụa, sấy mộc không muối giữ vị ngọt thanh tinh khiết",
@@ -3709,7 +3635,6 @@
         "low_stock_threshold": 13,
         "moq": "1 gói",
         "status": "active",
-        "is_demo_data": 0,
         "mascot_slug": "",
         "screen_size": "100% nhân",
         "processing_method": "Dry-Roasted Unsalted · Peeled Whole",
@@ -3722,10 +3647,9 @@
         "image_key": "nuts_cashew_salted_roar",
         "gallery_images_json": "[{\"imageKey\":\"nuts_cashew_salted_roar\",\"angleId\":\"macro-texture\",\"angleBadgeVi\":\"Cận cảnh\",\"angleBadgeEn\":\"Macro\",\"imageClass\":\"scale-[1.52] origin-[62%_74%]\",\"captionVi\":\"Cận cảnh 100% nhân điều trắng nguyên hạt sấy mộc không muối\",\"captionEn\":\"Macro close-up of 100% peeled unsalted dry-roasted cashew kernels\"},{\"imageKey\":\"nuts_cashew_salted_roar\",\"angleId\":\"detail-45\",\"angleBadgeVi\":\"Chi tiết 45°\",\"angleBadgeEn\":\"45° Detail\",\"imageClass\":\"scale-[1.34] origin-[28%_38%]\",\"captionVi\":\"Điều nguyên vị tách vỏ ROAR — Góc chi tiết quy cách đóng gói túi zip kín khí giữ giòn\",\"captionEn\":\"ROAR Plain Cashew Kernels — Detail view of airtight zip pouch preserving fresh crunch\"},{\"imageKey\":\"nuts_cafe_pairing_flight_roar\",\"angleId\":\"pairing\",\"angleBadgeVi\":\"Thưởng vị\",\"angleBadgeEn\":\"Pairing\",\"captionVi\":\"Điều nguyên vị tách vỏ ROAR — Góc thưởng thức thực tế trên khay kết hợp Cà phê Phin & Espresso ROAR\",\"captionEn\":\"ROAR Plain Cashew Kernels — Real-life café serving paired with ROAR Vietnamese Phin & Espresso\"}]",
         "rich_dossier_json": "",
+        "packaging_3d_json": "",
         "featured": 1,
-        "created_at": "2026-12-04 08:48:12",
-        "categories_json": "[\"nuts_snacks_cacao\"]",
-        "packaging_3d_json": ""
+        "created_at": "2026-12-04 08:48:12"
       },
       {
         "id": 611,
@@ -3734,6 +3658,7 @@
         "barcode": "8935312803051",
         "category": "nuts_snacks_cacao",
         "sub_category": "Hạt",
+        "categories_json": "[\"nuts_snacks_cacao\"]",
         "name_vi": "Mắc ca nứt vỏ size 23–26",
         "name_en": "Cracked In-shell Macadamias, Size 23–26",
         "subtitle_vi": "Khối lượng gồm vỏ · Mắc ca Tây Nguyên cưa nứt tự nhiên kèm dụng cụ tách vỏ, béo bơ tan trong miệng",
@@ -3758,7 +3683,6 @@
         "low_stock_threshold": 12,
         "moq": "1 gói",
         "status": "active",
-        "is_demo_data": 0,
         "mascot_slug": "",
         "screen_size": "Khối lượng gồm vỏ",
         "processing_method": "Low-Temp Dried · Precision Cracked · In-shell",
@@ -3771,10 +3695,9 @@
         "image_key": "nuts_macadamia_roar",
         "gallery_images_json": "[{\"imageKey\":\"nuts_macadamia_roar\",\"angleId\":\"macro-texture\",\"angleBadgeVi\":\"Cận cảnh\",\"angleBadgeEn\":\"Macro\",\"imageClass\":\"scale-[1.50] origin-[40%_72%]\",\"captionVi\":\"Cận cảnh vết cưa nứt vỏ tự nhiên & nhân mắc ca trắng sữa size 23–26\",\"captionEn\":\"Macro close-up of precision-cracked shell & ivory 23–26 macadamia kernel\"},{\"imageKey\":\"nuts_macadamia_roar\",\"angleId\":\"detail-45\",\"angleBadgeVi\":\"Chi tiết 45°\",\"angleBadgeEn\":\"45° Detail\",\"imageClass\":\"scale-[1.34] origin-[72%_36%]\",\"captionVi\":\"Mắc ca nứt vỏ size 23–26 ROAR — Góc chi tiết quy cách đóng gói túi zip kín khí giữ giòn\",\"captionEn\":\"ROAR Cracked In-shell Macadamias 23–26 — Detail view of airtight zip pouch preserving fresh crunch\"},{\"imageKey\":\"nuts_cafe_pairing_flight_roar\",\"angleId\":\"pairing\",\"angleBadgeVi\":\"Thưởng vị\",\"angleBadgeEn\":\"Pairing\",\"captionVi\":\"Mắc ca nứt vỏ size 23–26 ROAR — Góc thưởng thức thực tế trên khay kết hợp Cà phê Phin & Espresso ROAR\",\"captionEn\":\"ROAR Cracked In-shell Macadamias 23–26 — Real-life café serving paired with ROAR Vietnamese Phin & Espresso\"}]",
         "rich_dossier_json": "",
+        "packaging_3d_json": "",
         "featured": 1,
-        "created_at": "2026-12-04 08:48:12",
-        "categories_json": "[\"nuts_snacks_cacao\"]",
-        "packaging_3d_json": ""
+        "created_at": "2026-12-04 08:48:12"
       },
       {
         "id": 612,
@@ -3783,6 +3706,7 @@
         "barcode": "8935312803075",
         "category": "nuts_snacks_cacao",
         "sub_category": "Hạt",
+        "categories_json": "[\"nuts_snacks_cacao\"]",
         "name_vi": "Hạt hỗn hợp 5 loại",
         "name_en": "Five-Nut & Seed Mix",
         "subtitle_vi": "Sấy mộc 5 hạt · Điều, Hạnh nhân, Mắc ca, Óc chó vàng & Nhân bí xanh cân bằng dinh dưỡng mỗi ngày",
@@ -3807,7 +3731,6 @@
         "low_stock_threshold": 13,
         "moq": "1 gói",
         "status": "active",
-        "is_demo_data": 0,
         "mascot_slug": "",
         "screen_size": "Sấy mộc 5 hạt",
         "processing_method": "Dry-Roasted Unsalted · 100% Shelled Mix",
@@ -3820,10 +3743,9 @@
         "image_key": "nuts_pistachio_pumpkin_mix_roar",
         "gallery_images_json": "[{\"imageKey\":\"nuts_pistachio_pumpkin_mix_roar\",\"angleId\":\"macro-texture\",\"angleBadgeVi\":\"Cận cảnh\",\"angleBadgeEn\":\"Macro\",\"imageClass\":\"scale-[1.50] origin-[50%_72%]\",\"captionVi\":\"Cận cảnh 5 loại nhân hạt sấy mộc: Điều, Hạnh nhân, Mắc ca, Óc chó & Bí xanh\",\"captionEn\":\"Macro close-up of five dry-roasted kernels: cashew, almond, macadamia, walnut & pepita\"},{\"imageKey\":\"nuts_pistachio_pumpkin_mix_roar\",\"angleId\":\"detail-45\",\"angleBadgeVi\":\"Chi tiết 45°\",\"angleBadgeEn\":\"45° Detail\",\"imageClass\":\"scale-[1.34] origin-[28%_38%]\",\"captionVi\":\"Hạt hỗn hợp 5 loại ROAR — Góc chi tiết quy cách đóng gói túi zip kín khí giữ giòn\",\"captionEn\":\"ROAR Five-Nut & Seed Mix — Detail view of airtight zip pouch preserving fresh crunch\"},{\"imageKey\":\"nuts_cafe_pairing_flight_roar\",\"angleId\":\"pairing\",\"angleBadgeVi\":\"Thưởng vị\",\"angleBadgeEn\":\"Pairing\",\"captionVi\":\"Hạt hỗn hợp 5 loại ROAR — Góc thưởng thức thực tế trên khay kết hợp Cà phê Phin & Espresso ROAR\",\"captionEn\":\"ROAR Five-Nut & Seed Mix — Real-life café serving paired with ROAR Vietnamese Phin & Espresso\"}]",
         "rich_dossier_json": "",
+        "packaging_3d_json": "",
         "featured": 1,
-        "created_at": "2026-12-04 08:48:12",
-        "categories_json": "[\"nuts_snacks_cacao\"]",
-        "packaging_3d_json": ""
+        "created_at": "2026-12-04 08:48:12"
       },
       {
         "id": 613,
@@ -3832,6 +3754,7 @@
         "barcode": "8935312803099",
         "category": "nuts_snacks_cacao",
         "sub_category": "Hạt",
+        "categories_json": "[\"nuts_snacks_cacao\"]",
         "name_vi": "Điều nhân bể nguyên vị",
         "name_en": "Plain Cashew Pieces",
         "subtitle_vi": "100% nhân · Nhân điều tách đôi & mảnh lớn sấy mộc, giải pháp tiết kiệm cho sữa hạt & làm bánh",
@@ -3856,7 +3779,6 @@
         "low_stock_threshold": 10,
         "moq": "1 gói",
         "status": "active",
-        "is_demo_data": 0,
         "mascot_slug": "",
         "screen_size": "100% nhân",
         "processing_method": "Dry-Roasted Unsalted · Splits & Pieces",
@@ -3869,10 +3791,9 @@
         "image_key": "nuts_cashew_salted_roar",
         "gallery_images_json": "[{\"imageKey\":\"nuts_cashew_salted_roar\",\"angleId\":\"macro-texture\",\"angleBadgeVi\":\"Cận cảnh\",\"angleBadgeEn\":\"Macro\",\"imageClass\":\"scale-[1.52] origin-[58%_76%]\",\"captionVi\":\"Cận cảnh nhân điều tách đôi sạch vỏ lụa — Dễ xay mịn làm sữa hạt & nướng bánh\",\"captionEn\":\"Macro close-up of cleanly peeled cashew splits ideal for plant milk & baking\"},{\"imageKey\":\"nuts_cashew_salted_roar\",\"angleId\":\"detail-45\",\"angleBadgeVi\":\"Chi tiết 45°\",\"angleBadgeEn\":\"45° Detail\",\"imageClass\":\"scale-[1.34] origin-[32%_40%]\",\"captionVi\":\"Điều nhân bể nguyên vị ROAR — Góc chi tiết quy cách đóng gói túi zip kín khí giữ giòn\",\"captionEn\":\"ROAR Plain Cashew Pieces — Detail view of airtight zip pouch preserving fresh crunch\"},{\"imageKey\":\"nuts_cafe_pairing_flight_roar\",\"angleId\":\"pairing\",\"angleBadgeVi\":\"Thưởng vị\",\"angleBadgeEn\":\"Pairing\",\"captionVi\":\"Điều nhân bể nguyên vị ROAR — Góc thưởng thức thực tế trên khay kết hợp Cà phê Phin & Espresso ROAR\",\"captionEn\":\"ROAR Plain Cashew Pieces — Real-life café serving paired with ROAR Vietnamese Phin & Espresso\"}]",
         "rich_dossier_json": "",
+        "packaging_3d_json": "",
         "featured": 0,
-        "created_at": "2026-12-04 08:48:12",
-        "categories_json": "[\"nuts_snacks_cacao\"]",
-        "packaging_3d_json": ""
+        "created_at": "2026-12-04 08:48:12"
       },
       {
         "id": 614,
@@ -3881,6 +3802,7 @@
         "barcode": "8935312803112",
         "category": "nuts_snacks_cacao",
         "sub_category": "Hạt",
+        "categories_json": "[\"nuts_snacks_cacao\"]",
         "name_vi": "Mắc ca nứt vỏ size 28–32",
         "name_en": "Cracked In-shell Macadamias, Size 28–32",
         "subtitle_vi": "Khối lượng gồm vỏ · Mắc ca cỡ đại VIP 28–32 mm nhân tròn dày, quà biếu & tiếp khách sang trọng",
@@ -3905,7 +3827,6 @@
         "low_stock_threshold": 8,
         "moq": "1 gói",
         "status": "active",
-        "is_demo_data": 0,
         "mascot_slug": "",
         "screen_size": "Khối lượng gồm vỏ",
         "processing_method": "Low-Temp Dried · Jumbo 28–32mm · In-shell",
@@ -3918,10 +3839,9 @@
         "image_key": "nuts_macadamia_roar",
         "gallery_images_json": "[{\"imageKey\":\"nuts_macadamia_roar\",\"angleId\":\"macro-texture\",\"angleBadgeVi\":\"Cận cảnh\",\"angleBadgeEn\":\"Macro\",\"imageClass\":\"scale-[1.52] origin-[46%_74%]\",\"captionVi\":\"Cận cảnh mắc ca cỡ đại VIP 28–32 mm vỏ nâu bóng, nhân tròn dày thịt\",\"captionEn\":\"Macro close-up of jumbo VIP 28–32 mm cracked in-shell macadamias\"},{\"imageKey\":\"nuts_macadamia_roar\",\"angleId\":\"detail-45\",\"angleBadgeVi\":\"Chi tiết 45°\",\"angleBadgeEn\":\"45° Detail\",\"imageClass\":\"scale-[1.34] origin-[74%_40%]\",\"captionVi\":\"Mắc ca nứt vỏ size 28–32 ROAR — Góc chi tiết quy cách đóng gói túi zip kín khí giữ giòn\",\"captionEn\":\"ROAR Jumbo In-shell Macadamias 28–32 — Detail view of airtight zip pouch preserving fresh crunch\"},{\"imageKey\":\"nuts_cafe_pairing_flight_roar\",\"angleId\":\"pairing\",\"angleBadgeVi\":\"Thưởng vị\",\"angleBadgeEn\":\"Pairing\",\"captionVi\":\"Mắc ca nứt vỏ size 28–32 ROAR — Góc thưởng thức thực tế trên khay kết hợp Cà phê Phin & Espresso ROAR\",\"captionEn\":\"ROAR Jumbo In-shell Macadamias 28–32 — Real-life café serving paired with ROAR Vietnamese Phin & Espresso\"}]",
         "rich_dossier_json": "",
+        "packaging_3d_json": "",
         "featured": 0,
-        "created_at": "2026-12-04 08:48:12",
-        "categories_json": "[\"nuts_snacks_cacao\"]",
-        "packaging_3d_json": ""
+        "created_at": "2026-12-04 08:48:12"
       },
       {
         "id": 615,
@@ -3930,6 +3850,7 @@
         "barcode": "8935312803136",
         "category": "nuts_snacks_cacao",
         "sub_category": "Hạt",
+        "categories_json": "[\"nuts_snacks_cacao\"]",
         "name_vi": "Nhân mắc ca size 23–26",
         "name_en": "Macadamia Kernels, Size 23–26",
         "subtitle_vi": "100% nhân tách vỏ · Sẵn sàng thưởng thức ngay, trắng sữa giòn béo không cần tách vỏ",
@@ -3954,7 +3875,6 @@
         "low_stock_threshold": 9,
         "moq": "1 gói",
         "status": "active",
-        "is_demo_data": 0,
         "mascot_slug": "",
         "screen_size": "100% nhân tách vỏ",
         "processing_method": "Shelled Whole Kernels · Gently Dry-Roasted",
@@ -3967,10 +3887,9 @@
         "image_key": "nuts_macadamia_roar",
         "gallery_images_json": "[{\"imageKey\":\"nuts_macadamia_roar\",\"angleId\":\"macro-texture\",\"angleBadgeVi\":\"Cận cảnh\",\"angleBadgeEn\":\"Macro\",\"imageClass\":\"scale-[1.54] origin-[62%_74%]\",\"captionVi\":\"Cận cảnh 100% nhân mắc ca tách vỏ trắng ngà, giòn béo ăn liền\",\"captionEn\":\"Macro close-up of 100% shelled ivory macadamia kernels ready to eat\"},{\"imageKey\":\"nuts_macadamia_roar\",\"angleId\":\"detail-45\",\"angleBadgeVi\":\"Chi tiết 45°\",\"angleBadgeEn\":\"45° Detail\",\"imageClass\":\"scale-[1.34] origin-[30%_40%]\",\"captionVi\":\"Nhân mắc ca size 23–26 ROAR — Góc chi tiết quy cách đóng gói túi zip kín khí giữ giòn\",\"captionEn\":\"ROAR Shelled Macadamia Kernels 23–26 — Detail view of airtight zip pouch preserving fresh crunch\"},{\"imageKey\":\"nuts_cafe_pairing_flight_roar\",\"angleId\":\"pairing\",\"angleBadgeVi\":\"Thưởng vị\",\"angleBadgeEn\":\"Pairing\",\"captionVi\":\"Nhân mắc ca size 23–26 ROAR — Góc thưởng thức thực tế trên khay kết hợp Cà phê Phin & Espresso ROAR\",\"captionEn\":\"ROAR Shelled Macadamia Kernels 23–26 — Real-life café serving paired with ROAR Vietnamese Phin & Espresso\"}]",
         "rich_dossier_json": "",
+        "packaging_3d_json": "",
         "featured": 0,
-        "created_at": "2026-12-04 08:48:12",
-        "categories_json": "[\"nuts_snacks_cacao\"]",
-        "packaging_3d_json": ""
+        "created_at": "2026-12-04 08:48:12"
       },
       {
         "id": 616,
@@ -3979,6 +3898,7 @@
         "barcode": "8935312803150",
         "category": "nuts_snacks_cacao",
         "sub_category": "Hạt",
+        "categories_json": "[\"nuts_snacks_cacao\"]",
         "name_vi": "Nhân mắc ca size 28–32",
         "name_en": "Macadamia Kernels, Size 28–32",
         "subtitle_vi": "100% nhân cỡ đại · Tuyển chọn hạt nguyên tròn mẩy thượng hạng, béo ngậy chuẩn Reserve",
@@ -4003,7 +3923,6 @@
         "low_stock_threshold": 8,
         "moq": "1 gói",
         "status": "active",
-        "is_demo_data": 0,
         "mascot_slug": "",
         "screen_size": "100% nhân cỡ đại",
         "processing_method": "Reserve Jumbo Shelled · Low-Temp Roasted",
@@ -4016,10 +3935,9 @@
         "image_key": "nuts_macadamia_roar",
         "gallery_images_json": "[{\"imageKey\":\"nuts_macadamia_roar\",\"angleId\":\"macro-texture\",\"angleBadgeVi\":\"Cận cảnh\",\"angleBadgeEn\":\"Macro\",\"imageClass\":\"scale-[1.54] origin-[56%_72%]\",\"captionVi\":\"Cận cảnh nhân mắc ca cỡ đại 28–32 mm tròn mẩy chuẩn Reserve\",\"captionEn\":\"Macro close-up of Reserve-grade jumbo 28–32 mm shelled macadamia kernels\"},{\"imageKey\":\"nuts_macadamia_roar\",\"angleId\":\"detail-45\",\"angleBadgeVi\":\"Chi tiết 45°\",\"angleBadgeEn\":\"45° Detail\",\"imageClass\":\"scale-[1.34] origin-[70%_38%]\",\"captionVi\":\"Nhân mắc ca size 28–32 ROAR — Góc chi tiết quy cách đóng gói túi zip kín khí giữ giòn\",\"captionEn\":\"ROAR Jumbo Macadamia Kernels 28–32 — Detail view of airtight zip pouch preserving fresh crunch\"},{\"imageKey\":\"nuts_cafe_pairing_flight_roar\",\"angleId\":\"pairing\",\"angleBadgeVi\":\"Thưởng vị\",\"angleBadgeEn\":\"Pairing\",\"captionVi\":\"Nhân mắc ca size 28–32 ROAR — Góc thưởng thức thực tế trên khay kết hợp Cà phê Phin & Espresso ROAR\",\"captionEn\":\"ROAR Jumbo Macadamia Kernels 28–32 — Real-life café serving paired with ROAR Vietnamese Phin & Espresso\"}]",
         "rich_dossier_json": "",
+        "packaging_3d_json": "",
         "featured": 0,
-        "created_at": "2026-12-04 08:48:12",
-        "categories_json": "[\"nuts_snacks_cacao\"]",
-        "packaging_3d_json": ""
+        "created_at": "2026-12-04 08:48:12"
       },
       {
         "id": 617,
@@ -4028,6 +3946,7 @@
         "barcode": "8935312803174",
         "category": "nuts_snacks_cacao",
         "sub_category": "Hạt",
+        "categories_json": "[\"nuts_snacks_cacao\"]",
         "name_vi": "Hạnh nhân sấy mộc tách vỏ",
         "name_en": "Plain Dried Almond Kernels",
         "subtitle_vi": "100% nhân sấy mộc · Hạnh nhân California hạt đều giòn thơm, giàu Vitamin E & chất xơ",
@@ -4052,7 +3971,6 @@
         "low_stock_threshold": 13,
         "moq": "1 gói",
         "status": "active",
-        "is_demo_data": 0,
         "mascot_slug": "",
         "screen_size": "100% nhân sấy mộc",
         "processing_method": "Dry-Roasted Unsalted · Whole Kernels",
@@ -4065,10 +3983,9 @@
         "image_key": "nuts_almonds_real",
         "gallery_images_json": "[{\"imageKey\":\"nuts_almonds_real\",\"angleId\":\"macro-texture\",\"angleBadgeVi\":\"Cận cảnh\",\"angleBadgeEn\":\"Macro\",\"imageClass\":\"scale-[1.56] origin-[24%_58%]\",\"captionVi\":\"Cận cảnh 100% nhân hạnh nhân California sấy mộc không muối, giữ trọn lớp áo giàu Vitamin E\",\"captionEn\":\"Macro close-up of 100% dry-roasted California almond kernels with natural brown skin\"},{\"imageKey\":\"nuts_almonds_real\",\"angleId\":\"detail-45\",\"angleBadgeVi\":\"Góc cận hạt\",\"angleBadgeEn\":\"Kernel View\",\"imageClass\":\"scale-[1.38] origin-[16%_80%]\",\"captionVi\":\"Hạt hạnh nhân nguyên vẹn, giòn đanh tự nhiên không tẩm dầu hay gia vị\",\"captionEn\":\"Whole crisp almonds dry-roasted cleanly without frying oil or seasoning\"},{\"imageKey\":\"nuts_cafe_pairing_flight_roar\",\"angleId\":\"pairing\",\"angleBadgeVi\":\"Thưởng vị\",\"angleBadgeEn\":\"Pairing\",\"captionVi\":\"Hạnh nhân sấy mộc tách vỏ ROAR — Góc thưởng thức thực tế trên khay kết hợp Cà phê Phin & Espresso ROAR\",\"captionEn\":\"ROAR Plain Dried Almond Kernels — Real-life café serving paired with ROAR Vietnamese Phin & Espresso\"}]",
         "rich_dossier_json": "",
+        "packaging_3d_json": "",
         "featured": 0,
-        "created_at": "2026-12-04 08:48:12",
-        "categories_json": "[\"nuts_snacks_cacao\"]",
-        "packaging_3d_json": ""
+        "created_at": "2026-12-04 08:48:12"
       },
       {
         "id": 618,
@@ -4077,6 +3994,7 @@
         "barcode": "8935312803198",
         "category": "nuts_snacks_cacao",
         "sub_category": "Hạt",
+        "categories_json": "[\"nuts_snacks_cacao\"]",
         "name_vi": "Hạnh nhân rang bơ còn vỏ",
         "name_en": "Butter-Roasted In-shell Almonds",
         "subtitle_vi": "Khối lượng gồm vỏ · Vỏ mỏng dễ bóc bằng tay, thơm lừng bơ sữa quyến rũ khó cưỡng",
@@ -4101,7 +4019,6 @@
         "low_stock_threshold": 12,
         "moq": "1 gói",
         "status": "active",
-        "is_demo_data": 0,
         "mascot_slug": "",
         "screen_size": "Khối lượng gồm vỏ",
         "processing_method": "Butter-Roasted · Thin Paper-Shell",
@@ -4114,10 +4031,9 @@
         "image_key": "nuts_almonds_real",
         "gallery_images_json": "[{\"imageKey\":\"nuts_almonds_real\",\"angleId\":\"macro-texture\",\"angleBadgeVi\":\"Cận cảnh\",\"angleBadgeEn\":\"Macro\",\"imageClass\":\"scale-[1.56] origin-[52%_58%]\",\"captionVi\":\"Cận cảnh hạnh nhân rang bơ còn vỏ mỏng vàng ươm thơm béo tự nhiên\",\"captionEn\":\"Macro close-up of golden butter-roasted thin-shell almonds\"},{\"imageKey\":\"nuts_almonds_real\",\"angleId\":\"detail-45\",\"angleBadgeVi\":\"Vỏ tách tay\",\"angleBadgeEn\":\"Paper Shell\",\"imageClass\":\"scale-[1.54] origin-[72%_82%]\",\"captionVi\":\"Chi tiết lớp vỏ giấy mỏng nứt nhẹ dễ bóc bằng tay — Nhân giòn thấm bơ\",\"captionEn\":\"Close detail of easy-crack paper shells revealing crisp butter-roasted kernels\"},{\"imageKey\":\"nuts_cafe_pairing_flight_roar\",\"angleId\":\"pairing\",\"angleBadgeVi\":\"Thưởng vị\",\"angleBadgeEn\":\"Pairing\",\"captionVi\":\"Hạnh nhân rang bơ còn vỏ ROAR — Góc thưởng thức thực tế trên khay kết hợp Cà phê Phin & Espresso ROAR\",\"captionEn\":\"ROAR Butter-Roasted In-shell Almonds — Real-life café serving paired with ROAR Vietnamese Phin & Espresso\"}]",
         "rich_dossier_json": "",
+        "packaging_3d_json": "",
         "featured": 0,
-        "created_at": "2026-12-04 08:48:12",
-        "categories_json": "[\"nuts_snacks_cacao\"]",
-        "packaging_3d_json": ""
+        "created_at": "2026-12-04 08:48:12"
       },
       {
         "id": 619,
@@ -4126,6 +4042,7 @@
         "barcode": "8935312803211",
         "category": "nuts_snacks_cacao",
         "sub_category": "Hạt",
+        "categories_json": "[\"nuts_snacks_cacao\"]",
         "name_vi": "Nhân óc chó vàng",
         "name_en": "Golden Walnut Kernels",
         "subtitle_vi": "100% nhân · Nhân óc chó vàng tách sạch vỏ, giàu Omega-3 ALA cho trí não & tim mạch",
@@ -4150,7 +4067,6 @@
         "low_stock_threshold": 11,
         "moq": "1 gói",
         "status": "active",
-        "is_demo_data": 0,
         "mascot_slug": "",
         "screen_size": "100% nhân",
         "processing_method": "Low-Temp Dried · Shelled Golden Halves",
@@ -4163,10 +4079,9 @@
         "image_key": "nuts_walnuts_real",
         "gallery_images_json": "[{\"imageKey\":\"nuts_walnuts_real\",\"angleId\":\"macro-texture\",\"angleBadgeVi\":\"Cận cảnh\",\"angleBadgeEn\":\"Macro\",\"imageClass\":\"scale-[1.60] origin-[22%_82%]\",\"captionVi\":\"Cận cảnh nhân óc chó vàng cánh bướm giàu Omega-3 ALA tự nhiên\",\"captionEn\":\"Macro close-up of golden walnut butterfly halves rich in Omega-3 ALA\"},{\"imageKey\":\"nuts_walnuts_real\",\"angleId\":\"detail-45\",\"angleBadgeVi\":\"Góc đĩa hạt\",\"angleBadgeEn\":\"Serving Dish\",\"imageClass\":\"scale-[1.48] origin-[78%_74%]\",\"captionVi\":\"Nhân óc chó vàng tuyển chọn đều hạt, bùi béo sạch vị không hôi dầu\",\"captionEn\":\"Uniform golden walnut halves with crisp fresh texture on stoneware dish\"},{\"imageKey\":\"nuts_cafe_pairing_flight_roar\",\"angleId\":\"pairing\",\"angleBadgeVi\":\"Thưởng vị\",\"angleBadgeEn\":\"Pairing\",\"captionVi\":\"Nhân óc chó vàng ROAR — Góc thưởng thức thực tế trên khay kết hợp Cà phê Phin & Espresso ROAR\",\"captionEn\":\"ROAR Golden Walnut Kernels — Real-life café serving paired with ROAR Vietnamese Phin & Espresso\"}]",
         "rich_dossier_json": "",
+        "packaging_3d_json": "",
         "featured": 0,
-        "created_at": "2026-12-04 08:48:12",
-        "categories_json": "[\"nuts_snacks_cacao\"]",
-        "packaging_3d_json": ""
+        "created_at": "2026-12-04 08:48:12"
       },
       {
         "id": 620,
@@ -4175,6 +4090,7 @@
         "barcode": "8935312803235",
         "category": "nuts_snacks_cacao",
         "sub_category": "Hạt",
+        "categories_json": "[\"nuts_snacks_cacao\"]",
         "name_vi": "Nhân óc chó đỏ",
         "name_en": "Red Walnut Kernels",
         "subtitle_vi": "100% nhân đỏ ruby · Giống óc chó đỏ quý hiếm vị béo ngọt êm dịu, ít chát hơn óc chó vàng",
@@ -4199,7 +4115,6 @@
         "low_stock_threshold": 10,
         "moq": "1 gói",
         "status": "active",
-        "is_demo_data": 0,
         "mascot_slug": "",
         "screen_size": "100% nhân đỏ ruby",
         "processing_method": "Low-Temp Dried · Rare Red Walnut Kernels",
@@ -4212,10 +4127,9 @@
         "image_key": "nuts_walnuts_real",
         "gallery_images_json": "[{\"imageKey\":\"nuts_walnuts_real\",\"angleId\":\"macro-texture\",\"angleBadgeVi\":\"Cận cảnh\",\"angleBadgeEn\":\"Macro\",\"imageClass\":\"scale-[1.62] origin-[46%_84%]\",\"captionVi\":\"Cận cảnh nhân óc chó đỏ sắc ruby tự nhiên giàu chất chống oxy hóa anthocyanin\",\"captionEn\":\"Macro close-up of natural ruby-red walnut kernels rich in antioxidants\"},{\"imageKey\":\"nuts_walnuts_real\",\"angleId\":\"detail-45\",\"angleBadgeVi\":\"Góc đĩa hạt\",\"angleBadgeEn\":\"Serving Dish\",\"imageClass\":\"scale-[1.50] origin-[82%_76%]\",\"captionVi\":\"Nhân óc chó đỏ mềm béo ít chát — Thưởng thức trực tiếp hoặc trộn Granola\",\"captionEn\":\"Mild, creamy ruby-red walnut kernels served in speckled ceramic dish\"},{\"imageKey\":\"nuts_cafe_pairing_flight_roar\",\"angleId\":\"pairing\",\"angleBadgeVi\":\"Thưởng vị\",\"angleBadgeEn\":\"Pairing\",\"captionVi\":\"Nhân óc chó đỏ ROAR — Góc thưởng thức thực tế trên khay kết hợp Cà phê Phin & Espresso ROAR\",\"captionEn\":\"ROAR Red Walnut Kernels — Real-life café serving paired with ROAR Vietnamese Phin & Espresso\"}]",
         "rich_dossier_json": "",
+        "packaging_3d_json": "",
         "featured": 0,
-        "created_at": "2026-12-04 08:48:12",
-        "categories_json": "[\"nuts_snacks_cacao\"]",
-        "packaging_3d_json": ""
+        "created_at": "2026-12-04 08:48:12"
       },
       {
         "id": 621,
@@ -4224,6 +4138,7 @@
         "barcode": "8935312803259",
         "category": "nuts_snacks_cacao",
         "sub_category": "Hạt",
+        "categories_json": "[\"nuts_snacks_cacao\"]",
         "name_vi": "Óc chó vàng nguyên vỏ",
         "name_en": "In-shell Golden Walnuts",
         "subtitle_vi": "Khối lượng gồm vỏ · Giữ nguyên lớp vỏ tự nhiên bảo toàn dầu Omega-3 tươi lâu tối đa",
@@ -4248,7 +4163,6 @@
         "low_stock_threshold": 10,
         "moq": "1 gói",
         "status": "active",
-        "is_demo_data": 0,
         "mascot_slug": "",
         "screen_size": "Khối lượng gồm vỏ",
         "processing_method": "Sun-Cured · Natural In-shell Golden",
@@ -4261,10 +4175,9 @@
         "image_key": "nuts_walnuts_real",
         "gallery_images_json": "[{\"imageKey\":\"nuts_walnuts_real\",\"angleId\":\"macro-texture\",\"angleBadgeVi\":\"Cận cảnh\",\"angleBadgeEn\":\"Macro\",\"imageClass\":\"scale-[1.56] origin-[44%_72%]\",\"captionVi\":\"Cận cảnh trái óc chó vàng nguyên vỏ mỏng tự nhiên bảo toàn dầu Omega-3\",\"captionEn\":\"Macro close-up of whole natural in-shell golden walnuts locking in Omega-3 oils\"},{\"imageKey\":\"nuts_walnuts_real\",\"angleId\":\"detail-45\",\"angleBadgeVi\":\"Sau tách vỏ\",\"angleBadgeEn\":\"Cracked Open\",\"imageClass\":\"scale-[1.56] origin-[18%_82%]\",\"captionVi\":\"Cận cảnh nhân vàng tươi giòn bên trong ngay khi vừa tách vỏ\",\"captionEn\":\"Fresh golden walnut kernel revealed straight from the cracked shell\"},{\"imageKey\":\"nuts_cafe_pairing_flight_roar\",\"angleId\":\"pairing\",\"angleBadgeVi\":\"Thưởng vị\",\"angleBadgeEn\":\"Pairing\",\"captionVi\":\"Óc chó vàng nguyên vỏ ROAR — Góc thưởng thức thực tế trên khay kết hợp Cà phê Phin & Espresso ROAR\",\"captionEn\":\"ROAR In-shell Golden Walnuts — Real-life café serving paired with ROAR Vietnamese Phin & Espresso\"}]",
         "rich_dossier_json": "",
+        "packaging_3d_json": "",
         "featured": 0,
-        "created_at": "2026-12-04 08:48:12",
-        "categories_json": "[\"nuts_snacks_cacao\"]",
-        "packaging_3d_json": ""
+        "created_at": "2026-12-04 08:48:12"
       },
       {
         "id": 622,
@@ -4273,6 +4186,7 @@
         "barcode": "8935312803273",
         "category": "nuts_snacks_cacao",
         "sub_category": "Hạt",
+        "categories_json": "[\"nuts_snacks_cacao\"]",
         "name_vi": "Óc chó đỏ nguyên vỏ",
         "name_en": "In-shell Red Walnuts",
         "subtitle_vi": "Khối lượng gồm vỏ · Óc chó đỏ nguyên trái giữ trọn sắc ruby & vị béo êm tự nhiên",
@@ -4297,7 +4211,6 @@
         "low_stock_threshold": 9,
         "moq": "1 gói",
         "status": "active",
-        "is_demo_data": 0,
         "mascot_slug": "",
         "screen_size": "Khối lượng gồm vỏ",
         "processing_method": "Sun-Cured · Natural In-shell Red",
@@ -4310,10 +4223,9 @@
         "image_key": "nuts_walnuts_real",
         "gallery_images_json": "[{\"imageKey\":\"nuts_walnuts_real\",\"angleId\":\"macro-texture\",\"angleBadgeVi\":\"Cận cảnh\",\"angleBadgeEn\":\"Macro\",\"imageClass\":\"scale-[1.60] origin-[52%_72%]\",\"captionVi\":\"Cận cảnh trái óc chó đỏ tách nửa để lộ nhân đỏ ruby tươi mẩy bên trong\",\"captionEn\":\"Macro close-up of cracked in-shell red walnut exposing plump ruby kernel\"},{\"imageKey\":\"nuts_walnuts_real\",\"angleId\":\"detail-45\",\"angleBadgeVi\":\"Nhân & Vỏ\",\"angleBadgeEn\":\"Kernel & Shell\",\"imageClass\":\"scale-[1.50] origin-[84%_72%]\",\"captionVi\":\"Bảo vệ nguyên vỏ tự nhiên giữ trọn độ tươi béo và hương thơm đặc trưng\",\"captionEn\":\"Natural shell protection preserving mild buttery freshness\"},{\"imageKey\":\"nuts_cafe_pairing_flight_roar\",\"angleId\":\"pairing\",\"angleBadgeVi\":\"Thưởng vị\",\"angleBadgeEn\":\"Pairing\",\"captionVi\":\"Óc chó đỏ nguyên vỏ ROAR — Góc thưởng thức thực tế trên khay kết hợp Cà phê Phin & Espresso ROAR\",\"captionEn\":\"ROAR In-shell Red Walnuts — Real-life café serving paired with ROAR Vietnamese Phin & Espresso\"}]",
         "rich_dossier_json": "",
+        "packaging_3d_json": "",
         "featured": 0,
-        "created_at": "2026-12-04 08:48:12",
-        "categories_json": "[\"nuts_snacks_cacao\"]",
-        "packaging_3d_json": ""
+        "created_at": "2026-12-04 08:48:12"
       },
       {
         "id": 623,
@@ -4322,6 +4234,7 @@
         "barcode": "8935312803297",
         "category": "nuts_snacks_cacao",
         "sub_category": "Hạt",
+        "categories_json": "[\"nuts_snacks_cacao\"]",
         "name_vi": "Nhân bí xanh",
         "name_en": "Pumpkin Seed Kernels",
         "subtitle_vi": "100% nhân xanh ngọc · Sấy giòn không muối, giàu Kẽm, Magie & đạm thực vật dễ hấp thu",
@@ -4346,7 +4259,6 @@
         "low_stock_threshold": 13,
         "moq": "1 gói",
         "status": "active",
-        "is_demo_data": 0,
         "mascot_slug": "",
         "screen_size": "100% nhân xanh ngọc",
         "processing_method": "Dry-Roasted Unsalted · Hulled Pepitas",
@@ -4359,10 +4271,9 @@
         "image_key": "nuts_pistachio_pumpkin_mix_roar",
         "gallery_images_json": "[{\"imageKey\":\"nuts_pistachio_pumpkin_mix_roar\",\"angleId\":\"macro-texture\",\"angleBadgeVi\":\"Cận cảnh\",\"angleBadgeEn\":\"Macro\",\"imageClass\":\"scale-[1.58] origin-[68%_74%]\",\"captionVi\":\"Cận cảnh 100% nhân bí xanh ngọc tách vỏ sấy giòn không muối\",\"captionEn\":\"Macro close-up of 100% hulled emerald pumpkin seed kernels\"},{\"imageKey\":\"nuts_pistachio_pumpkin_mix_roar\",\"angleId\":\"detail-45\",\"angleBadgeVi\":\"Chi tiết 45°\",\"angleBadgeEn\":\"45° Detail\",\"imageClass\":\"scale-[1.36] origin-[32%_40%]\",\"captionVi\":\"Nhân bí xanh ROAR — Góc chi tiết quy cách đóng gói túi zip kín khí giữ giòn\",\"captionEn\":\"ROAR Pumpkin Seed Kernels — Detail view of airtight zip pouch preserving fresh crunch\"},{\"imageKey\":\"nuts_cafe_pairing_flight_roar\",\"angleId\":\"pairing\",\"angleBadgeVi\":\"Thưởng vị\",\"angleBadgeEn\":\"Pairing\",\"captionVi\":\"Nhân bí xanh ROAR — Góc thưởng thức thực tế trên khay kết hợp Cà phê Phin & Espresso ROAR\",\"captionEn\":\"ROAR Pumpkin Seed Kernels — Real-life café serving paired with ROAR Vietnamese Phin & Espresso\"}]",
         "rich_dossier_json": "",
+        "packaging_3d_json": "",
         "featured": 0,
-        "created_at": "2026-12-04 08:48:12",
-        "categories_json": "[\"nuts_snacks_cacao\"]",
-        "packaging_3d_json": ""
+        "created_at": "2026-12-04 08:48:12"
       },
       {
         "id": 624,
@@ -4371,6 +4282,7 @@
         "barcode": "8935312803310",
         "category": "nuts_snacks_cacao",
         "sub_category": "Hạt",
+        "categories_json": "[\"nuts_snacks_cacao\"]",
         "name_vi": "Hạt dẻ cười còn vỏ",
         "name_en": "In-shell Pistachios",
         "subtitle_vi": "Khối lượng gồm vỏ · Dẻ cười Mỹ không tẩy trắng, vỏ màu kem ngà tự nhiên, nhân xanh bùi thơm",
@@ -4395,7 +4307,6 @@
         "low_stock_threshold": 10,
         "moq": "1 gói",
         "status": "active",
-        "is_demo_data": 0,
         "mascot_slug": "",
         "screen_size": "Khối lượng gồm vỏ",
         "processing_method": "Unbleached Natural Split · Lightly Salted Roast",
@@ -4408,10 +4319,9 @@
         "image_key": "nuts_pistachio_pumpkin_mix_roar",
         "gallery_images_json": "[{\"imageKey\":\"nuts_pistachio_pumpkin_mix_roar\",\"angleId\":\"macro-texture\",\"angleBadgeVi\":\"Cận cảnh\",\"angleBadgeEn\":\"Macro\",\"imageClass\":\"scale-[1.58] origin-[28%_72%]\",\"captionVi\":\"Cận cảnh hạt dẻ cười vỏ kem ngà tự nhiên không tẩy trắng, nhân xanh mẩy\",\"captionEn\":\"Macro close-up of unbleached natural-shell pistachios with vibrant green kernels\"},{\"imageKey\":\"nuts_pistachio_pumpkin_mix_roar\",\"angleId\":\"detail-45\",\"angleBadgeVi\":\"Chi tiết 45°\",\"angleBadgeEn\":\"45° Detail\",\"imageClass\":\"scale-[1.36] origin-[70%_38%]\",\"captionVi\":\"Hạt dẻ cười còn vỏ ROAR — Góc chi tiết quy cách đóng gói túi zip kín khí giữ giòn\",\"captionEn\":\"ROAR In-shell Pistachios — Detail view of airtight zip pouch preserving fresh crunch\"},{\"imageKey\":\"nuts_cafe_pairing_flight_roar\",\"angleId\":\"pairing\",\"angleBadgeVi\":\"Thưởng vị\",\"angleBadgeEn\":\"Pairing\",\"captionVi\":\"Hạt dẻ cười còn vỏ ROAR — Góc thưởng thức thực tế trên khay kết hợp Cà phê Phin & Espresso ROAR\",\"captionEn\":\"ROAR In-shell Pistachios — Real-life café serving paired with ROAR Vietnamese Phin & Espresso\"}]",
         "rich_dossier_json": "",
+        "packaging_3d_json": "",
         "featured": 0,
-        "created_at": "2026-12-04 08:48:12",
-        "categories_json": "[\"nuts_snacks_cacao\"]",
-        "packaging_3d_json": ""
+        "created_at": "2026-12-04 08:48:12"
       },
       {
         "id": 625,
@@ -4420,6 +4330,7 @@
         "barcode": "8935312803334",
         "category": "nuts_snacks_cacao",
         "sub_category": "Hạt",
+        "categories_json": "[\"nuts_snacks_cacao\"]",
         "name_vi": "Hạt Kơ nia",
         "name_en": "Kơ Nia Nuts",
         "subtitle_vi": "Đặc sản Tây Nguyên · Hạt rừng đại ngàn rang thơm giòn bùi lạ miệng, mang đậm dấu ấn bản địa",
@@ -4444,7 +4355,6 @@
         "low_stock_threshold": 8,
         "moq": "1 gói",
         "status": "active",
-        "is_demo_data": 0,
         "mascot_slug": "",
         "screen_size": "Đặc sản Tây Nguyên",
         "processing_method": "Wild-Harvested · Slow Dry-Roasted",
@@ -4457,10 +4367,9 @@
         "image_key": "nuts_pistachio_pumpkin_mix_roar",
         "gallery_images_json": "[{\"imageKey\":\"nuts_pistachio_pumpkin_mix_roar\",\"angleId\":\"macro-texture\",\"angleBadgeVi\":\"Cận cảnh\",\"angleBadgeEn\":\"Macro\",\"imageClass\":\"scale-[1.52] origin-[48%_74%]\",\"captionVi\":\"Cận cảnh hạt Kơ nia rang vàng giòn thơm đặc sản đại ngàn Tây Nguyên\",\"captionEn\":\"Macro close-up of slow-roasted Central Highlands wild Kơ Nia nuts\"},{\"imageKey\":\"nuts_pistachio_pumpkin_mix_roar\",\"angleId\":\"detail-45\",\"angleBadgeVi\":\"Chi tiết 45°\",\"angleBadgeEn\":\"45° Detail\",\"imageClass\":\"scale-[1.36] origin-[72%_38%]\",\"captionVi\":\"Hạt Kơ nia đặc sản Tây Nguyên ROAR — Góc chi tiết quy cách đóng gói túi zip kín khí giữ giòn\",\"captionEn\":\"ROAR Central Highlands Kơ Nia Nuts — Detail view of airtight zip pouch preserving fresh crunch\"},{\"imageKey\":\"origin_central_highlands\",\"angleId\":\"pairing\",\"angleBadgeVi\":\"Đại ngàn\",\"angleBadgeEn\":\"Highlands\",\"captionVi\":\"Hạt Kơ nia thu hái từ vùng đại ngàn Tây Nguyên đồng hành cùng cà phê ROAR\",\"captionEn\":\"Wild-harvested from Vietnam’s Central Highlands forests alongside ROAR Coffee\"}]",
         "rich_dossier_json": "",
+        "packaging_3d_json": "",
         "featured": 0,
-        "created_at": "2026-12-04 08:48:12",
-        "categories_json": "[\"nuts_snacks_cacao\"]",
-        "packaging_3d_json": ""
+        "created_at": "2026-12-04 08:48:12"
       },
       {
         "id": 626,
@@ -4469,6 +4378,7 @@
         "barcode": "8935312803358",
         "category": "nuts_snacks_cacao",
         "sub_category": "Trái cây sấy",
+        "categories_json": "[\"nuts_snacks_cacao\"]",
         "name_vi": "Xoài sấy dẻo",
         "name_en": "Soft Dried Mango",
         "subtitle_vi": "Sấy dẻo nhiệt thấp · Lát xoài chín cây vàng ươm chua ngọt tự nhiên, dẻo mềm không khô cứng",
@@ -4493,7 +4403,6 @@
         "low_stock_threshold": 10,
         "moq": "1 gói",
         "status": "active",
-        "is_demo_data": 0,
         "mascot_slug": "",
         "screen_size": "Sấy dẻo nhiệt thấp",
         "processing_method": "Low-Temp Soft Dried · No Preservatives",
@@ -4506,10 +4415,9 @@
         "image_key": "snacks_dried_mango",
         "gallery_images_json": "[{\"imageKey\":\"snacks_dried_mango\",\"angleId\":\"macro-texture\",\"angleBadgeVi\":\"Cận cảnh\",\"angleBadgeEn\":\"Macro\",\"imageClass\":\"scale-[1.58] origin-[34%_76%]\",\"captionVi\":\"Cận cảnh từng lát xoài chín cây sấy dẻo vàng ươm, giữ trọn thớ trái cây tự nhiên\",\"captionEn\":\"Macro close-up of translucent golden soft-dried Vietnamese mango slices\"},{\"imageKey\":\"snacks_dried_mango\",\"angleId\":\"detail-45\",\"angleBadgeVi\":\"Góc chén xoài\",\"angleBadgeEn\":\"Bowl View\",\"imageClass\":\"scale-[1.44] origin-[48%_40%]\",\"captionVi\":\"Lát xoài cắt dày vừa vặn, dẻo mềm không khô cứng & không chất bảo quản\",\"captionEn\":\"Thick tender mango ribbons with natural sweet-tart chew and zero preservatives\"},{\"imageKey\":\"nuts_cafe_pairing_flight_roar\",\"angleId\":\"pairing\",\"angleBadgeVi\":\"Thưởng vị\",\"angleBadgeEn\":\"Pairing\",\"captionVi\":\"Xoài sấy dẻo ROAR — Góc thưởng thức thực tế trên khay kết hợp Cà phê Phin & Espresso ROAR\",\"captionEn\":\"ROAR Soft Dried Mango — Real-life café serving paired with ROAR Vietnamese Phin & Espresso\"}]",
         "rich_dossier_json": "",
+        "packaging_3d_json": "",
         "featured": 0,
-        "created_at": "2026-12-04 08:48:12",
-        "categories_json": "[\"nuts_snacks_cacao\"]",
-        "packaging_3d_json": ""
+        "created_at": "2026-12-04 08:48:12"
       },
       {
         "id": 627,
@@ -4518,6 +4426,7 @@
         "barcode": "8935312803372",
         "category": "nuts_snacks_cacao",
         "sub_category": "Trái cây sấy",
+        "categories_json": "[\"nuts_snacks_cacao\"]",
         "name_vi": "Nho vàng sấy khô",
         "name_en": "Golden Raisins",
         "subtitle_vi": "Không hạt · Nho vàng mọng ngọt thanh tự nhiên, ăn trực tiếp hoặc trộn Granola & bánh mì",
@@ -4542,7 +4451,6 @@
         "low_stock_threshold": 12,
         "moq": "1 gói",
         "status": "active",
-        "is_demo_data": 0,
         "mascot_slug": "",
         "screen_size": "Không hạt",
         "processing_method": "Seedless Sun-Kissed · Gently Dried",
@@ -4555,10 +4463,9 @@
         "image_key": "snacks_golden_raisins",
         "gallery_images_json": "[{\"imageKey\":\"snacks_golden_raisins\",\"angleId\":\"macro-texture\",\"angleBadgeVi\":\"Cận cảnh\",\"angleBadgeEn\":\"Macro\",\"imageClass\":\"scale-[1.60] origin-[62%_60%]\",\"captionVi\":\"Cận cảnh quả nho vàng không hạt mọng đều, ánh hổ phách ngọt thanh mật ong\",\"captionEn\":\"Macro close-up of plump sun-dried golden amber seedless raisins\"},{\"imageKey\":\"snacks_golden_raisins\",\"angleId\":\"detail-45\",\"angleBadgeVi\":\"Góc rải hạt\",\"angleBadgeEn\":\"Texture View\",\"imageClass\":\"scale-[1.54] origin-[40%_82%]\",\"captionVi\":\"Nho vàng dẻo mềm tự nhiên không tẩm đường gắt — Dùng ngay hoặc trộn Granola\",\"captionEn\":\"Soft naturally sweet golden raisins ready for snacking or granola bowls\"},{\"imageKey\":\"nuts_cafe_pairing_flight_roar\",\"angleId\":\"pairing\",\"angleBadgeVi\":\"Thưởng vị\",\"angleBadgeEn\":\"Pairing\",\"captionVi\":\"Nho vàng sấy khô ROAR — Góc thưởng thức thực tế trên khay kết hợp Cà phê Phin & Espresso ROAR\",\"captionEn\":\"ROAR Golden Raisins — Real-life café serving paired with ROAR Vietnamese Phin & Espresso\"}]",
         "rich_dossier_json": "",
+        "packaging_3d_json": "",
         "featured": 0,
-        "created_at": "2026-12-04 08:48:12",
-        "categories_json": "[\"nuts_snacks_cacao\"]",
-        "packaging_3d_json": ""
+        "created_at": "2026-12-04 08:48:12"
       },
       {
         "id": 628,
@@ -4567,6 +4474,7 @@
         "barcode": "8935312803396",
         "category": "nuts_snacks_cacao",
         "sub_category": "Granola & Bánh hạt",
+        "categories_json": "[\"nuts_snacks_cacao\"]",
         "name_vi": "Granola",
         "name_en": "Granola",
         "subtitle_vi": "Ít ngọt, giàu hạt · Yến mạch nguyên cám nướng mật ong nhẹ cùng điều, hạnh nhân, bí xanh & trái cây",
@@ -4591,7 +4499,6 @@
         "low_stock_threshold": 9,
         "moq": "1 gói",
         "status": "active",
-        "is_demo_data": 0,
         "mascot_slug": "",
         "screen_size": "Ít ngọt, giàu hạt",
         "processing_method": "Small-Batch Oven-Baked · Low Sugar",
@@ -4604,10 +4511,9 @@
         "image_key": "snacks_granola_bars",
         "gallery_images_json": "[{\"imageKey\":\"snacks_granola_bars\",\"angleId\":\"macro-texture\",\"angleBadgeVi\":\"Cận cảnh\",\"angleBadgeEn\":\"Macro\",\"imageClass\":\"scale-[1.60] origin-[28%_58%]\",\"captionVi\":\"Cận cảnh tô Granola nướng mật ong giòn rụm ngập tràn Hạnh nhân, Điều & Bí xanh\",\"captionEn\":\"Macro close-up of toasted honey oat granola packed with almonds, cashews & pepitas\"},{\"imageKey\":\"snacks_granola_bars\",\"angleId\":\"detail-45\",\"angleBadgeVi\":\"Góc bữa sáng\",\"angleBadgeEn\":\"Bowl Angle\",\"imageClass\":\"scale-[1.38] origin-[22%_66%]\",\"captionVi\":\"Tỷ lệ hạt nguyên chất dồi dào, ít ngọt — Sẵn sàng bữa sáng 2 phút cùng sữa chua\",\"captionEn\":\"Generous whole-nut ratio, lightly sweetened — Ready in 2 minutes with yogurt\"},{\"imageKey\":\"nuts_cafe_pairing_flight_roar\",\"angleId\":\"pairing\",\"angleBadgeVi\":\"Thưởng vị\",\"angleBadgeEn\":\"Pairing\",\"captionVi\":\"Granola giàu hạt ROAR — Góc thưởng thức thực tế trên khay kết hợp Cà phê Phin & Espresso ROAR\",\"captionEn\":\"ROAR Nut-Rich Granola — Real-life café serving paired with ROAR Vietnamese Phin & Espresso\"}]",
         "rich_dossier_json": "",
+        "packaging_3d_json": "",
         "featured": 0,
-        "created_at": "2026-12-04 08:48:12",
-        "categories_json": "[\"nuts_snacks_cacao\"]",
-        "packaging_3d_json": ""
+        "created_at": "2026-12-04 08:48:12"
       },
       {
         "id": 629,
@@ -4616,6 +4522,7 @@
         "barcode": "8935312803419",
         "category": "nuts_snacks_cacao",
         "sub_category": "Granola & Bánh hạt",
+        "categories_json": "[\"nuts_snacks_cacao\"]",
         "name_vi": "Bánh hạt dinh dưỡng",
         "name_en": "Nut & Seed Snack Bites",
         "subtitle_vi": "Đóng gói riêng tiện lợi · Bánh hạt giòn rụm ít ngọt từ hạnh nhân, điều, bí xanh & mè rang",
@@ -4640,7 +4547,6 @@
         "low_stock_threshold": 11,
         "moq": "1 gói",
         "status": "active",
-        "is_demo_data": 0,
         "mascot_slug": "",
         "screen_size": "Đóng gói riêng tiện lợi",
         "processing_method": "Oven-Baked Crisp · Individually Wrapped",
@@ -4653,10 +4559,9 @@
         "image_key": "snacks_granola_bars",
         "gallery_images_json": "[{\"imageKey\":\"snacks_granola_bars\",\"angleId\":\"macro-texture\",\"angleBadgeVi\":\"Cận cảnh\",\"angleBadgeEn\":\"Macro\",\"imageClass\":\"scale-[1.68] origin-[76%_78%]\",\"captionVi\":\"Cận cảnh lớp cắt bánh hạt dinh dưỡng dày đặc hạnh nhân, điều, bí xanh & mè rang\",\"captionEn\":\"Macro close-up of crisp nut & seed snack bars packed with almonds, cashews & seeds\"},{\"imageKey\":\"snacks_granola_bars\",\"angleId\":\"detail-45\",\"angleBadgeVi\":\"Cấu trúc bánh\",\"angleBadgeEn\":\"Bar Stack\",\"imageClass\":\"scale-[1.46] origin-[70%_70%]\",\"captionVi\":\"Bánh nướng giòn xốp ít ngọt, không chiên dầu — Đóng gói riêng từng thanh tiện mang theo\",\"captionEn\":\"Oven-baked crisp low-sugar nut bars — Individually wrapped for coffee breaks\"},{\"imageKey\":\"nuts_cafe_pairing_flight_roar\",\"angleId\":\"pairing\",\"angleBadgeVi\":\"Thưởng vị\",\"angleBadgeEn\":\"Pairing\",\"captionVi\":\"Bánh hạt dinh dưỡng ROAR — Góc thưởng thức thực tế trên khay kết hợp Cà phê Phin & Espresso ROAR\",\"captionEn\":\"ROAR Nut & Seed Snack Bites — Real-life café serving paired with ROAR Vietnamese Phin & Espresso\"}]",
         "rich_dossier_json": "",
+        "packaging_3d_json": "",
         "featured": 0,
-        "created_at": "2026-12-04 08:48:12",
-        "categories_json": "[\"nuts_snacks_cacao\"]",
-        "packaging_3d_json": ""
+        "created_at": "2026-12-04 08:48:12"
       },
       {
         "id": 630,
@@ -4665,6 +4570,7 @@
         "barcode": "8935312803433",
         "category": "nuts_snacks_cacao",
         "sub_category": "Cacao pha chế",
+        "categories_json": "[\"nuts_snacks_cacao\"]",
         "name_vi": "Bột cacao",
         "name_en": "Cacao Powder",
         "subtitle_vi": "100% nguyên chất · Cacao Đắk Lắk – Bến Tre nghiền mịn không đường, thơm sô-cô-la sâu lắng cho Mocha & pha chế",
@@ -4689,7 +4595,6 @@
         "low_stock_threshold": 9,
         "moq": "1 gói",
         "status": "active",
-        "is_demo_data": 0,
         "mascot_slug": "",
         "screen_size": "100% nguyên chất",
         "processing_method": "Fermented · Roasted · 100% Pure Fine Milled",
@@ -4702,10 +4607,9 @@
         "image_key": "cacao_pure_powder",
         "gallery_images_json": "[{\"imageKey\":\"cacao_pure_powder\",\"angleId\":\"macro-texture\",\"angleBadgeVi\":\"Cận cảnh\",\"angleBadgeEn\":\"Macro\",\"imageClass\":\"scale-[1.60] origin-[46%_68%]\",\"captionVi\":\"Cận cảnh bột cacao nguyên chất 100% nghiền siêu mịn màu nâu sô-cô-la sâu lắng\",\"captionEn\":\"Macro close-up of 100% pure finely milled dark Vietnamese cacao powder\"},{\"imageKey\":\"cacao_pure_powder\",\"angleId\":\"detail-45\",\"angleBadgeVi\":\"Ly Cacao nóng\",\"angleBadgeEn\":\"Hot Cacao\",\"imageClass\":\"scale-[1.48] origin-[56%_38%]\",\"captionVi\":\"Ly Cacao nóng sánh mịn thơm đậm hương bơ cacao tự nhiên từ Đắk Lắk – Bến Tre\",\"captionEn\":\"Steaming velvety hot cacao crafted from single-origin Dak Lak & Ben Tre beans\"},{\"imageKey\":\"journal_latte_art_milk\",\"angleId\":\"pairing\",\"angleBadgeVi\":\"Pha Mocha\",\"angleBadgeEn\":\"Mocha Bar\",\"captionVi\":\"Pha Mocha chuẩn quầy Barista cùng Espresso ROAR hoặc Cacao sữa đá mỗi sáng\",\"captionEn\":\"Craft barista-grade Café Mocha with ROAR Espresso or rich iced cacao\"}]",
         "rich_dossier_json": "",
+        "packaging_3d_json": "",
         "featured": 0,
-        "created_at": "2026-12-04 08:48:12",
-        "categories_json": "[\"nuts_snacks_cacao\"]",
-        "packaging_3d_json": ""
+        "created_at": "2026-12-04 08:48:12"
       }
     ],
     "coffee_origins": [
@@ -5323,10 +5227,10 @@
         "author": "ROAR Coffee Editorial",
         "read_minutes": 6,
         "image_key": "journal_cbu_washed",
-        "published": 1,
-        "published_at": "2026-11-17 08:14:49",
         "gallery_json": "[]",
         "chart_type": "",
+        "published": 1,
+        "published_at": "2026-11-17 08:14:49",
         "cms_edited": 0
       },
       {
@@ -5343,10 +5247,10 @@
         "author": "ROAR Coffee Editorial",
         "read_minutes": 7,
         "image_key": "journal_culi_peaberry",
-        "published": 1,
-        "published_at": "2026-11-17 08:14:49",
         "gallery_json": "[]",
         "chart_type": "",
+        "published": 1,
+        "published_at": "2026-11-17 08:14:49",
         "cms_edited": 0
       },
       {
@@ -5363,10 +5267,10 @@
         "author": "ROAR HORECA Advisory",
         "read_minutes": 6,
         "image_key": "journal_phin_espresso",
-        "published": 1,
-        "published_at": "2026-11-17 08:14:49",
         "gallery_json": "[]",
         "chart_type": "",
+        "published": 1,
+        "published_at": "2026-11-17 08:14:49",
         "cms_edited": 0
       },
       {
@@ -5383,10 +5287,10 @@
         "author": "ROAR Head Barista",
         "read_minutes": 6,
         "image_key": "journal_phin_ritual",
-        "published": 1,
-        "published_at": "2026-11-19 18:16:28",
         "gallery_json": "[]",
         "chart_type": "",
+        "published": 1,
+        "published_at": "2026-11-19 18:16:28",
         "cms_edited": 0
       },
       {
@@ -5403,10 +5307,10 @@
         "author": "ROAR Sourcing Team",
         "read_minutes": 6,
         "image_key": "journal_caudat_arabica",
-        "published": 1,
-        "published_at": "2026-11-19 18:16:28",
         "gallery_json": "[]",
         "chart_type": "",
+        "published": 1,
+        "published_at": "2026-11-19 18:16:28",
         "cms_edited": 0
       },
       {
@@ -5423,10 +5327,10 @@
         "author": "ROAR Q-Grader Lab",
         "read_minutes": 6,
         "image_key": "journal_coffee_processes",
-        "published": 1,
-        "published_at": "2026-11-19 18:16:28",
         "gallery_json": "[]",
         "chart_type": "",
+        "published": 1,
+        "published_at": "2026-11-19 18:16:28",
         "cms_edited": 0
       },
       {
@@ -5443,10 +5347,10 @@
         "author": "ROAR HORECA Advisory",
         "read_minutes": 6,
         "image_key": "journal_s18_roastery",
-        "published": 1,
-        "published_at": "2026-11-19 18:16:28",
         "gallery_json": "[]",
         "chart_type": "",
+        "published": 1,
+        "published_at": "2026-11-19 18:16:28",
         "cms_edited": 0
       },
       {
@@ -5463,10 +5367,10 @@
         "author": "ROAR Editorial",
         "read_minutes": 6,
         "image_key": "journal_tasting_archetypes",
-        "published": 1,
-        "published_at": "2026-11-19 18:16:28",
         "gallery_json": "[]",
         "chart_type": "",
+        "published": 1,
+        "published_at": "2026-11-19 18:16:28",
         "cms_edited": 0
       },
       {
@@ -5483,10 +5387,10 @@
         "author": "ROAR Lifestyle Desk",
         "read_minutes": 6,
         "image_key": "journal_coldbrew_gifting",
-        "published": 1,
-        "published_at": "2026-11-19 18:16:28",
         "gallery_json": "[]",
         "chart_type": "",
+        "published": 1,
+        "published_at": "2026-11-19 18:16:28",
         "cms_edited": 0
       },
       {
@@ -5503,10 +5407,10 @@
         "author": "ROAR Processing Lab",
         "read_minutes": 6,
         "image_key": "journal_defect_sorting",
-        "published": 1,
-        "published_at": "2026-11-21 05:49:42",
         "gallery_json": "[]",
         "chart_type": "",
+        "published": 1,
+        "published_at": "2026-11-21 05:49:42",
         "cms_edited": 0
       },
       {
@@ -5523,10 +5427,10 @@
         "author": "ROAR Quality Control",
         "read_minutes": 6,
         "image_key": "green_robusta_cbu",
-        "published": 1,
-        "published_at": "2026-11-21 05:49:42",
         "gallery_json": "[]",
         "chart_type": "",
+        "published": 1,
+        "published_at": "2026-11-21 05:49:42",
         "cms_edited": 0
       },
       {
@@ -5543,10 +5447,10 @@
         "author": "ROAR Agronomy Desk",
         "read_minutes": 6,
         "image_key": "product_robusta_house",
-        "published": 1,
-        "published_at": "2026-11-21 05:49:42",
         "gallery_json": "[]",
         "chart_type": "",
+        "published": 1,
+        "published_at": "2026-11-21 05:49:42",
         "cms_edited": 0
       },
       {
@@ -5563,10 +5467,10 @@
         "author": "ROAR Roastery Engineering",
         "read_minutes": 6,
         "image_key": "robusta_s18_beans",
-        "published": 1,
-        "published_at": "2026-11-21 05:49:42",
         "gallery_json": "[]",
         "chart_type": "",
+        "published": 1,
+        "published_at": "2026-11-21 05:49:42",
         "cms_edited": 0
       },
       {
@@ -5583,10 +5487,10 @@
         "author": "ROAR Head Barista",
         "read_minutes": 6,
         "image_key": "journal_degassing_bloom",
-        "published": 1,
-        "published_at": "2026-11-21 05:49:42",
         "gallery_json": "[]",
         "chart_type": "",
+        "published": 1,
+        "published_at": "2026-11-21 05:49:42",
         "cms_edited": 0
       },
       {
@@ -5603,10 +5507,10 @@
         "author": "ROAR Espresso Bar Team",
         "read_minutes": 6,
         "image_key": "journal_espresso_crema",
-        "published": 1,
-        "published_at": "2026-11-21 05:49:42",
         "gallery_json": "[]",
         "chart_type": "",
+        "published": 1,
+        "published_at": "2026-11-21 05:49:42",
         "cms_edited": 0
       },
       {
@@ -5623,10 +5527,10 @@
         "author": "ROAR Head Roaster",
         "read_minutes": 6,
         "image_key": "product_roasting_drum_clean",
-        "published": 1,
-        "published_at": "2026-11-21 05:49:42",
         "gallery_json": "[]",
         "chart_type": "",
+        "published": 1,
+        "published_at": "2026-11-21 05:49:42",
         "cms_edited": 0
       },
       {
@@ -5643,10 +5547,10 @@
         "author": "ROAR Quality Assurance",
         "read_minutes": 6,
         "image_key": "journal_roast_degrees",
-        "published": 1,
-        "published_at": "2026-11-21 05:49:42",
         "gallery_json": "[]",
         "chart_type": "",
+        "published": 1,
+        "published_at": "2026-11-21 05:49:42",
         "cms_edited": 0
       },
       {
@@ -5663,10 +5567,10 @@
         "author": "ROAR Sourcing Team",
         "read_minutes": 6,
         "image_key": "origin_central_highlands",
-        "published": 1,
-        "published_at": "2026-11-21 05:49:42",
         "gallery_json": "[]",
         "chart_type": "",
+        "published": 1,
+        "published_at": "2026-11-21 05:49:42",
         "cms_edited": 0
       },
       {
@@ -5683,10 +5587,10 @@
         "author": "ROAR Origins Research",
         "read_minutes": 6,
         "image_key": "journal_climate_highlands",
-        "published": 1,
-        "published_at": "2026-11-21 05:49:42",
         "gallery_json": "[]",
         "chart_type": "",
+        "published": 1,
+        "published_at": "2026-11-21 05:49:42",
         "cms_edited": 0
       },
       {
@@ -5703,10 +5607,10 @@
         "author": "ROAR Editorial Research",
         "read_minutes": 7,
         "image_key": "journal_ethiopia_heritage",
-        "published": 1,
-        "published_at": "2026-11-26 16:11:04",
         "gallery_json": "[]",
         "chart_type": "",
+        "published": 1,
+        "published_at": "2026-11-26 16:11:04",
         "cms_edited": 0
       },
       {
@@ -5723,10 +5627,10 @@
         "author": "ROAR Agronomy Desk",
         "read_minutes": 6,
         "image_key": "journal_coffee_botany",
-        "published": 1,
-        "published_at": "2026-11-26 16:11:04",
         "gallery_json": "[]",
         "chart_type": "",
+        "published": 1,
+        "published_at": "2026-11-26 16:11:04",
         "cms_edited": 0
       },
       {
@@ -5743,10 +5647,10 @@
         "author": "ROAR Coffee Science Desk",
         "read_minutes": 7,
         "image_key": "product_arabica_selection",
-        "published": 1,
-        "published_at": "2026-11-26 16:11:04",
         "gallery_json": "[]",
         "chart_type": "",
+        "published": 1,
+        "published_at": "2026-11-26 16:11:04",
         "cms_edited": 0
       },
       {
@@ -5763,10 +5667,10 @@
         "author": "ROAR Origins Research",
         "read_minutes": 6,
         "image_key": "green_arabica_honey",
-        "published": 1,
-        "published_at": "2026-11-26 16:11:04",
         "gallery_json": "[]",
         "chart_type": "",
+        "published": 1,
+        "published_at": "2026-11-26 16:11:04",
         "cms_edited": 0
       },
       {
@@ -5783,10 +5687,10 @@
         "author": "ROAR Agronomy Desk",
         "read_minutes": 7,
         "image_key": "arabica_s18_cbu_beans",
-        "published": 1,
-        "published_at": "2026-11-26 16:11:04",
         "gallery_json": "[]",
         "chart_type": "",
+        "published": 1,
+        "published_at": "2026-11-26 16:11:04",
         "cms_edited": 0
       },
       {
@@ -5803,10 +5707,10 @@
         "author": "ROAR Processing Lab",
         "read_minutes": 6,
         "image_key": "green_culi_natural",
-        "published": 1,
-        "published_at": "2026-11-26 16:11:04",
         "gallery_json": "[]",
         "chart_type": "",
+        "published": 1,
+        "published_at": "2026-11-26 16:11:04",
         "cms_edited": 0
       },
       {
@@ -5823,10 +5727,10 @@
         "author": "ROAR Q-Grader Lab",
         "read_minutes": 7,
         "image_key": "journal_cupping_lab",
-        "published": 1,
-        "published_at": "2026-11-26 16:11:04",
         "gallery_json": "[]",
         "chart_type": "",
+        "published": 1,
+        "published_at": "2026-11-26 16:11:04",
         "cms_edited": 0
       },
       {
@@ -5843,10 +5747,10 @@
         "author": "ROAR Sourcing Team",
         "read_minutes": 5,
         "image_key": "hero_highland_harvest_banner",
-        "published": 1,
-        "published_at": "2026-11-26 16:11:04",
         "gallery_json": "[]",
         "chart_type": "",
+        "published": 1,
+        "published_at": "2026-11-26 16:11:04",
         "cms_edited": 0
       },
       {
@@ -5863,10 +5767,10 @@
         "author": "ROAR Sourcing Team",
         "read_minutes": 5,
         "image_key": "journal_farmer_harvest",
-        "published": 1,
-        "published_at": "2026-11-26 16:11:04",
         "gallery_json": "[]",
         "chart_type": "",
+        "published": 1,
+        "published_at": "2026-11-26 16:11:04",
         "cms_edited": 0
       },
       {
@@ -5883,10 +5787,10 @@
         "author": "ROAR Quality Control",
         "read_minutes": 6,
         "image_key": "product_green_coffee_beans",
-        "published": 1,
-        "published_at": "2026-11-26 16:11:04",
         "gallery_json": "[]",
         "chart_type": "",
+        "published": 1,
+        "published_at": "2026-11-26 16:11:04",
         "cms_edited": 0
       },
       {
@@ -5903,10 +5807,10 @@
         "author": "ROAR Q-Grader Lab",
         "read_minutes": 6,
         "image_key": "merch_roar_mug",
-        "published": 1,
-        "published_at": "2026-11-26 16:11:04",
         "gallery_json": "[]",
         "chart_type": "",
+        "published": 1,
+        "published_at": "2026-11-26 16:11:04",
         "cms_edited": 0
       },
       {
@@ -5923,10 +5827,10 @@
         "author": "ROAR Head Roaster",
         "read_minutes": 6,
         "image_key": "roasted_dam_bold",
-        "published": 1,
-        "published_at": "2026-11-26 16:11:04",
         "gallery_json": "[]",
         "chart_type": "",
+        "published": 1,
+        "published_at": "2026-11-26 16:11:04",
         "cms_edited": 0
       },
       {
@@ -5943,10 +5847,10 @@
         "author": "ROAR Roastery Engineering",
         "read_minutes": 5,
         "image_key": "roar_bean_arabica_cbu",
-        "published": 1,
-        "published_at": "2026-11-26 16:11:04",
         "gallery_json": "[]",
         "chart_type": "",
+        "published": 1,
+        "published_at": "2026-11-26 16:11:04",
         "cms_edited": 0
       },
       {
@@ -5963,10 +5867,10 @@
         "author": "ROAR Master Roaster Notes",
         "read_minutes": 6,
         "image_key": "product_signature_reserve",
-        "published": 1,
-        "published_at": "2026-11-26 16:11:04",
         "gallery_json": "[]",
         "chart_type": "",
+        "published": 1,
+        "published_at": "2026-11-26 16:11:04",
         "cms_edited": 0
       },
       {
@@ -5983,10 +5887,10 @@
         "author": "ROAR Editorial Desk",
         "read_minutes": 5,
         "image_key": "journal_sua_da_culture",
-        "published": 1,
-        "published_at": "2026-11-26 16:11:04",
         "gallery_json": "[]",
         "chart_type": "",
+        "published": 1,
+        "published_at": "2026-11-26 16:11:04",
         "cms_edited": 0
       },
       {
@@ -6003,10 +5907,10 @@
         "author": "ROAR Q-Grader Lab",
         "read_minutes": 5,
         "image_key": "roasted_arabica_selection",
-        "published": 1,
-        "published_at": "2026-11-26 16:11:04",
         "gallery_json": "[]",
         "chart_type": "",
+        "published": 1,
+        "published_at": "2026-11-26 16:11:04",
         "cms_edited": 0
       },
       {
@@ -6023,10 +5927,10 @@
         "author": "ROAR Processing Lab",
         "read_minutes": 5,
         "image_key": "journal_anaerobic_ferment",
-        "published": 1,
-        "published_at": "2026-11-26 16:11:04",
         "gallery_json": "[]",
         "chart_type": "",
+        "published": 1,
+        "published_at": "2026-11-26 16:11:04",
         "cms_edited": 0
       },
       {
@@ -6043,10 +5947,10 @@
         "author": "ROAR Logistics & QA",
         "read_minutes": 5,
         "image_key": "journal_green_warehouse",
-        "published": 1,
-        "published_at": "2026-11-26 16:11:04",
         "gallery_json": "[]",
         "chart_type": "",
+        "published": 1,
+        "published_at": "2026-11-26 16:11:04",
         "cms_edited": 0
       },
       {
@@ -6063,10 +5967,10 @@
         "author": "ROAR Roastery Engineering",
         "read_minutes": 6,
         "image_key": "roasted_signature_reserve",
-        "published": 1,
-        "published_at": "2026-11-26 16:11:04",
         "gallery_json": "[]",
         "chart_type": "",
+        "published": 1,
+        "published_at": "2026-11-26 16:11:04",
         "cms_edited": 0
       },
       {
@@ -6083,10 +5987,10 @@
         "author": "ROAR Quality Assurance",
         "read_minutes": 5,
         "image_key": "roasted_espresso_gold",
-        "published": 1,
-        "published_at": "2026-11-26 16:11:04",
         "gallery_json": "[]",
         "chart_type": "",
+        "published": 1,
+        "published_at": "2026-11-26 16:11:04",
         "cms_edited": 0
       },
       {
@@ -6103,10 +6007,10 @@
         "author": "ROAR Editorial Research",
         "read_minutes": 6,
         "image_key": "hero_signature_reserve_banner",
-        "published": 1,
-        "published_at": "2026-11-26 16:11:04",
         "gallery_json": "[]",
         "chart_type": "",
+        "published": 1,
+        "published_at": "2026-11-26 16:11:04",
         "cms_edited": 0
       },
       {
@@ -6123,10 +6027,10 @@
         "author": "ROAR Product Architecture",
         "read_minutes": 6,
         "image_key": "journal_commodity_exchange",
-        "published": 1,
-        "published_at": "2026-11-26 16:11:04",
         "gallery_json": "[]",
         "chart_type": "",
+        "published": 1,
+        "published_at": "2026-11-26 16:11:04",
         "cms_edited": 0
       },
       {
@@ -6143,10 +6047,10 @@
         "author": "ROAR Barista Lab",
         "read_minutes": 5,
         "image_key": "journal_water_chemistry",
-        "published": 1,
-        "published_at": "2026-11-26 16:11:04",
         "gallery_json": "[]",
         "chart_type": "",
+        "published": 1,
+        "published_at": "2026-11-26 16:11:04",
         "cms_edited": 0
       },
       {
@@ -6163,10 +6067,10 @@
         "author": "ROAR Barista Lab",
         "read_minutes": 6,
         "image_key": "journal_latte_art_milk",
-        "published": 1,
-        "published_at": "2026-11-26 16:11:04",
         "gallery_json": "[]",
         "chart_type": "",
+        "published": 1,
+        "published_at": "2026-11-26 16:11:04",
         "cms_edited": 0
       },
       {
@@ -6183,10 +6087,10 @@
         "author": "ROAR Editorial Research",
         "read_minutes": 7,
         "image_key": "contact_icon_export_chill",
-        "published": 1,
-        "published_at": "2026-11-26 16:11:04",
         "gallery_json": "[]",
         "chart_type": "",
+        "published": 1,
+        "published_at": "2026-11-26 16:11:04",
         "cms_edited": 0
       },
       {
@@ -6203,10 +6107,10 @@
         "author": "ROAR Quality Control",
         "read_minutes": 6,
         "image_key": "journal_traceability_lot",
-        "published": 1,
-        "published_at": "2026-11-26 16:11:04",
         "gallery_json": "[]",
         "chart_type": "",
+        "published": 1,
+        "published_at": "2026-11-26 16:11:04",
         "cms_edited": 0
       },
       {
@@ -6223,10 +6127,10 @@
         "author": "ROAR Agronomy Desk",
         "read_minutes": 6,
         "image_key": "journal_sustainable_farm",
-        "published": 1,
-        "published_at": "2026-11-26 16:11:04",
         "gallery_json": "[]",
         "chart_type": "",
+        "published": 1,
+        "published_at": "2026-11-26 16:11:04",
         "cms_edited": 0
       },
       {
@@ -6243,10 +6147,10 @@
         "author": "ROAR Agronomy Desk",
         "read_minutes": 7,
         "image_key": "green_arabica_natural",
-        "published": 1,
-        "published_at": "2026-11-26 16:11:04",
         "gallery_json": "[]",
         "chart_type": "",
+        "published": 1,
+        "published_at": "2026-11-26 16:11:04",
         "cms_edited": 0
       },
       {
@@ -6263,10 +6167,10 @@
         "author": "ROAR Editorial Research",
         "read_minutes": 5,
         "image_key": "contact_roastery_hero_chill",
-        "published": 1,
-        "published_at": "2026-11-26 16:11:04",
         "gallery_json": "[]",
         "chart_type": "",
+        "published": 1,
+        "published_at": "2026-11-26 16:11:04",
         "cms_edited": 0
       },
       {
@@ -6283,10 +6187,10 @@
         "author": "ROAR Editorial",
         "read_minutes": 6,
         "image_key": "hero_roar_coffee",
-        "published": 1,
-        "published_at": "2026-11-26 16:11:04",
         "gallery_json": "[]",
         "chart_type": "",
+        "published": 1,
+        "published_at": "2026-11-26 16:11:04",
         "cms_edited": 0
       },
       {
@@ -6303,10 +6207,10 @@
         "author": "ROAR Editorial",
         "read_minutes": 6,
         "image_key": "product_brewing_ritual",
-        "published": 1,
-        "published_at": "2026-11-26 16:11:04",
         "gallery_json": "[]",
         "chart_type": "",
+        "published": 1,
+        "published_at": "2026-11-26 16:11:04",
         "cms_edited": 0
       },
       {
@@ -6323,10 +6227,10 @@
         "author": "ROAR Extraction Lab",
         "read_minutes": 7,
         "image_key": "journal_burr_grinder",
-        "published": 1,
-        "published_at": "2026-12-05 11:13:04",
         "gallery_json": "[{\"imageKey\":\"journal_s18_roastery\",\"captionVi\":\"Mặt cắt hình học lưỡi xay phẳng Flat Burr vs lưỡi nón Conical Burr và đường đi hạt cà phê.\",\"captionEn\":\"Cross-sectional geometry of Flat Burr vs Conical Burr teeth and bean travel path.\"},{\"imageKey\":\"roar_bean_arabica_s18\",\"captionVi\":\"Biểu đồ phân bố kích thước hạt đơn đỉnh (Unimodal) so với song đỉnh (Bimodal) quyết định độ trong và body.\",\"captionEn\":\"Unimodal vs Bimodal particle distribution curves governing cup clarity and viscosity.\"},{\"imageKey\":\"journal_phin_espresso\",\"captionVi\":\"Thước đo cỡ xay từ 220 µm (Espresso) tới 1.400 µm (Cold Brew) kèm điểm ngọt chiết xuất ROAR.\",\"captionEn\":\"Grind spectrum from 220 µm (Espresso) to 1,400 µm (Cold Brew) with ROAR target zones.\"}]",
         "chart_type": "particle_grind_spectrum",
+        "published": 1,
+        "published_at": "2026-12-05 11:13:04",
         "cms_edited": 0
       },
       {
@@ -6343,10 +6247,10 @@
         "author": "ROAR Brewing Lab",
         "read_minutes": 6,
         "image_key": "journal_moka_aeropress",
-        "published": 1,
-        "published_at": "2026-12-05 11:13:04",
         "gallery_json": "[{\"imageKey\":\"journal_espresso_crema\",\"captionVi\":\"Sơ đồ nhiệt động lực học 3 khoang của Moka Pot ở mức áp suất hơi lý tưởng 1.5 bar.\",\"captionEn\":\"Three-chamber thermodynamic cutaway of a Moka Pot operating at 1.5 bar.\"},{\"imageKey\":\"roasted_phin_heritage\",\"captionVi\":\"So sánh đường cong nhiệt độ khoang đáy khi khởi đầu bằng nước lạnh vs nước nóng 88°C.\",\"captionEn\":\"Boiler temperature curve comparison: cold-water start vs 88°C preheated water.\"},{\"imageKey\":\"merch_roar_phin\",\"captionVi\":\"Mẹo đặt giấy lọc tròn và kỹ thuật làm lạnh đáy ấm tức thì chặn đứng hiện tượng phun khét.\",\"captionEn\":\"Paper filter disc hack and instant base cooling technique to stop sputtering.\"}]",
         "chart_type": "extraction_balance",
+        "published": 1,
+        "published_at": "2026-12-05 11:13:04",
         "cms_edited": 0
       },
       {
@@ -6363,10 +6267,10 @@
         "author": "ROAR Brewing Lab",
         "read_minutes": 6,
         "image_key": "studio_roar_phin",
-        "published": 1,
-        "published_at": "2026-12-05 11:13:04",
         "gallery_json": "[{\"imageKey\":\"journal_moka_aeropress\",\"captionVi\":\"So sánh trực quan cấu trúc buồng khí nén giữa phương pháp AeroPress Standard và Inverted.\",\"captionEn\":\"Side-by-side schematic of air-cushion pressure in Standard vs Inverted AeroPress.\"},{\"imageKey\":\"journal_water_chemistry\",\"captionVi\":\"Biểu đồ thời gian 3 công thức AeroPress: Sáng mượt 1:15, Cốt đậm 1:5 và Flash-Iced Nhật.\",\"captionEn\":\"Timeline chart of three AeroPress recipes: 1:15 Daily, 1:5 Concentrate, and Japanese Iced.\"},{\"imageKey\":\"studio_owl_roast\",\"captionVi\":\"Ảnh hưởng của giấy lọc đơn, giấy lọc đôi và lưới kim loại đến độ trong và dầu cà phê.\",\"captionEn\":\"Impact of single paper, double paper, and metal mesh filters on cup oils and clarity.\"}]",
         "chart_type": "extraction_balance",
+        "published": 1,
+        "published_at": "2026-12-05 11:13:04",
         "cms_edited": 0
       },
       {
@@ -6383,10 +6287,10 @@
         "author": "ROAR Brewing Lab",
         "read_minutes": 6,
         "image_key": "journal_syphon_pourover",
-        "published": 1,
-        "published_at": "2026-12-05 11:13:04",
         "gallery_json": "[{\"imageKey\":\"journal_water_chemistry\",\"captionVi\":\"Hai pha nhiệt động lực trong bình Syphon: Giãn nở đẩy nước lên (92°C) và ngưng tụ chân không hút lọc.\",\"captionEn\":\"Two thermodynamic phases inside a Syphon: vapor-pressure rise (92°C) and vacuum drawdown.\"},{\"imageKey\":\"journal_degassing_bloom\",\"captionVi\":\"Kỹ thuật khuấy chữ thập nhẹ bằng thìa tre giúp thấm ướt đồng đều và tạo mái vòm bã cà phê chuẩn.\",\"captionEn\":\"Bamboo paddle cross-stirring method for even saturation and an ideal coffee dome.\"},{\"imageKey\":\"roar_arabica_selection_pack\",\"captionVi\":\"Hồ sơ cảm quan Syphon so với V60 và French Press trên 5 trục: Độ trong, Hương hoa, Ngọt, Body, Hậu vị.\",\"captionEn\":\"Sensory spider profile comparing Syphon, V60, and French Press across 5 tasting axes.\"}]",
         "chart_type": "extraction_balance",
+        "published": 1,
+        "published_at": "2026-12-05 11:13:04",
         "cms_edited": 0
       },
       {
@@ -6403,10 +6307,10 @@
         "author": "ROAR Brewing Lab",
         "read_minutes": 6,
         "image_key": "product_owl_roast",
-        "published": 1,
-        "published_at": "2026-12-05 11:13:04",
         "gallery_json": "[{\"imageKey\":\"journal_syphon_pourover\",\"captionVi\":\"Mặt cắt 3 dạng khối bột cà phê: V60 hình nón sâu, Kalita đáy phẳng đều và Chemex lọc giấy dày.\",\"captionEn\":\"Bed-geometry cutaways: V60 deep cone, Kalita flat bed, and Chemex heavy-paper cone.\"},{\"imageKey\":\"journal_degassing_bloom\",\"captionVi\":\"Lịch rót 4 nhịp chuẩn (Bloom + 3 đợt rót vòng tròn) giúp tối ưu ngọt hậu không bị nghẹt dòng.\",\"captionEn\":\"Four-pour spiral rhythm (Bloom + 3 pulses) for sweet extraction without stalling.\"},{\"imageKey\":\"arabica_s18_beans\",\"captionVi\":\"Bản đồ vị giác so sánh Độ chua sáng, Độ ngọt, Độ sạch và Body của V60, Kalita và Chemex.\",\"captionEn\":\"Flavor positioning map across Acidity, Sweetness, Clarity, and Body for V60, Kalita, and Chemex.\"}]",
         "chart_type": "extraction_balance",
+        "published": 1,
+        "published_at": "2026-12-05 11:13:04",
         "cms_edited": 0
       },
       {
@@ -6423,10 +6327,10 @@
         "author": "ROAR Brewing Lab",
         "read_minutes": 5,
         "image_key": "journal_french_press_lab",
-        "published": 1,
-        "published_at": "2026-12-05 11:13:04",
         "gallery_json": "[{\"imageKey\":\"journal_burr_grinder\",\"captionVi\":\"Cơ chế lắng trọng lực 5 phút sau khi phá váng giúp giữ 95% cặn mịn nằm yên dưới đáy bình.\",\"captionEn\":\"Five-minute post-crust gravity settling keeps 95% of fine silt undisturbed at the bottom.\"},{\"imageKey\":\"studio_roar_mug\",\"captionVi\":\"Vị trí dừng lưới lọc ngay mặt nước thay vì ép sâu xuống đáy — bí quyết tách cà phê trong mượt.\",\"captionEn\":\"Stopping the mesh screen at the liquid surface instead of plunging to the floor.\"},{\"imageKey\":\"roar_bean_robusta_honey\",\"captionVi\":\"So sánh hàm lượng tinh dầu, độ sánh (Body) và lượng cặn giữa ép 4 phút truyền thống và kỹ thuật 9 phút.\",\"captionEn\":\"Comparison of oils, body, and sediment between standard 4-min press and 9-min settling.\"}]",
         "chart_type": "extraction_balance",
+        "published": 1,
+        "published_at": "2026-12-05 11:13:04",
         "cms_edited": 0
       },
       {
@@ -6443,10 +6347,10 @@
         "author": "ROAR Brewing Lab",
         "read_minutes": 5,
         "image_key": "drip_gu_viet_box10",
-        "published": 1,
-        "published_at": "2026-12-05 11:13:04",
         "gallery_json": "[{\"imageKey\":\"drip_dam_vi_box10\",\"captionVi\":\"Cấu tạo 4 lớp bảo vệ tươi mới của gói Phin giấy ROAR 10g nạp khí Nitơ và phễu lọc không dệt.\",\"captionEn\":\"Four-layer freshness structure of a nitrogen-flushed ROAR 10g Drip Bag and non-woven filter.\"},{\"imageKey\":\"drip_vi_thanh_box10\",\"captionVi\":\"Biểu đồ 3 nhịp rót 150ml (nóng) và 90ml (đá) giúp đạt hiệu suất chiết xuất 20% hoàn hảo.\",\"captionEn\":\"Three-pulse pour curve for 150ml hot and 90ml iced brews targeting 20% extraction yield.\"},{\"imageKey\":\"drip_gu_viet_pouch30\",\"captionVi\":\"So sánh 3 phong vị Phin giấy ROAR: Đậm Vị · Gu Việt · Vị Thanh theo trục Đậm – Hương – Chua thanh.\",\"captionEn\":\"Sensory comparison of ROAR’s three Drip Bag profiles: Bold, Heritage, and Delicate.\"}]",
         "chart_type": "extraction_balance",
+        "published": 1,
+        "published_at": "2026-12-05 11:13:04",
         "cms_edited": 0
       },
       {
@@ -6463,10 +6367,10 @@
         "author": "ROAR Extraction Lab",
         "read_minutes": 7,
         "image_key": "studio_roar_mug",
-        "published": 1,
-        "published_at": "2026-12-05 11:13:04",
         "gallery_json": "[{\"imageKey\":\"journal_french_press_lab\",\"captionVi\":\"Biểu đồ SCA Brewing Control Chart phân vùng TDS (Độ đậm) theo trục tung và EY% (Chiết xuất) theo trục hoành.\",\"captionEn\":\"SCA Brewing Control Chart mapping TDS strength vertically against Extraction Yield horizontally.\"},{\"imageKey\":\"journal_cupping_lab\",\"captionVi\":\"Minh họa công thức tính EY% chuẩn xác cho 1 shot Espresso 18g → 36g và 1 bình Pour-Over 15g → 220g.\",\"captionEn\":\"Visual EY% calculation guide for an 18g→36g Espresso and a 15g→220g Pour-Over.\"},{\"imageKey\":\"journal_water_chemistry\",\"captionVi\":\"Quy trình lọc mẫu 0.45 µm và hiệu chuẩn khúc xạ kế quang học đạt sai số dưới ±0.02% TDS.\",\"captionEn\":\"0.45 µm syringe filtration and optical refractometer calibration workflow (±0.02% TDS precision).\"}]",
         "chart_type": "extraction_balance",
+        "published": 1,
+        "published_at": "2026-12-05 11:13:04",
         "cms_edited": 0
       },
       {
@@ -6483,10 +6387,10 @@
         "author": "ROAR Espresso Lab",
         "read_minutes": 6,
         "image_key": "roasted_espresso",
-        "published": 1,
-        "published_at": "2026-12-05 11:13:04",
         "gallery_json": "[{\"imageKey\":\"journal_espresso_crema\",\"captionVi\":\"Mặt cắt dòng nước 9 bar khi gặp cục vón gây Channeling so với bánh Puck đồng nhất sau WDT.\",\"captionEn\":\"9-bar water flow cutaway: channeling through clumped pockets vs uniform WDT-prepped puck.\"},{\"imageKey\":\"journal_burr_grinder\",\"captionVi\":\"5 bước Puck Prep chuẩn: RDT → Cân ±0.1g → WDT 0.35mm → Nén phẳng 58.5mm → Puck Screen.\",\"captionEn\":\"Five-step precision puck workflow: RDT, ±0.1g dose, 0.35mm WDT, level tamp, and puck screen.\"},{\"imageKey\":\"roar_bean_robusta_s18\",\"captionVi\":\"Chẩn đoán 3 hình thái đáy tay pha không đáy: Spurting, Donut Extraction và Đuôi chuột chuẩn vàng.\",\"captionEn\":\"Bottomless portafilter diagnostics: Spurting, Donut ring, and ideal tiger-striped center cone.\"}]",
         "chart_type": "extraction_balance",
+        "published": 1,
+        "published_at": "2026-12-05 11:13:04",
         "cms_edited": 0
       },
       {
@@ -6503,10 +6407,10 @@
         "author": "ROAR Espresso Lab",
         "read_minutes": 6,
         "image_key": "roar_espresso_pack",
-        "published": 1,
-        "published_at": "2026-12-05 11:13:04",
         "gallery_json": "[{\"imageKey\":\"journal_espresso_crema\",\"captionVi\":\"Đường cong áp suất 3 hồ sơ Espresso: Flat 9 Bar, Lever Decline 9→6 Bar và Sweet 6 Bar.\",\"captionEn\":\"Pressure-vs-time curves for Flat 9 Bar, Lever Decline (9→6 Bar), and Flat 6 Bar Sweet Shot.\"},{\"imageKey\":\"roasted_espresso_gold\",\"captionVi\":\"Giai đoạn ủ áp thấp Pre-Infusion 2.5 bar giúp thấm ướt đồng đều và giải phóng CO2 chống nứt bánh.\",\"captionEn\":\"2.5-bar Pre-Infusion saturation swelling particles evenly and venting CO2 before full pressure.\"},{\"imageKey\":\"hero_signature_reserve_banner\",\"captionVi\":\"Tương quan giữa áp suất chiết xuất, độ đồng nhất shot và mức độ ngọt hậu trên hạt rang vừa & sáng.\",\"captionEn\":\"Relationship between brew pressure, shot consistency, and perceived sweetness on light-medium roasts.\"}]",
         "chart_type": "roast_thermal_curve",
+        "published": 1,
+        "published_at": "2026-12-05 11:13:04",
         "cms_edited": 0
       },
       {
@@ -6523,10 +6427,10 @@
         "author": "ROAR Brewing Lab",
         "read_minutes": 6,
         "image_key": "roar_espresso_gold_pack",
-        "published": 1,
-        "published_at": "2026-12-05 11:13:04",
         "gallery_json": "[{\"imageKey\":\"journal_roast_degrees\",\"captionVi\":\"Tương quan giữa độ xốp tế bào hạt rang (Light · Medium · Dark) và nhiệt độ nước tối ưu 85–96°C.\",\"captionEn\":\"Correlation between bean cell porosity (Light, Medium, Dark) and optimal 85–96°C water.\"},{\"imageKey\":\"journal_water_chemistry\",\"captionVi\":\"Thứ tự hòa tan theo nhiệt độ: Axit trái cây → Đường & Hương Maillard → Hợp chất đắng nặng.\",\"captionEn\":\"Thermal extraction sequence: Fruit acids first, then Maillard sweetness, then heavy bitters.\"},{\"imageKey\":\"product_roasting_drum_clean\",\"captionVi\":\"Đường cong hạ nhiệt nước sau sôi theo từng mốc 30s – 60s – 90s cho người pha tại nhà.\",\"captionEn\":\"Post-boil water cooldown timeline (30s, 60s, 90s) for thermometer-free home brewing.\"}]",
         "chart_type": "roast_degree_spectrum",
+        "published": 1,
+        "published_at": "2026-12-05 11:13:04",
         "cms_edited": 0
       },
       {
@@ -6543,10 +6447,10 @@
         "author": "ROAR Coffee Science Desk",
         "read_minutes": 6,
         "image_key": "merch_roar_thermos",
-        "published": 1,
-        "published_at": "2026-12-05 11:13:04",
         "gallery_json": "[{\"imageKey\":\"studio_roar_thermos\",\"captionVi\":\"Cơ chế phân tử Caffeine cạnh tranh khóa thụ thể Adenosine A2A trên tế bào thần kinh.\",\"captionEn\":\"Molecular mechanism of Caffeine competitively blocking Adenosine A2A brain receptors.\"},{\"imageKey\":\"journal_phin_ritual\",\"captionVi\":\"Đường cong Cortisol tự nhiên kết hợp hai khung giờ vàng uống cà phê (8:30 & 13:30) và ngưỡng bán thải trước ngủ.\",\"captionEn\":\"Natural Cortisol curve aligned with two golden coffee windows (8:30 & 13:30) and sleep-safe clearance.\"},{\"imageKey\":\"journal_tasting_archetypes\",\"captionVi\":\"So sánh hàm lượng Caffeine (mg) trung bình trong Espresso, Phin Robusta, Pour-Over Arabica và Cold Brew.\",\"captionEn\":\"Average caffeine content (mg) across Espresso, Robusta Phin, Arabica Pour-Over, and Cold Brew.\"}]",
         "chart_type": "caffeine_safety_curve",
+        "published": 1,
+        "published_at": "2026-12-05 11:13:04",
         "cms_edited": 0
       },
       {
@@ -6563,10 +6467,10 @@
         "author": "ROAR Coffee Science Desk",
         "read_minutes": 6,
         "image_key": "snacks_granola_bars",
-        "published": 1,
-        "published_at": "2026-12-05 11:13:04",
         "gallery_json": "[{\"imageKey\":\"nuts_almond_walnut_roar\",\"captionVi\":\"Biểu đồ nồng độ Caffeine trong huyết tương đạt đỉnh sau 45–60 phút — đúng thời điểm bước vào bài tập chính.\",\"captionEn\":\"Plasma caffeine peak curve reaching optimum concentration 45–60 minutes after ingestion.\"},{\"imageKey\":\"studio_roar_thermos\",\"captionVi\":\"3 cơ chế nâng hiệu suất thể thao: Giảm cảm giác mệt RPE, huy động mỡ năng lượng và tăng phản xạ thần kinh cơ.\",\"captionEn\":\"Three athletic mechanisms: lower RPE, fat mobilization, and sharper neuromuscular firing.\"},{\"imageKey\":\"snacks_golden_raisins\",\"captionVi\":\"Bảng quy đổi nhanh liều 3mg/kg theo cân nặng cơ thể (50kg – 85kg) sang lượng cà phê ROAR thực tế.\",\"captionEn\":\"Quick conversion chart from 3 mg/kg body weight (50–85kg) to practical ROAR servings.\"}]",
         "chart_type": "caffeine_safety_curve",
+        "published": 1,
+        "published_at": "2026-12-05 11:13:04",
         "cms_edited": 0
       },
       {
@@ -6583,10 +6487,10 @@
         "author": "ROAR Coffee Science Desk",
         "read_minutes": 6,
         "image_key": "green_arabica_cbu",
-        "published": 1,
-        "published_at": "2026-12-05 11:13:04",
         "gallery_json": "[{\"imageKey\":\"green_robusta_honey\",\"captionVi\":\"Biểu đồ biến thiên Chlorogenic Acid (giảm dần theo nhiệt) và Melanoidins (tăng dần qua phản ứng Maillard).\",\"captionEn\":\"Curve showing Chlorogenic Acid vs Maillard-formed Melanoidins across light-to-dark roasting.\"},{\"imageKey\":\"journal_roast_degrees\",\"captionVi\":\"So sánh hàm lượng Polyphenol tự nhiên giữa hạt Robusta, Arabica và các thức uống phổ biến.\",\"captionEn\":\"Natural polyphenol density comparing Robusta, Arabica, and common daily beverages.\"},{\"imageKey\":\"roar_green_arabica_hon\",\"captionVi\":\"3 nguyên tắc bảo toàn chất chống oxy hóa: Rang mộc 100%, không cháy khét và pha ít đường tinh luyện.\",\"captionEn\":\"Three habits preserving antioxidants: 100% pure roasts, non-scorched profiles, and low refined sugar.\"}]",
         "chart_type": "roast_degree_spectrum",
+        "published": 1,
+        "published_at": "2026-12-05 11:13:04",
         "cms_edited": 0
       },
       {
@@ -6603,10 +6507,10 @@
         "author": "ROAR Coffee Science Desk",
         "read_minutes": 6,
         "image_key": "instant_gold_chill",
-        "published": 1,
-        "published_at": "2026-12-05 11:13:04",
         "gallery_json": "[{\"imageKey\":\"journal_coldbrew_gifting\",\"captionVi\":\"4 nguyên nhân phổ biến gây say cà phê & cồn cào dạ dày và cơ chế đệm pH bằng thực phẩm.\",\"captionEn\":\"Four root causes of coffee jitters and stomach upset alongside food-buffering dynamics.\"},{\"imageKey\":\"instant_silver_chill\",\"captionVi\":\"Đường cong hấp thu Caffeine khi uống lúc bụng đói (đỉnh gắt) vs sau bữa ăn nhẹ hạt dinh dưỡng (êm bền).\",\"captionEn\":\"Caffeine absorption spike on an empty stomach vs smooth sustained curve after a light nut snack.\"},{\"imageKey\":\"nuts_macadamia_roar\",\"captionVi\":\"Bản đồ 7 giải pháp chọn hạt & phương pháp pha êm dạ dày (Cold Brew, Arabica, NMP Medium Roast, Decaf).\",\"captionEn\":\"Seven-step roadmap for stomach-friendly coffee: Cold Brew, Arabica, NMP roasts, and Decaf.\"}]",
         "chart_type": "caffeine_safety_curve",
+        "published": 1,
+        "published_at": "2026-12-05 11:13:04",
         "cms_edited": 0
       },
       {
@@ -6623,10 +6527,10 @@
         "author": "ROAR Processing & Science Lab",
         "read_minutes": 7,
         "image_key": "green_culi_cbu",
-        "published": 1,
-        "published_at": "2026-12-05 11:13:04",
         "gallery_json": "[{\"imageKey\":\"green_arabica_cbu\",\"captionVi\":\"Sơ đồ chu trình thẩm thấu Green Coffee Extract (GCE) và cột lọc than hoạt tính trong quy trình Swiss Water 99,9%\",\"captionEn\":\"Osmotic Green Coffee Extract (GCE) loop and carbon filtration in the 99.9% Swiss Water Process\"},{\"imageKey\":\"roar_green_culi_cbu\",\"captionVi\":\"Biểu đồ trạng thái CO₂ siêu tới hạn (31°C / 250–300 bar) liên kết chọn lọc phân tử caffeine không để lại dung môi\",\"captionEn\":\"Supercritical CO₂ phase diagram (31°C / 250–300 bar) selectively binding caffeine with zero solvent residue\"},{\"imageKey\":\"drip_vi_thanh_pouch30\",\"captionVi\":\"So sánh cấu trúc xốp tế bào hạt Decaf và thông số hiệu chỉnh cỡ xay thô hơn, nước 88–90°C khi pha chế\",\"captionEn\":\"Porous Decaf cell structure and brew adjustments: coarser grind setting with 88–90°C water\"}]",
         "chart_type": "processing_methods_diagram",
+        "published": 1,
+        "published_at": "2026-12-05 11:13:04",
         "cms_edited": 0
       },
       {
@@ -6643,10 +6547,10 @@
         "author": "ROAR Wellness & Pairing Lab",
         "read_minutes": 6,
         "image_key": "nuts_cafe_pairing_flight_roar",
-        "published": 1,
-        "published_at": "2026-12-05 11:13:04",
         "gallery_json": "[{\"imageKey\":\"nuts_macadamia_roar\",\"captionVi\":\"Biểu đồ đường cong năng lượng 5 giờ: Cà phê + Hạt dinh dưỡng ổn định bền bỉ so với cà phê uống bụng đói\",\"captionEn\":\"5-hour energy curve: Coffee + Gourmet Nuts steady focus versus fasted caffeine spike and crash\"},{\"imageKey\":\"nuts_cashew_salted_roar\",\"captionVi\":\"Bản đồ ghép cặp hương vị giữa 4 dòng hạt ROAR (Mắc ca, Óc chó, Điều, Hạnh nhân) và các gu cà phê từ Light đến Bold\",\"captionEn\":\"Sensory pairing matrix matching ROAR Macadamia, Walnut, Cashew, and Almond with Light to Bold roasts\"},{\"imageKey\":\"nuts_pistachio_pumpkin_mix_roar\",\"captionVi\":\"Cơ cấu vi chất lý tưởng trong khẩu phần 30g hạt mix buổi sáng kết hợp 1 tách Espresso hoặc Phin nguyên chất\",\"captionEn\":\"Ideal macronutrient & mineral profile of a 30g morning mixed-nut serving alongside pure Espresso or Phin\"}]",
         "chart_type": "caffeine_safety_curve",
+        "published": 1,
+        "published_at": "2026-12-05 11:13:04",
         "cms_edited": 0
       },
       {
@@ -6663,10 +6567,10 @@
         "author": "ROAR Vietnam Signature Bar",
         "read_minutes": 6,
         "image_key": "instant_salted_coffee_chill",
-        "published": 1,
-        "published_at": "2026-12-05 11:13:04",
         "gallery_json": "[{\"imageKey\":\"journal_sua_da_culture\",\"captionVi\":\"Cơ chế ion Natri (Na⁺) ức chế thụ thể đắng TAS2R giúp bật rõ vị ngọt caramel và cacao trong tách cà phê\",\"captionEn\":\"Sodium ion (Na⁺) suppression of TAS2R bitterness receptors unlocking sweet caramel and cacao perception\"},{\"imageKey\":\"journal_phin_ritual\",\"captionVi\":\"Cấu trúc 3 tầng ly Cà phê Muối Huế chuẩn 300 ml: Sữa đặc nền – Cốt Phin ROAR đậm – Kem muối đánh ruy-băng\",\"captionEn\":\"3-layer Hue Salted Coffee architecture (300 ml): Condensed milk base, bold ROAR Phin, ribbon salted cream\"},{\"imageKey\":\"roar_phin_heritage_pack\",\"captionVi\":\"Biểu đồ nồng độ muối tối ưu 0,15%–0,3% so với vùng quá mặn gây lấn át hương thơm cà phê rang\",\"captionEn\":\"Optimal 0.15%–0.3% salinity window versus over-salted zone that masks roasted aromatics\"}]",
         "chart_type": "sensory_cupping_wheel",
+        "published": 1,
+        "published_at": "2026-12-05 11:13:04",
         "cms_edited": 0
       },
       {
@@ -6683,10 +6587,10 @@
         "author": "ROAR Vietnam Signature Bar",
         "read_minutes": 6,
         "image_key": "journal_egg_coffee_hanoi",
-        "published": 1,
-        "published_at": "2026-12-05 11:13:04",
         "gallery_json": "[{\"imageKey\":\"cacao_pure_powder\",\"captionVi\":\"Cấu trúc vi mô bọt khí nhũ tương Lecithin lòng đỏ trứng khi đánh bông tăng thể tích 3,5–4 lần\",\"captionEn\":\"Microscopic yolk lecithin emulsion trapping micro-bubbles at 3.5–4× whipped volume expansion\"},{\"imageKey\":\"journal_phin_ritual\",\"captionVi\":\"Kiểm soát ngưỡng nhiệt độ vàng 72–78°C cho cốt Phin và bát nước giữ ấm 65°C giúp kem trứng không chín lợn cợn\",\"captionEn\":\"Golden thermal window: 72–78°C Phin base with 65°C warming bath preventing yolk curdling\"},{\"imageKey\":\"roasted_phin_heritage\",\"captionVi\":\"Cấu trúc ly Cà phê Trứng Hà Nội hoàn chỉnh rắc bột cacao nguyên chất ROAR trên lớp kem vàng mịn 4 cm\",\"captionEn\":\"Finished Hanoi Egg Coffee cross-section with 4 cm golden custard foam dusted in pure ROAR cacao\"}]",
         "chart_type": "extraction_balance",
+        "published": 1,
+        "published_at": "2026-12-05 11:13:04",
         "cms_edited": 0
       },
       {
@@ -6703,10 +6607,10 @@
         "author": "ROAR Vietnam Signature Bar",
         "read_minutes": 6,
         "image_key": "instant_3in1_box_chill",
-        "published": 1,
-        "published_at": "2026-12-05 11:13:04",
         "gallery_json": "[{\"imageKey\":\"instant_3in1_pouch_45_chill\",\"captionVi\":\"Thang tỷ trọng vật lý 3 tầng ly Bạc Xỉu Sài Gòn: Sữa đặc (1,30 g/ml) → Sữa tươi (1,03 g/ml) → Bọt cà phê (1,005 g/ml)\",\"captionEn\":\"Three-tier density physics of Saigon Bac Xiu: Condensed milk (1.30) → Fresh milk (1.03) → Coffee foam (1.005)\"},{\"imageKey\":\"journal_sua_da_culture\",\"captionVi\":\"So sánh tỷ lệ thành phần trực quan giữa Cà phê Sữa Đá đậm truyền thống và Bạc Xỉu Sài Gòn béo thanh\",\"captionEn\":\"Visual ratio comparison between bold Ca Phe Sua Da and milky, gently aromatic Saigon Bac Xiu\"},{\"imageKey\":\"journal_latte_art_milk\",\"captionVi\":\"Kỹ thuật lắc tạo bọt nhẹ 5 giây và rót qua lưng muỗng giúp tầng cà phê nổi sắc nét không vỡ lớp\",\"captionEn\":\"5-second foam shake and spoon-back pour technique keeping the amber coffee crown razor-sharp\"}]",
         "chart_type": "extraction_balance",
+        "published": 1,
+        "published_at": "2026-12-05 11:13:04",
         "cms_edited": 0
       },
       {
@@ -6723,10 +6627,10 @@
         "author": "ROAR Vietnam Signature Bar",
         "read_minutes": 6,
         "image_key": "snacks_dried_mango",
-        "published": 1,
-        "published_at": "2026-12-05 11:13:04",
         "gallery_json": "[{\"imageKey\":\"journal_dirty_nitro_coffee\",\"captionVi\":\"Cơ chế đĩa 5 lỗ (Restrictor Plate) và khí Nitơ N₂ ở 40 PSI tạo thác vi bọt siêu mịn như kem tươi\",\"captionEn\":\"5-hole restrictor plate and 40 PSI Nitrogen (N₂) physics creating velvety cascading micro-bubbles\"},{\"imageKey\":\"journal_coldbrew_gifting\",\"captionVi\":\"So sánh đường kính bọt khí Nitơ (siêu mịn, ngọt béo) và bọt khí CO₂ (to, tạo vị chua axit cacbonic)\",\"captionEn\":\"Bubble-size and flavor comparison: silky N₂ microfoam versus acidic carbonated CO₂ bubbles\"},{\"imageKey\":\"snacks_mango_granola_cacao_roar\",\"captionVi\":\"Bộ 3 công thức tỷ lệ vàng Cold Brew Trái Cây Nhiệt Đới: Cam vàng, Vải thiều Hoa nhài & Chanh dây Mật ong\",\"captionEn\":\"Three tropical Cold Brew ratio blueprints: Sunset Orange, Lychee Jasmine, and Passionfruit Honey\"}]",
         "chart_type": "water_mineral_balance",
+        "published": 1,
+        "published_at": "2026-12-05 11:13:04",
         "cms_edited": 0
       },
       {
@@ -6743,10 +6647,10 @@
         "author": "ROAR Vietnam Signature Bar",
         "read_minutes": 6,
         "image_key": "journal_dirty_nitro_coffee",
-        "published": 1,
-        "published_at": "2026-12-05 11:13:04",
         "gallery_json": "[{\"imageKey\":\"journal_latte_art_milk\",\"captionVi\":\"Biểu đồ gradient sốc nhiệt trong ly Dirty Espresso: tầng Ristretto nóng 88°C chảy vân cẩm thạch trên sữa lạnh 2°C\",\"captionEn\":\"Thermal gradient inside Dirty Espresso: 88°C syrupy Ristretto marbling atop 2°C frosted milk\"},{\"imageKey\":\"journal_espresso_crema\",\"captionVi\":\"Quy trình tạo sữa cô đặc lạnh (Freeze-Distilled Milk 50%) giúp tăng gấp đôi độ béo và vị ngọt lactose tự nhiên\",\"captionEn\":\"50% Freeze-Distilled Milk method doubling butterfat viscosity and natural lactose sweetness\"},{\"imageKey\":\"roar_espresso_pack\",\"captionVi\":\"Khoảng cách chiết rót chuẩn ≤ 1,5 cm từ đáy portafilter giúp dòng Ristretto trượt êm không đâm thủng nền sữa\",\"captionEn\":\"Precision ≤ 1.5 cm portafilter clearance ensuring gentle marbled layering without clouding milk\"}]",
         "chart_type": "extraction_balance",
+        "published": 1,
+        "published_at": "2026-12-05 11:13:04",
         "cms_edited": 0
       },
       {
@@ -6763,10 +6667,10 @@
         "author": "ROAR Vietnam Signature Bar",
         "read_minutes": 6,
         "image_key": "cacao_pure_powder",
-        "published": 1,
-        "published_at": "2026-12-05 11:13:04",
         "gallery_json": "[{\"imageKey\":\"journal_latte_art_milk\",\"captionVi\":\"Quy trình Blooming 3 bước hòa tan bơ cacao tự nhiên bằng shot Espresso nóng 88–90°C tạo nền ganache bóng mịn\",\"captionEn\":\"3-step cacao blooming dissolving natural cocoa butter in 88–90°C Espresso into glossy ganache\"},{\"imageKey\":\"snacks_mango_granola_cacao_roar\",\"captionVi\":\"Cộng hưởng hoạt chất Theobromine (Cacao) + Caffeine (Espresso) mang lại năng lượng êm và cảm giác hưng phấn tự nhiên\",\"captionEn\":\"Theobromine (Cacao) + Caffeine (Espresso) synergy delivering calm focus and elevated mood\"},{\"imageKey\":\"roasted_espresso\",\"captionVi\":\"Bảng tỷ lệ vàng 3 phiên bản Mocha từ Bột Cacao 100% ROAR: Hot Artisan, Iced Velvet và Highland Spice\",\"captionEn\":\"Golden ratios for three 100% Pure ROAR Cacao Mochas: Hot Artisan, Iced Velvet, and Highland Spice\"}]",
         "chart_type": "sensory_cupping_wheel",
+        "published": 1,
+        "published_at": "2026-12-05 11:13:04",
         "cms_edited": 0
       },
       {
@@ -6783,10 +6687,10 @@
         "author": "ROAR Quality & Operations Lab",
         "read_minutes": 6,
         "image_key": "roar_dam_bold_pack",
-        "published": 1,
-        "published_at": "2026-12-05 11:13:04",
         "gallery_json": "[{\"imageKey\":\"journal_degassing_bloom\",\"captionVi\":\"Mặt cắt nguyên lý Van 1 chiều: cho khí CO₂ sau rang thoát ra nhưng khóa chặt 100% Oxy và hơi ẩm bên ngoài\",\"captionEn\":\"Cross-section of a One-Way Valve venting post-roast CO₂ while blocking 100% ambient oxygen and humidity\"},{\"imageKey\":\"roar_robusta_house_pack\",\"captionVi\":\"Biểu đồ tốc độ suy giảm hương thơm (VOCs) của Hạt Nguyên so với Bột Xay Sẵn trong 30 ngày\",\"captionEn\":\"30-day volatile aroma (VOC) retention curve comparing Whole Beans versus Pre-Ground coffee\"},{\"imageKey\":\"drip_dam_vi_pouch30\",\"captionVi\":\"Sơ đồ 4 kẻ thù của cà phê rang (Oxy, Độ ẩm, Tia UV, Nhiệt) và checklist bảo quản chuẩn tại nhà & quầy bar\",\"captionEn\":\"Four enemies of roasted coffee (Oxygen, Moisture, UV, Heat) and ideal home/bar storage checklist\"}]",
         "chart_type": "degassing_co2_curve",
+        "published": 1,
+        "published_at": "2026-12-05 11:13:04",
         "cms_edited": 0
       },
       {
@@ -6803,10 +6707,10 @@
         "author": "ROAR Quality & Operations Lab",
         "read_minutes": 6,
         "image_key": "contact_icon_horeca_chill",
-        "published": 1,
-        "published_at": "2026-12-05 11:13:04",
         "gallery_json": "[{\"imageKey\":\"journal_burr_grinder\",\"captionVi\":\"Quy trình Backflush 5 chu kỳ bằng phin mù và hóa chất chuyên dụng làm sạch lưới chia nước & van xả 3 chiều\",\"captionEn\":\"5-cycle chemical backflush diagram cleaning the shower screen and 3-way solenoid discharge path\"},{\"imageKey\":\"journal_espresso_crema\",\"captionVi\":\"So sánh lưỡi xay sắc bén (cắt hạt đều, ít bụi mịn) và lưỡi xay cùn (nghiền nát, sinh nhiệt, đắng chát)\",\"captionEn\":\"Sharp burrs (uniform cutting, low fines) versus worn burrs (crushing, high heat, astringent shots)\"},{\"imageKey\":\"studio_wolf_roast\",\"captionVi\":\"Bảng lịch kiểm tra bảo trì quầy bar theo Ngày – Tuần – Quý giúp giữ trọn hương vị sạch ổn định 365 ngày\",\"captionEn\":\"Daily, Weekly, and Quarterly café bar maintenance calendar preserving crisp clean cup quality\"}]",
         "chart_type": "particle_grind_spectrum",
+        "published": 1,
+        "published_at": "2026-12-05 11:13:04",
         "cms_edited": 0
       },
       {
@@ -6823,10 +6727,10 @@
         "author": "ROAR Quality & Operations Lab",
         "read_minutes": 7,
         "image_key": "contact_icon_retail_chill",
-        "published": 1,
-        "published_at": "2026-12-05 11:13:04",
         "gallery_json": "[{\"imageKey\":\"contact_roastery_hero_chill\",\"captionVi\":\"Biểu đồ cơ cấu giá vốn (COGS) chi tiết cho 4 món chủ lực: Cà phê, Sữa/Kem, Bao bì/Đá và Hao hụt 5%\",\"captionEn\":\"Stacked COGS breakdown across 4 core drinks: Coffee, Dairy/Cream, Packaging/Ice, and 5% Wastage\"},{\"imageKey\":\"product_wolf_roast\",\"captionVi\":\"So sánh biên lợi nhuận khi nâng cấp hạt nguyên chất ROAR B2B: chỉ +1.440đ/ly nhưng tăng giá trị bán & khách quay lại\",\"captionEn\":\"Margin impact of upgrading to ROAR B2B pure beans: +1,440 VND/cup unlocks premium pricing and repeat visits\"},{\"imageKey\":\"instant_gold_collection\",\"captionVi\":\"Mô hình phân bổ tài chính quán cà phê bền vững: 25% COGS · 20% Mặt bằng · 20% Nhân sự · 15% Vận hành · 20% Lợi nhuận\",\"captionEn\":\"Healthy café P&L structure: 25% COGS · 20% Rent · 20% Labor · 15% OpEx · 20% Net Margin\"}]",
         "chart_type": "roast_degree_spectrum",
+        "published": 1,
+        "published_at": "2026-12-05 11:13:04",
         "cms_edited": 0
       },
       {
@@ -6843,10 +6747,10 @@
         "author": "ROAR Quality & Operations Lab",
         "read_minutes": 7,
         "image_key": "robusta_s18_cbu_beans",
-        "published": 1,
-        "published_at": "2026-12-05 11:13:04",
         "gallery_json": "[{\"imageKey\":\"roar_bean_robusta_cbu\",\"captionVi\":\"Biểu đồ cảm quan 6 trục so sánh Fine Robusta Đắk Lắk (Body, Crema, Cacao) và Specialty Arabica Cầu Đất (Hương hoa, Chua thanh, Độ trong)\",\"captionEn\":\"6-axis sensory radar comparing Dak Lak Fine Robusta and Cau Dat Specialty Arabica\"},{\"imageKey\":\"arabica_s18_cbu_beans\",\"captionVi\":\"4 công thức phối trộn (Blend) chuẩn nghệ nhân ROAR phục vụ trọn bộ từ Phin truyền thống đến Slow Bar\",\"captionEn\":\"Four ROAR artisan blend ratios spanning Vietnamese Phin heritage through modern Slow Bar menus\"},{\"imageKey\":\"robusta_s18_honey_beans\",\"captionVi\":\"Mô hình vận hành 2 phễu xay (Dual Grinder) tối ưu trải nghiệm khách hàng cho quán cà phê hiện đại\",\"captionEn\":\"Dual-hopper grinder bar layout optimizing speed and flavor diversity for specialty cafés\"}]",
         "chart_type": "species_comparison",
+        "published": 1,
+        "published_at": "2026-12-05 11:13:04",
         "cms_edited": 0
       },
       {
@@ -6863,10 +6767,10 @@
         "author": "ROAR Botanical Archive",
         "read_minutes": 7,
         "image_key": "culi_s18_beans",
-        "published": 1,
-        "published_at": "2026-12-05 11:13:04",
         "gallery_json": "[{\"imageKey\":\"roar_bean_culi_s18\",\"captionVi\":\"So sánh kích thước và hình thái hạt nhân của 4 giống quý: Geisha thon dài, Pacamara khổng lồ, Typica cổ điển và Liberica bất đối xứng\",\"captionEn\":\"Morphology & size comparison of 4 rare beans: slender Geisha, giant Pacamara, classic Typica, asymmetric Liberica\"},{\"imageKey\":\"green_culi_honey\",\"captionVi\":\"Bản đồ độ cao sinh trưởng và phổ hương đặc trưng từ rừng hoa Geisha (1.800m) tới mít chín Liberica (500m)\",\"captionEn\":\"Elevation & aroma spectrum mapping from 1,800m floral Geisha down to 500m tropical Liberica\"},{\"imageKey\":\"journal_caudat_arabica\",\"captionVi\":\"Đường cong mở tầng hương theo nhiệt độ tách (65°C → 45°C) giúp cảm nhận rõ hoa nhài, cam bergamot và trái cây chín\",\"captionEn\":\"Cup-cooling aroma reveal curve (65°C → 45°C) unlocking jasmine, bergamot, and tropical fruit layers\"}]",
         "chart_type": "altitude_variety_matrix",
+        "published": 1,
+        "published_at": "2026-12-05 11:13:04",
         "cms_edited": 0
       },
       {
@@ -6883,10 +6787,10 @@
         "author": "ROAR Quality & COA Lab",
         "read_minutes": 6,
         "image_key": "roar_signature_reserve_pack",
-        "published": 1,
-        "published_at": "2026-12-05 11:13:04",
         "gallery_json": "[{\"imageKey\":\"studio_signature_reserve\",\"captionVi\":\"Thang quang phổ màu rang Agtron 35–75 liên kết trực tiếp với 4 mức rang Light, Medium, Medium-Dark và Dark\",\"captionEn\":\"Infrared Agtron 35–75 roast color scale mapped directly across Light, Medium, Med-Dark, and Dark tiers\"},{\"imageKey\":\"journal_traceability_lot\",\"captionVi\":\"Bản đồ giải phẫu 7 vùng thông tin bắt buộc trên mặt trước & mặt sau túi cà phê chuyên nghiệp chuẩn ROAR\",\"captionEn\":\"Anatomy of 7 mandatory transparency markers on a professional ROAR coffee pouch\"},{\"imageKey\":\"journal_roast_degrees\",\"captionVi\":\"Chỉ tiêu kiểm nghiệm an toàn thực phẩm trên Chứng thư COA: Độ ẩm ≤ 5%, Caffeine chuẩn và âm tính độc tố nấm mốc\",\"captionEn\":\"Key lab Certificate of Analysis (COA) benchmarks: ≤ 5% moisture, verified caffeine, zero mycotoxins\"}]",
         "chart_type": "roast_degree_spectrum",
+        "published": 1,
+        "published_at": "2026-12-05 11:13:04",
         "cms_edited": 0
       },
       {
@@ -6903,10 +6807,10 @@
         "author": "ROAR OEM & B2B Studio",
         "read_minutes": 7,
         "image_key": "product_dragon_roast",
-        "published": 1,
-        "published_at": "2026-12-05 11:13:04",
         "gallery_json": "[{\"imageKey\":\"studio_dragon_roast\",\"captionVi\":\"Lộ trình 6 bước OEM/ODM Private Label từ định vị gu vị, khóa Roast Curve đến xuất xưởng kèm Chứng thư COA\",\"captionEn\":\"6-step OEM/ODM Private-Label roadmap from flavor profiling and roast curve locking to COA-backed delivery\"},{\"imageKey\":\"contact_roastery_hero_chill\",\"captionVi\":\"Hệ thống kiểm soát chất lượng đa tầng tại xưởng rang: Tách đá – Bắn màu quang học – Khóa đường cong nhiệt – Van 1 chiều\",\"captionEn\":\"Multi-stage factory QC pipeline: Destoning, Optical Sorting, Digital Roast Curves, One-Way Valve Packing\"},{\"imageKey\":\"product_roasting_drum_clean\",\"captionVi\":\"So sánh hiệu quả đầu tư vốn (CapEx) và tốc độ ra thị trường (14–30 ngày) giữa mô hình OEM ROAR và tự xây xưởng rang\",\"captionEn\":\"CapEx savings (80%) and time-to-market (14–30 days) comparison: ROAR OEM vs. building an in-house roastery\"}]",
         "chart_type": "roast_thermal_curve",
+        "published": 1,
+        "published_at": "2026-12-05 11:13:04",
         "cms_edited": 0
       }
     ],
@@ -8429,7 +8333,6 @@
         "start_date": "2026-01-01",
         "end_date": "2027-12-31",
         "usage_limit": 1000,
-        "used_count": 12,
         "per_customer_limit": 1,
         "combinable": 0,
         "member_only": 0,
@@ -8454,7 +8357,6 @@
         "start_date": "2026-01-01",
         "end_date": "2027-12-31",
         "usage_limit": 5000,
-        "used_count": 24,
         "per_customer_limit": 5,
         "combinable": 1,
         "member_only": 0,
@@ -8479,7 +8381,6 @@
         "start_date": "2026-01-01",
         "end_date": "2027-12-31",
         "usage_limit": 500,
-        "used_count": 4,
         "per_customer_limit": 2,
         "combinable": 0,
         "member_only": 1,
@@ -8504,7 +8405,6 @@
         "start_date": "2025-01-01",
         "end_date": "2025-12-31",
         "usage_limit": 100,
-        "used_count": 100,
         "per_customer_limit": 1,
         "combinable": 0,
         "member_only": 0,
@@ -8529,7 +8429,6 @@
         "start_date": "2026-01-01",
         "end_date": "2027-12-31",
         "usage_limit": 800,
-        "used_count": 0,
         "per_customer_limit": 3,
         "combinable": 0,
         "member_only": 0,
@@ -8554,7 +8453,6 @@
         "start_date": "2026-01-01",
         "end_date": "2027-12-31",
         "usage_limit": 600,
-        "used_count": 0,
         "per_customer_limit": 3,
         "combinable": 0,
         "member_only": 0,
@@ -8579,7 +8477,6 @@
         "start_date": "2026-01-01",
         "end_date": "2027-12-31",
         "usage_limit": 1200,
-        "used_count": 0,
         "per_customer_limit": 3,
         "combinable": 0,
         "member_only": 1,
@@ -8604,7 +8501,6 @@
         "start_date": "2026-01-01",
         "end_date": "2027-12-31",
         "usage_limit": 400,
-        "used_count": 0,
         "per_customer_limit": 3,
         "combinable": 0,
         "member_only": 0,
@@ -8629,7 +8525,6 @@
         "start_date": "2026-11-23",
         "end_date": "2026-12-23",
         "usage_limit": 1,
-        "used_count": 0,
         "per_customer_limit": 1,
         "combinable": 0,
         "member_only": 1,
@@ -8654,7 +8549,6 @@
         "start_date": "2026-01-01",
         "end_date": "2027-12-31",
         "usage_limit": 5000,
-        "used_count": 8,
         "per_customer_limit": 10,
         "combinable": 0,
         "member_only": 0,
@@ -8679,7 +8573,6 @@
         "start_date": "2026-09-01",
         "end_date": "2027-03-31",
         "usage_limit": 2000,
-        "used_count": 0,
         "per_customer_limit": 1,
         "combinable": 0,
         "member_only": 0,
@@ -8704,7 +8597,6 @@
         "start_date": "2026-11-01",
         "end_date": "2027-03-31",
         "usage_limit": 2000,
-        "used_count": 0,
         "per_customer_limit": 1,
         "combinable": 0,
         "member_only": 0,
@@ -8729,7 +8621,6 @@
         "start_date": "2026-01-01",
         "end_date": "2027-12-31",
         "usage_limit": 2000,
-        "used_count": 0,
         "per_customer_limit": 1,
         "combinable": 0,
         "member_only": 0,
@@ -8754,7 +8645,6 @@
         "start_date": "2025-01-01",
         "end_date": "2028-12-31",
         "usage_limit": 5000,
-        "used_count": 0,
         "per_customer_limit": 1,
         "combinable": 0,
         "member_only": 1,
@@ -8779,7 +8669,6 @@
         "start_date": "2025-01-01",
         "end_date": "2028-12-31",
         "usage_limit": 5000,
-        "used_count": 0,
         "per_customer_limit": 3,
         "combinable": 0,
         "member_only": 0,
@@ -8804,7 +8693,6 @@
         "start_date": "2025-01-01",
         "end_date": "2028-12-31",
         "usage_limit": 5000,
-        "used_count": 0,
         "per_customer_limit": 3,
         "combinable": 0,
         "member_only": 0,
@@ -8829,7 +8717,6 @@
         "start_date": "2025-01-01",
         "end_date": "2028-12-31",
         "usage_limit": 5000,
-        "used_count": 0,
         "per_customer_limit": 3,
         "combinable": 0,
         "member_only": 0,
@@ -8854,7 +8741,6 @@
         "start_date": "2025-01-01",
         "end_date": "2028-12-31",
         "usage_limit": 5000,
-        "used_count": 0,
         "per_customer_limit": 3,
         "combinable": 0,
         "member_only": 0,
@@ -8879,7 +8765,6 @@
         "start_date": "2025-01-01",
         "end_date": "2028-12-31",
         "usage_limit": 5000,
-        "used_count": 0,
         "per_customer_limit": 3,
         "combinable": 0,
         "member_only": 0,
@@ -8904,7 +8789,6 @@
         "start_date": "2026-01-01",
         "end_date": "2027-12-31",
         "usage_limit": 10000,
-        "used_count": 0,
         "per_customer_limit": 20,
         "combinable": 0,
         "member_only": 0,
@@ -8929,7 +8813,6 @@
         "start_date": "2026-01-01",
         "end_date": "2027-12-31",
         "usage_limit": 10000,
-        "used_count": 0,
         "per_customer_limit": 20,
         "combinable": 0,
         "member_only": 0,
@@ -8954,7 +8837,6 @@
         "start_date": "2026-12-07",
         "end_date": "2027-12-07",
         "usage_limit": 5000,
-        "used_count": 0,
         "per_customer_limit": 10,
         "combinable": 0,
         "member_only": 0,
@@ -8979,7 +8861,6 @@
         "start_date": "2026-12-07",
         "end_date": "2027-12-07",
         "usage_limit": 5000,
-        "used_count": 0,
         "per_customer_limit": 10,
         "combinable": 0,
         "member_only": 0,
@@ -9004,7 +8885,6 @@
         "start_date": "2026-12-07",
         "end_date": "2027-12-07",
         "usage_limit": 5000,
-        "used_count": 0,
         "per_customer_limit": 10,
         "combinable": 0,
         "member_only": 0,
@@ -9029,7 +8909,6 @@
         "start_date": "2026-12-07",
         "end_date": "2027-12-07",
         "usage_limit": 5000,
-        "used_count": 0,
         "per_customer_limit": 10,
         "combinable": 0,
         "member_only": 0,
@@ -9054,7 +8933,6 @@
         "start_date": "2026-12-07",
         "end_date": "2027-12-07",
         "usage_limit": 5000,
-        "used_count": 0,
         "per_customer_limit": 10,
         "combinable": 0,
         "member_only": 0,
@@ -9079,7 +8957,6 @@
         "start_date": "2026-12-07",
         "end_date": "2027-12-07",
         "usage_limit": 5000,
-        "used_count": 0,
         "per_customer_limit": 10,
         "combinable": 0,
         "member_only": 0,
@@ -9104,7 +8981,6 @@
         "start_date": "2026-12-07",
         "end_date": "2027-12-07",
         "usage_limit": 5000,
-        "used_count": 0,
         "per_customer_limit": 10,
         "combinable": 0,
         "member_only": 0,
@@ -9129,7 +9005,6 @@
         "start_date": "2026-12-07",
         "end_date": "2027-12-07",
         "usage_limit": 5000,
-        "used_count": 0,
         "per_customer_limit": 10,
         "combinable": 0,
         "member_only": 0,
@@ -9154,7 +9029,6 @@
         "start_date": "2026-01-01",
         "end_date": "2027-12-31",
         "usage_limit": 10000,
-        "used_count": 0,
         "per_customer_limit": 20,
         "combinable": 0,
         "member_only": 0,
@@ -9179,7 +9053,6 @@
         "start_date": "2026-01-01",
         "end_date": "2027-12-31",
         "usage_limit": 10000,
-        "used_count": 0,
         "per_customer_limit": 20,
         "combinable": 0,
         "member_only": 0,
@@ -9204,7 +9077,6 @@
         "start_date": "2026-01-01",
         "end_date": "2027-12-31",
         "usage_limit": 10000,
-        "used_count": 0,
         "per_customer_limit": 20,
         "combinable": 0,
         "member_only": 0,
@@ -9229,7 +9101,6 @@
         "start_date": "2026-01-01",
         "end_date": "2027-12-31",
         "usage_limit": 10000,
-        "used_count": 0,
         "per_customer_limit": 20,
         "combinable": 0,
         "member_only": 0,
@@ -9254,7 +9125,6 @@
         "start_date": "2026-01-01",
         "end_date": "2027-12-31",
         "usage_limit": 10000,
-        "used_count": 0,
         "per_customer_limit": 20,
         "combinable": 0,
         "member_only": 0,
@@ -9279,7 +9149,6 @@
         "start_date": "2026-01-01",
         "end_date": "2027-12-31",
         "usage_limit": 10000,
-        "used_count": 0,
         "per_customer_limit": 20,
         "combinable": 0,
         "member_only": 0,
@@ -9304,7 +9173,6 @@
         "start_date": "2025-01-01",
         "end_date": "2028-12-31",
         "usage_limit": 50000,
-        "used_count": 0,
         "per_customer_limit": 50,
         "combinable": 0,
         "member_only": 0,
@@ -9329,7 +9197,6 @@
         "start_date": "2025-01-01",
         "end_date": "2028-12-31",
         "usage_limit": 50000,
-        "used_count": 0,
         "per_customer_limit": 2,
         "combinable": 0,
         "member_only": 0,
@@ -9410,10 +9277,6 @@
         "value": "[{\"day\":1,\"points\":10,\"bonusVi\":\"\",\"bonusEn\":\"\"},{\"day\":2,\"points\":15,\"bonusVi\":\"\",\"bonusEn\":\"\"},{\"day\":3,\"points\":40,\"bonusVi\":\"Bonus 3 ngày!\",\"bonusEn\":\"3-Day Bonus!\"},{\"day\":4,\"points\":20,\"bonusVi\":\"\",\"bonusEn\":\"\"},{\"day\":5,\"points\":25,\"bonusVi\":\"\",\"bonusEn\":\"\"},{\"day\":6,\"points\":30,\"bonusVi\":\"\",\"bonusEn\":\"\"},{\"day\":7,\"points\":100,\"bonusVi\":\"Quà VIP 7 ngày!\",\"bonusEn\":\"7-Day VIP Gift!\"}]"
       },
       {
-        "key": "coffee_product_naming_v2",
-        "value": "1"
-      },
-      {
         "key": "contact_email",
         "value": "hello@roarcoffee.vn"
       },
@@ -9430,24 +9293,12 @@
         "value": "vertical"
       },
       {
-        "key": "game_rewards_diverse_v2",
-        "value": "1"
-      },
-      {
         "key": "gold_color",
         "value": "#C6A667"
       },
       {
         "key": "header_logo_mode",
         "value": "horizontal"
-      },
-      {
-        "key": "mascot_stories_epic_v3",
-        "value": "1"
-      },
-      {
-        "key": "multi_category_products_v1",
-        "value": "1"
       },
       {
         "key": "office_address_en",
@@ -9496,10 +9347,6 @@
       {
         "key": "vcb_usd_updated_at",
         "value": "12/18/2026 6:49:42 PM"
-      },
-      {
-        "key": "wallet_approval_mode",
-        "value": "manual"
       }
     ],
     "media_assets": [
@@ -29647,10 +29494,7 @@
         "promo_code": "ROARGIFT",
         "article_slug": "",
         "safety_score": 95,
-        "safety_notes": "Đạt chuẩn an toàn chính sách nền tảng & tông giọng ROAR COFFEE®.",
-        "webhook_delivery_status": "pending",
         "estimated_reach": 10400,
-        "created_by": "admin@roarcoffee.vn",
         "created_at": "2026-12-07 15:01:45",
         "updated_at": "2026-12-07 15:01:45"
       },
@@ -29670,10 +29514,7 @@
         "promo_code": "ROAR15",
         "article_slug": "",
         "safety_score": 98,
-        "safety_notes": "Đạt chuẩn an toàn chính sách nền tảng & tông giọng ROAR COFFEE®.",
-        "webhook_delivery_status": "pending",
         "estimated_reach": 8900,
-        "created_by": "admin@roarcoffee.vn",
         "created_at": "2026-12-07 15:01:45",
         "updated_at": "2026-12-07 15:01:45"
       },
@@ -29693,10 +29534,7 @@
         "promo_code": "ROARB2B",
         "article_slug": "",
         "safety_score": 96,
-        "safety_notes": "Đạt chuẩn an toàn chính sách nền tảng & tông giọng ROAR COFFEE®.",
-        "webhook_delivery_status": "local_only",
         "estimated_reach": 26500,
-        "created_by": "admin@roarcoffee.vn",
         "created_at": "2026-12-07 15:01:45",
         "updated_at": "2026-12-09 05:41:47"
       },
@@ -29716,10 +29554,7 @@
         "promo_code": "ROAR15",
         "article_slug": "",
         "safety_score": 97,
-        "safety_notes": "Đạt chuẩn an toàn chính sách nền tảng & tông giọng ROAR COFFEE®.",
-        "webhook_delivery_status": "local_only",
         "estimated_reach": 14800,
-        "created_by": "admin@roarcoffee.vn",
         "created_at": "2026-12-07 15:01:45",
         "updated_at": "2026-12-07 15:01:45"
       }

@@ -13,8 +13,8 @@ import type { ProductionServiceStatus, ProductionStatusReport } from '../../../l
 
 const STATUS_BADGE: Record<ProductionServiceStatus, { label: string; cls: string }> = {
   verified: { label: 'Verified', cls: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-200' },
-  configured: { label: 'Configured', cls: 'bg-sky-100 text-sky-800 dark:bg-sky-950/60 dark:text-sky-200' },
-  missing_configuration: { label: 'Missing Config', cls: 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-200' },
+  configured: { label: 'Verification Pending', cls: 'bg-sky-100 text-sky-800 dark:bg-sky-950/60 dark:text-sky-200' },
+  missing_configuration: { label: 'Not Configured', cls: 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-200' },
   failed: { label: 'Failed', cls: 'bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-200' },
   disabled: { label: 'Disabled', cls: 'bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300' },
 };
@@ -33,20 +33,32 @@ interface WizardStepDef {
 const WIZARD_STEPS: readonly WizardStepDef[] = [
   {
     step: 1,
-    title: 'Supabase PostgreSQL & Storage',
-    dashboardLabel: 'Supabase Dashboard',
+    title: 'Database & Migration',
+    dashboardLabel: 'Supabase SQL Editor',
     dashboardUrl: 'https://supabase.com/dashboard',
-    envNames: ['SUPABASE_URL', 'SUPABASE_ANON_KEY', 'SUPABASE_SERVICE_ROLE_KEY', 'SUPABASE_DB_URL', 'SUPABASE_STORAGE_BUCKET'],
+    envNames: ['SUPABASE_URL', 'SUPABASE_ANON_KEY', 'SUPABASE_SERVICE_ROLE_KEY', 'SUPABASE_DB_URL', 'ROAR_PRIMARY_DB', 'PGSSL_REJECT_UNAUTHORIZED'],
     copyValues: [
-      { label: 'Storage Bucket (private)', value: 'roar-production' },
+      { label: 'Migration Order', value: '001 -> 002 -> 003' },
       { label: 'Primary DB Mode', value: 'postgresql' },
     ],
-    ownerActionVi: 'Tạo project Supabase, chạy lần lượt migration 001, 002 & 003 trong SQL Editor, tạo private bucket roar-production và dán SUPABASE_DB_URL vào Vercel Env.',
-    checkKeys: ['pg_connected', 'pg_schema_migrated', 'db_tx_verified', 'storage_verified'],
+    ownerActionVi: 'Tạo project Supabase PostgreSQL, chạy lần lượt migration 001, 002 & 003 trong SQL Editor, cấu hình SUPABASE_DB_URL và ROAR_PRIMARY_DB=postgresql trên Vercel.',
+    checkKeys: ['pg_connected', 'pg_schema_migrated', 'db_tx_verified'],
   },
   {
     step: 2,
-    title: 'Firebase Auth (RS256 & UID)',
+    title: 'Storage (Private)',
+    dashboardLabel: 'Supabase Storage',
+    dashboardUrl: 'https://supabase.com/dashboard',
+    envNames: ['SUPABASE_STORAGE_BUCKET', 'SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY'],
+    copyValues: [
+      { label: 'Storage Bucket (private)', value: 'roar-production' },
+    ],
+    ownerActionVi: 'Tạo bucket roar-production và giữ chế độ PRIVATE (tuyệt đối không bật Public) để lưu tệp đính kèm email inbound và tài liệu nội bộ.',
+    checkKeys: ['storage_verified'],
+  },
+  {
+    step: 3,
+    title: 'Firebase Authentication',
     dashboardLabel: 'Firebase Console',
     dashboardUrl: 'https://console.firebase.google.com',
     envNames: ['VITE_FIREBASE_PROJECT_ID', 'ROAR_FIREBASE_ADMIN_EMAILS', 'ROAR_AUTH_VERIFIED'],
@@ -54,39 +66,40 @@ const WIZARD_STEPS: readonly WizardStepDef[] = [
       { label: 'Authorized Domain', value: 'roarcoffee.vn' },
       { label: 'Admin Email List', value: 'roarcoffee.vn@gmail.com' },
     ],
-    ownerActionVi: 'Giữ nguyên Firebase Auth hiện có, kiểm tra Authorized Domain roarcoffee.vn và xác minh token RS256 + liên kết UID.',
+    ownerActionVi: 'Giữ nguyên Firebase Auth hiện có, kiểm tra Authorized Domain roarcoffee.vn và xác minh token RS256 + liên kết Firebase UID.',
     checkKeys: ['env_configured'],
   },
   {
-    step: 3,
+    step: 4,
     title: 'payOS Payment Gateway',
     dashboardLabel: 'payOS Dashboard',
     dashboardUrl: 'https://my.payos.vn',
     envNames: ['PAYOS_CLIENT_ID', 'PAYOS_API_KEY', 'PAYOS_CHECKSUM_KEY', 'PAYOS_RETURN_URL', 'PAYOS_CANCEL_URL'],
     copyValues: [
       { label: 'Webhook URL', value: 'https://roarcoffee.vn/api/payment/webhook' },
+      { label: 'Reconcile URL (Admin)', value: 'https://roarcoffee.vn/api/payment/reconcile' },
       { label: 'Return URL', value: 'https://roarcoffee.vn/order-lookup' },
     ],
-    ownerActionVi: 'Tạo kênh thanh toán payOS, dán 3 khóa server-side vào Vercel (không có tiền tố VITE_) và đăng ký webhook URL ở trên.',
+    ownerActionVi: 'Tạo kênh thanh toán payOS, dán 3 khóa server-side vào Vercel (không có tiền tố VITE_), đăng ký webhook và kiểm tra đối soát provider_unknown.',
     checkKeys: ['payment_connected', 'payment_webhook_verified', 'payment_reconciliation_verified'],
   },
   {
-    step: 4,
-    title: 'Resend Outbound & Inbound Email',
+    step: 5,
+    title: 'Resend Email OS',
     dashboardLabel: 'Resend Dashboard',
     dashboardUrl: 'https://resend.com',
-    envNames: ['RESEND_API_KEY', 'RESEND_WEBHOOK_SECRET', 'EMAIL_FROM', 'EMAIL_REPLY_TO', 'CRON_SECRET'],
+    envNames: ['RESEND_API_KEY', 'RESEND_WEBHOOK_SECRET', 'EMAIL_FROM', 'EMAIL_REPLY_TO', 'ROAR_ADMIN_DEPARTMENTS_JSON'],
     copyValues: [
       { label: 'Inbound Webhook URL', value: 'https://roarcoffee.vn/api/email/webhook' },
-      { label: 'Outbox Drain URL', value: 'https://roarcoffee.vn/api/email/drain' },
+      { label: 'Reply URL (Admin)', value: 'https://roarcoffee.vn/api/email/reply' },
       { label: 'Suggested From', value: 'ROAR COFFEE <orders@mail.roarcoffee.vn>' },
     ],
-    ownerActionVi: 'Tạo API key Resend, cấu hình webhook nhận svix raw-body và tạo CRON_SECRET (>= 16 ký tự ngẫu nhiên).',
+    ownerActionVi: 'Tạo API key Resend, cấu hình webhook nhận svix raw-body, phân quyền 11 hộp thư phòng ban và xác minh gửi/nhận/reply/EM004/EM006.',
     checkKeys: ['email_sending_verified', 'email_receiving_verified'],
   },
   {
-    step: 5,
-    title: 'DNS (SPF, DKIM, DMARC & MX phụ)',
+    step: 6,
+    title: 'DNS Configuration',
     dashboardLabel: 'DNS Provider',
     dashboardUrl: 'https://roarcoffee.vn',
     envNames: ['EMAIL_SENDING_DOMAIN', 'EMAIL_INBOUND_DOMAIN', 'ROAR_EMAIL_DNS_VERIFIED'],
@@ -98,46 +111,49 @@ const WIZARD_STEPS: readonly WizardStepDef[] = [
     checkKeys: ['email_domain_verified'],
   },
   {
-    step: 6,
-    title: 'Vercel Environment Variables',
-    dashboardLabel: 'Vercel Project Settings',
-    dashboardUrl: 'https://vercel.com/dashboard',
-    envNames: ['AUTH_SECRET', 'PGSSL_REJECT_UNAUTHORIZED', 'ROAR_PRIMARY_DB', 'VERCEL'],
+    step: 7,
+    title: 'Cron & Scheduling',
+    dashboardLabel: 'GitHub Actions',
+    dashboardUrl: 'https://github.com/taminhnghia/ROAR-Coffee-V3/actions',
+    envNames: ['CRON_SECRET', 'ROAR_EMAIL_CRON_ENABLED'],
     copyValues: [
-      { label: 'Production Domain', value: 'https://roarcoffee.vn' },
-      { label: 'Cron Schedule (Hobby)', value: '0 2 * * *' },
+      { label: 'Drain Endpoint', value: 'https://roarcoffee.vn/api/email/drain' },
+      { label: 'Vercel Hobby Cron', value: '0 2 * * * (1/day fallback)' },
+      { label: 'Free External Cron', value: '.github/workflows/roar-email-drain.yml' },
     ],
-    ownerActionVi: 'Thiết lập toàn bộ biến Production trên Vercel, redeploy và xác nhận build sạch không lộ bí mật xuống client.',
+    ownerActionVi: 'Tạo CRON_SECRET (>= 16 ký tự) trên Vercel và GitHub Secret ROAR_CRON_SECRET, sau đó bật biến ROAR_EMAIL_CRON_ENABLED=true để chạy retry mỗi 15 phút miễn phí.',
     checkKeys: ['vercel_deployment_verified'],
   },
   {
-    step: 7,
-    title: 'Security & Advisory Review',
-    dashboardLabel: 'GitHub Security Advisories',
-    dashboardUrl: 'https://github.com/taminhnghia/ROAR-Coffee-V3/security',
-    envNames: ['AUTH_SECRET', 'ROAR_SECURITY_AUDIT_VERIFIED'],
-    copyValues: [
-      { label: 'Security Report File', value: 'ROAR_PRODUCTION_SECURITY_REPORT.md' },
-    ],
-    ownerActionVi: 'Rà soát báo cáo 13 advisory (1 Critical Windows-only, 7 High transitive), ký duyệt giảm thiểu rủi ro trước khi đặt ROAR_SECURITY_AUDIT_VERIFIED=true.',
-    checkKeys: ['security_verified'],
-  },
-  {
     step: 8,
-    title: 'Backup & Restore Drill',
+    title: 'Backup & Restoration',
     dashboardLabel: 'Supabase Backups',
     dashboardUrl: 'https://supabase.com/dashboard',
     envNames: ['ROAR_BACKUP_RESTORE_VERIFIED'],
     copyValues: [
       { label: 'Backup CLI', value: 'npm run pg:backup' },
       { label: 'Reconcile CLI', value: 'npm run pg:reconcile' },
+      { label: 'PG Integration CLI', value: 'npm run pg:integration' },
     ],
-    ownerActionVi: 'Thực hiện diễn tập sao lưu & khôi phục dữ liệu trên staging, đối chiếu số lượng bản ghi và tổng tiền trước khi xác nhận.',
+    ownerActionVi: 'Thực hiện diễn tập sao lưu & khôi phục dữ liệu trên staging, đối chiếu số lượng bản ghi và tổng tiền trước khi đặt ROAR_BACKUP_RESTORE_VERIFIED=true.',
     checkKeys: ['backup_verified'],
   },
   {
     step: 9,
-    title: 'End-to-End Business Acceptance (UAT)',
+    title: 'Security & Advisories',
+    dashboardLabel: 'GitHub Security',
+    dashboardUrl: 'https://github.com/taminhnghia/ROAR-Coffee-V3/security',
+    envNames: ['AUTH_SECRET', 'ROAR_SECURITY_AUDIT_VERIFIED'],
+    copyValues: [
+      { label: 'Secret Scanner CLI', value: 'npm run security:scan' },
+      { label: 'Security Report', value: 'ROAR_FINAL_SECURITY_REPORT.md' },
+    ],
+    ownerActionVi: 'Rà soát ROAR_FINAL_SECURITY_REPORT.md (0 Critical, 7 advisory còn lại đã giảm thiểu), xử lý lịch sử Git công khai nếu cần và ký duyệt trước khi bật cờ xác minh.',
+    checkKeys: ['security_verified'],
+  },
+  {
+    step: 10,
+    title: 'Live UAT',
     dashboardLabel: 'ROAR Live UAT Guide',
     dashboardUrl: 'https://roarcoffee.vn/order-lookup',
     envNames: ['ROAR_PRICING_VERIFIED', 'ROAR_REFUND_CONTROLS_VERIFIED', 'ROAR_E2E_VERIFIED'],
@@ -145,19 +161,32 @@ const WIZARD_STEPS: readonly WizardStepDef[] = [
       { label: 'UAT Checklist', value: 'ROAR_PRODUCTION_LIVE_UAT.md' },
       { label: 'Test Suite Command', value: 'npm test' },
     ],
-    ownerActionVi: 'Chạy quy trình mua hàng thử nghiệm kiểm soát (có hoàn đối soát), xác minh đơn hàng, tồn kho, sổ cái và email EM004/EM006 khớp nhau.',
+    ownerActionVi: 'Chạy mua hàng kiểm soát trên staging/production (có đối soát & hoàn tiền thử nghiệm), xác nhận đơn hàng, tồn kho, sổ cái và email EM004/EM006 khớp hoàn toàn.',
     checkKeys: ['payment_reconciliation_verified'],
   },
   {
-    step: 10,
-    title: 'Commercial Activation Sign-Off',
-    dashboardLabel: 'ROAR Go-Live Runbook',
+    step: 11,
+    title: 'Owner Approval',
+    dashboardLabel: 'ROAR Release Freeze',
     dashboardUrl: 'https://roarcoffee.vn',
-    envNames: ['COMMERCIAL_TRANSACTIONS_ENABLED', 'PAYMENT_ENABLED', 'EMAIL_ENABLED', 'EMAIL_INBOUND_ENABLED', 'ROAR_OWNER_PRODUCTION_APPROVED'],
+    envNames: ['ROAR_OWNER_PRODUCTION_APPROVED'],
     copyValues: [
-      { label: 'Owner Sign-Off Flag', value: 'ROAR_OWNER_PRODUCTION_APPROVED=true' },
+      { label: 'Release Freeze Report', value: 'ROAR_RELEASE_FREEZE_REPORT.md' },
+      { label: 'One-Time Setup Guide', value: 'ROAR_ONE_TIME_PRODUCTION_SETUP.md' },
     ],
-    ownerActionVi: 'Chỉ sau khi 9 bước trước đều Verified và có chữ ký nghiệm thu của chủ dự án mới bật 4 cờ kích hoạt thương mại.',
+    ownerActionVi: 'Chủ dự án kiểm tra toàn bộ 10 bước trước đã ở trạng thái Verified và ký phê duyệt ROAR_OWNER_PRODUCTION_APPROVED=true.',
+    checkKeys: ['owner_approval'],
+  },
+  {
+    step: 12,
+    title: 'Commercial Activation',
+    dashboardLabel: 'Vercel Project Settings',
+    dashboardUrl: 'https://vercel.com/dashboard',
+    envNames: ['COMMERCIAL_TRANSACTIONS_ENABLED', 'PAYMENT_ENABLED', 'EMAIL_ENABLED', 'EMAIL_INBOUND_ENABLED'],
+    copyValues: [
+      { label: 'Activation Guard', value: 'Only after steps 1–11 Verified' },
+    ],
+    ownerActionVi: 'Chỉ sau khi 11 bước trước hoàn tất Verified mới chủ động bật 4 cờ kích hoạt thương mại trên Vercel. Nếu cần tạm dừng, đặt PAYMENT_ENABLED=false (webhook recovery vẫn hoạt động).',
     checkKeys: ['owner_approval'],
   },
 ];
@@ -230,7 +259,7 @@ export const ErpProductionConfigCenterPanel: React.FC = () => {
         <div>
           <h3 className="flex items-center gap-2 text-sm font-bold text-[#003D25] dark:text-emerald-300">
             <ShieldCheck className="h-4 w-4" />
-            Wizard Cấu hình Production 10 Bước · 15 Trạng thái Xác minh & 14 Cổng Thương mại
+            Wizard Cấu hình Production 12 Bước · 15 Trạng thái Xác minh & 14 Cổng Thương mại
           </h3>
           <p className="text-xs text-slate-600 dark:text-slate-400">
             Không lưu bí mật trên trình duyệt và không bao giờ trả khóa API đầy đủ. Chỉ sao chép tên biến và giá trị công khai không nhạy cảm.
@@ -292,7 +321,7 @@ export const ErpProductionConfigCenterPanel: React.FC = () => {
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
               <div className="text-[11px] font-semibold uppercase text-emerald-700 dark:text-emerald-300">
-                Bước {currentStepDef.step} / 10
+                Bước {currentStepDef.step} / 12
               </div>
               <h4 className="text-sm font-bold text-slate-900 dark:text-white">{currentStepDef.title}</h4>
               <p className="mt-1 text-slate-600 dark:text-slate-300">{currentStepDef.ownerActionVi}</p>
@@ -359,8 +388,8 @@ export const ErpProductionConfigCenterPanel: React.FC = () => {
                 </button>
                 <button
                   type="button"
-                  disabled={activeStep >= 10}
-                  onClick={() => setActiveStep((s) => Math.min(10, s + 1))}
+                  disabled={activeStep >= 12}
+                  onClick={() => setActiveStep((s) => Math.min(12, s + 1))}
                   className="rounded bg-[#003D25] px-2.5 py-1 font-semibold text-white disabled:opacity-40 cursor-pointer"
                 >
                   Bước tiếp →

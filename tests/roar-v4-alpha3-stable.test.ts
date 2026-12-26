@@ -60,14 +60,14 @@ function cleanupTemp(dir: string, db: Database.Database) {
   fs.rmSync(dir, { recursive: true, force: true });
 }
 
-test('Version sync: package.json and appVersion.ts match 4.0.0-rc.5-vercel-candidate and xlsx is removed', () => {
+test('Version sync: package.json and appVersion.ts match 4.0.0-rc.6-production-freeze and xlsx is removed', () => {
   const pkg = JSON.parse(fs.readFileSync(path.resolve('package.json'), 'utf8')) as {
     version: string;
     dependencies?: Record<string, string>;
     devDependencies?: Record<string, string>;
   };
-  assert.equal(pkg.version, '4.0.0-rc.5-vercel-candidate');
-  assert.equal(APP_VERSION, '4.0.0-rc.5-vercel-candidate');
+  assert.equal(pkg.version, '4.0.0-rc.6-production-freeze');
+  assert.equal(APP_VERSION, '4.0.0-rc.6-production-freeze');
   assert.equal(APP_TAGLINE, 'ROAR Coffee – Khơi bản lĩnh. Đậm chất riêng.');
   assert.equal(pkg.dependencies?.xlsx, undefined, 'vulnerable xlsx must be removed');
   assert.equal(pkg.devDependencies?.xlsx, undefined);

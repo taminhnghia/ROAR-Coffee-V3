@@ -1,5 +1,14 @@
 # Changelog — ROAR Coffee / ROAR DOS
 
+## [4.0.0-rc.6-production-freeze] - 2026-12-26 — Ultra Prompt 15: Final Security, Data Protection & Production Release Freeze
+- Replaced denylist snapshot sanitization with an explicit table-and-field allowlist (`PUBLIC_SNAPSHOT_FIELD_ALLOWLIST`, `PUBLIC_SITE_SETTING_KEYS`) in `server/snapshot.ts` and regenerated `public/roar-snapshot.json` (eliminated `admin@roarcoffee.vn`, `created_by`, `safety_notes`, `wallet_approval_mode`, and internal flags).
+- Hardened `.gitignore` to exclude private SQLite databases (`data/*.db`, `data/*.sqlite`), full CMS backups (`data/roar-cms-snapshot.json`), `data/tts-cache/`, `data/erp/`, and key/dump files.
+- Added automated secret & public-snapshot allowlist scanner (`scripts/roar-secret-scan.ts`, `npm run security:scan`) integrated into `.github/workflows/roar-dos-ci.yml`.
+- Applied non-breaking transitive dependency overrides (`cross-spawn@7.1.2`, `websocket-driver@0.8.3`), reducing `bun audit` from **13 (1 critical, 7 high)** to **7 (0 critical, 2 high, 4 moderate, 1 low)**.
+- Added PostgreSQL 16 CI integration harness (`scripts/roar-pg-integration-check.ts`, `postgres-integration` job in `.github/workflows/roar-dos-ci.yml`) and free external email retry scheduler (`.github/workflows/roar-email-drain.yml`, gated off by default).
+- Upgraded Production Configuration Center (`ErpProductionConfigCenterPanel.tsx`) to the unified **12-step setup wizard** with clear status labels (`Not Configured`, `Verification Pending`, `Verified`, `Failed`, `Disabled`).
+- Added freeze deliverables: `ROAR_ONE_TIME_PRODUCTION_SETUP.md`, `ROAR_FINAL_SECURITY_REPORT.md`, `ROAR_RELEASE_FREEZE_REPORT.md`, and `ROAR_PRODUCTION_BLOCKERS.json`. Commercial activation remains locked (`productionReady: false`).
+
 ## [4.0.0-rc.5-vercel-candidate] - 2026-12-26 — Prompt 14: Final Blocker Resolution & Production Configuration
 - Fixed `firebase_uid` column-before-index ordering in `supabase/migrations/002_roar_prompt13_hardening.sql` and added versioned idempotent `supabase/migrations/003_roar_prompt14_remediation.sql` (+ non-destructive rollback) with `BIGSERIAL` sequence sync and static chain validation in `scripts/roar-pg-migrate.ts`.
 - Locked `'provider_unknown'` inside `uq_roar_payments_one_active_payos` and `reservePaymentIntentAtomic`, and added admin-only `POST /api/payment/reconcile` (never overwrites `paid` intents).

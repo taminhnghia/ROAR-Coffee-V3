@@ -1,0 +1,35 @@
+name: ROAR Email Outbox Drain Scheduler (Free Tier)
+
+# Free alternative to sub-daily Vercel Hobby Cron (1 run/day limit).
+# Disabled safely until the owner:
+#   1. Adds repository secret: ROAR_CRON_SECRET (matching Vercel CRON_SECRET)
+#   2. Sets repository variable: ROAR_EMAIL_CRON_ENABLED = true
+
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  drain-outbox:
+    name: Drain due ROAR email outbox jobs
+    if: vars.ROAR_EMAIL_CRON_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Trigger POST /api/email/drain
+        env:
+          ROAR_CRON_SECRET: ${{ secrets.ROAR_CRON_SECRET }}
+        run: |
+          if [ -z "$ROAR_CRON_SECRET" ]; then
+            echo "ROAR_CRON_SECRET not set; aborting safely."
+            exit 1
+          fi
+          curl --fail-with-body -sS -X POST \
+            -H "Authorization: Bearer ${ROAR_CRON_SECRET}" \
+            -H "Content-Type: application/json" \
+            -d '{"limit":20}' \
+            "https://roarcoffee.vn/api/email/drain"

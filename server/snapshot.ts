@@ -82,40 +82,166 @@ function safeSelectAll(db: Database.Database, sql: string): any[] {
   }
 }
 
+export const PUBLIC_SITE_SETTING_KEYS = new Set<string>([
+  'b2b_email',
+  'brand_name',
+  'checkin_schedule_json',
+  'contact_email',
+  'contact_phone',
+  'facebook_url',
+  'footer_logo_mode',
+  'gold_color',
+  'header_logo_mode',
+  'office_address_en',
+  'office_address_vi',
+  'primary_color',
+  'secondary_color',
+  'shipping_rules_json',
+  'social_facebook_enabled',
+  'tagline_en',
+  'tagline_vi',
+  'vcb_usd_buy',
+  'vcb_usd_sell',
+  'vcb_usd_transfer',
+  'vcb_usd_updated_at',
+]);
+
+export const PUBLIC_SNAPSHOT_FIELD_ALLOWLIST: Record<string, readonly string[]> = {
+  products: [
+    'id', 'slug', 'sku', 'barcode', 'category', 'sub_category', 'categories_json',
+    'name_vi', 'name_en', 'subtitle_vi', 'subtitle_en', 'description_vi', 'description_en',
+    'coffee_type', 'blend_summary_vi', 'blend_summary_en', 'blend_public',
+    'roast_profile_vi', 'roast_profile_en', 'tasting_notes_vi', 'tasting_notes_en',
+    'brewing_methods_json', 'variants_json', 'pricing_tiers_json', 'packaging_options_json',
+    'price_vnd', 'price_usd', 'inventory', 'low_stock_threshold', 'moq', 'status',
+    'mascot_slug', 'screen_size', 'processing_method', 'origin_region',
+    'harvest_year', 'moisture_content', 'density', 'defect_info', 'grading_spec',
+    'image_key', 'gallery_images_json', 'rich_dossier_json', 'packaging_3d_json',
+    'featured', 'created_at',
+  ],
+  coffee_origins: [
+    'id', 'slug', 'region_name_vi', 'region_name_en', 'localities_vi', 'localities_en',
+    'elevation', 'varieties', 'processing_methods', 'sourcing_status',
+    'characteristics_vi', 'characteristics_en', 'sourcing_note_vi', 'sourcing_note_en',
+    'map_x', 'map_y', 'latitude', 'longitude', 'image_key', 'photo_attribution',
+    'related_skus_json',
+  ],
+  personalities: [
+    'id', 'slug', 'animal_en', 'animal_vi', 'traits_vi', 'traits_en', 'story_vi', 'story_en',
+    'product_association_vi', 'product_association_en', 'associated_product_slug',
+    'is_future_collection', 'image_key', 'custom_image_url', 'sort_order',
+  ],
+  cms_pages: [
+    'slug', 'route_path', 'group_name', 'eyebrow_vi', 'eyebrow_en', 'title_vi', 'title_en',
+    'subtitle_vi', 'subtitle_en', 'body_vi', 'body_en', 'hero_image_key',
+    'cta_label_vi', 'cta_label_en', 'cta_url', 'sections_json', 'updated_at',
+  ],
+  journal_articles: [
+    'id', 'slug', 'category', 'tags_json', 'title_vi', 'title_en', 'excerpt_vi', 'excerpt_en',
+    'content_vi', 'content_en', 'author', 'read_minutes', 'image_key', 'gallery_json',
+    'chart_type', 'published', 'published_at', 'cms_edited',
+  ],
+  brewing_handbook_articles: [
+    'id', 'slug', 'topic', 'topic_vi', 'topic_en', 'title_vi', 'title_en',
+    'excerpt_vi', 'excerpt_en', 'read_minutes', 'cover_image_key', 'spec_json',
+    'intro_vi_json', 'intro_en_json', 'steps_vi_json', 'steps_en_json',
+    'barista_tip_vi', 'barista_tip_en', 'primary_product_slug', 'secondary_product_slug',
+    'upsell_headline_vi', 'upsell_headline_en', 'upsell_reason_vi', 'upsell_reason_en',
+    'sort_order', 'cms_edited', 'published', 'updated_at',
+  ],
+  promotions: [
+    'id', 'code', 'title_vi', 'title_en', 'description_vi', 'description_en',
+    'promo_type', 'discount_type', 'discount_value', 'max_discount', 'min_order_value',
+    'eligible_category', 'start_date', 'end_date', 'usage_limit',
+    'per_customer_limit', 'combinable', 'member_only', 'min_tier', 'terms_vi', 'terms_en', 'active',
+  ],
+  membership_tiers: [
+    'id', 'name', 'min_spend_vnd', 'point_multiplier', 'qualification_months',
+    'benefits_vi', 'benefits_en', 'early_access', 'birthday_reward_code',
+  ],
+  loyalty_settings: [
+    'id', 'points_per_10k_vnd', 'vnd_per_point', 'expiration_days', 'max_redeem_percent',
+    'policy_status', 'updated_at',
+  ],
+  media_assets: [
+    'id', 'filename', 'url', 'title', 'alt_text', 'mime_type', 'size_bytes', 'source_type', 'created_at',
+  ],
+  game_configs: [
+    'game_key', 'title_vi', 'title_en', 'subtitle_vi', 'subtitle_en',
+    'daily_free_plays', 'extra_play_cost_points', 'min_score_to_win', 'active', 'updated_at',
+  ],
+  game_rewards: [
+    'id', 'game_key', 'slot_order', 'label_vi', 'label_en', 'description_vi', 'description_en',
+    'reward_type', 'reward_value', 'min_order_value', 'max_discount',
+    'gift_product_id', 'gift_product_slug', 'gift_product_name_vi', 'gift_product_name_en',
+    'gift_product_variant', 'gift_image_key', 'weight', 'stock_total', 'stock_remaining',
+    'color_hex', 'badge_vi', 'badge_en', 'active', 'updated_at',
+  ],
+  combos: [
+    'id', 'slug', 'title_vi', 'title_en', 'desc_vi', 'desc_en', 'badge_text', 'discount_pct',
+    'promo_code', 'product_slugs_json', 'active', 'is_featured', 'sort_order',
+    'created_at', 'updated_at', 'season_tag', 'starts_at', 'ends_at',
+    'gift_note_vi', 'gift_note_en', 'banner_image_key',
+  ],
+  roast_batches: [
+    'id', 'batch_code', 'product_slug', 'product_name_vi', 'product_name_en', 'origin_region',
+    'farm_partner', 'harvest_crop', 'altitude_m', 'process_method', 'moisture_pct',
+    'roast_date', 'roast_level', 'agtron_score', 'roaster_master', 'best_from_day', 'best_to_day',
+    'roast_curve_json', 'cupping_score', 'tasting_notes_vi', 'tasting_notes_en', 'coa_ref',
+    'active', 'created_at',
+  ],
+  socialflow_channels: [
+    'id', 'name', 'platform', 'handle', 'followers', 'daily_reach', 'engagement_rate',
+    'status', 'cross_share', 'auto_seeding', 'created_at', 'updated_at',
+  ],
+  socialflow_posts: [
+    'id', 'channel_id', 'platform', 'title', 'content', 'hashtags', 'cta_text', 'status',
+    'scheduled_at', 'published_at', 'product_id', 'product_name', 'promo_code',
+    'article_slug', 'safety_score', 'estimated_reach', 'created_at', 'updated_at',
+  ],
+};
+
+function pickAllowedFields(rows: unknown, allowedFields: readonly string[]): Record<string, unknown>[] {
+  if (!Array.isArray(rows)) return [];
+  return rows
+    .filter((row): row is Record<string, unknown> => Boolean(row) && typeof row === 'object')
+    .map((row) => {
+      const out: Record<string, unknown> = {};
+      for (const field of allowedFields) {
+        if (field in row) out[field] = row[field];
+      }
+      return out;
+    });
+}
+
 export function sanitizeSnapshotForPublic(snapshot: RoarCmsSnapshot): RoarCmsSnapshot {
-  const safeChannels = Array.isArray(snapshot.tables.socialflow_channels)
-    ? snapshot.tables.socialflow_channels.map((ch) => {
-        if (!ch || typeof ch !== 'object') return ch;
-        const { webhook_url: _omitted, last_webhook_status: _omitted2, last_webhook_at: _omitted3, ...rest } =
-          ch as Record<string, unknown>;
-        return rest;
-      })
+  const safeSiteSettings = Array.isArray(snapshot.tables.site_settings)
+    ? snapshot.tables.site_settings
+        .filter((s) => s && typeof s.key === 'string' && PUBLIC_SITE_SETTING_KEYS.has(s.key))
+        .map((s) => ({ key: s.key, value: String(s.value ?? '') }))
     : [];
 
   return {
     version: snapshot.version,
     exportedAt: snapshot.exportedAt,
     tables: {
-      products: snapshot.tables.products,
-      coffee_origins: snapshot.tables.coffee_origins,
-      personalities: snapshot.tables.personalities,
-      cms_pages: snapshot.tables.cms_pages,
-      journal_articles: snapshot.tables.journal_articles,
-      brewing_handbook_articles: snapshot.tables.brewing_handbook_articles,
-      promotions: snapshot.tables.promotions,
-      membership_tiers: snapshot.tables.membership_tiers,
-      loyalty_settings: snapshot.tables.loyalty_settings,
-      site_settings: snapshot.tables.site_settings,
-      media_assets: snapshot.tables.media_assets,
-      game_configs: snapshot.tables.game_configs,
-      game_rewards: snapshot.tables.game_rewards,
-      combos: snapshot.tables.combos,
-      roast_batches: snapshot.tables.roast_batches,
-      socialflow_channels: safeChannels,
-      socialflow_posts: snapshot.tables.socialflow_posts,
-      // Explicitly omit private/internal operational tables & customer PII from public snapshot:
-      // inventory_logs, crm_automation_rules, crm_automation_runs,
-      // socialflow_inbox (sender_email/phone/name), socialflow_automations, socialflow_campaigns, socialflow_logs
+      products: pickAllowedFields(snapshot.tables.products, PUBLIC_SNAPSHOT_FIELD_ALLOWLIST.products),
+      coffee_origins: pickAllowedFields(snapshot.tables.coffee_origins, PUBLIC_SNAPSHOT_FIELD_ALLOWLIST.coffee_origins),
+      personalities: pickAllowedFields(snapshot.tables.personalities, PUBLIC_SNAPSHOT_FIELD_ALLOWLIST.personalities),
+      cms_pages: pickAllowedFields(snapshot.tables.cms_pages, PUBLIC_SNAPSHOT_FIELD_ALLOWLIST.cms_pages),
+      journal_articles: pickAllowedFields(snapshot.tables.journal_articles, PUBLIC_SNAPSHOT_FIELD_ALLOWLIST.journal_articles),
+      brewing_handbook_articles: pickAllowedFields(snapshot.tables.brewing_handbook_articles, PUBLIC_SNAPSHOT_FIELD_ALLOWLIST.brewing_handbook_articles),
+      promotions: pickAllowedFields(snapshot.tables.promotions, PUBLIC_SNAPSHOT_FIELD_ALLOWLIST.promotions),
+      membership_tiers: pickAllowedFields(snapshot.tables.membership_tiers, PUBLIC_SNAPSHOT_FIELD_ALLOWLIST.membership_tiers),
+      loyalty_settings: pickAllowedFields(snapshot.tables.loyalty_settings, PUBLIC_SNAPSHOT_FIELD_ALLOWLIST.loyalty_settings),
+      site_settings: safeSiteSettings,
+      media_assets: pickAllowedFields(snapshot.tables.media_assets, PUBLIC_SNAPSHOT_FIELD_ALLOWLIST.media_assets),
+      game_configs: pickAllowedFields(snapshot.tables.game_configs, PUBLIC_SNAPSHOT_FIELD_ALLOWLIST.game_configs),
+      game_rewards: pickAllowedFields(snapshot.tables.game_rewards, PUBLIC_SNAPSHOT_FIELD_ALLOWLIST.game_rewards),
+      combos: pickAllowedFields(snapshot.tables.combos, PUBLIC_SNAPSHOT_FIELD_ALLOWLIST.combos),
+      roast_batches: pickAllowedFields(snapshot.tables.roast_batches, PUBLIC_SNAPSHOT_FIELD_ALLOWLIST.roast_batches),
+      socialflow_channels: pickAllowedFields(snapshot.tables.socialflow_channels, PUBLIC_SNAPSHOT_FIELD_ALLOWLIST.socialflow_channels),
+      socialflow_posts: pickAllowedFields(snapshot.tables.socialflow_posts, PUBLIC_SNAPSHOT_FIELD_ALLOWLIST.socialflow_posts),
     },
   };
 }

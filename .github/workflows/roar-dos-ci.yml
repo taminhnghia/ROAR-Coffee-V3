@@ -52,6 +52,14 @@ jobs:
           bun run db:validate
           bun run db:reconcile
 
+      - name: Automated secret & public snapshot allowlist scan
+        run: bun run security:scan
+
+      - name: Validate PostgreSQL migration chain ordering
+        run: |
+          bun run pg:validate
+          bun run pg:migrate
+
       - name: TypeScript typecheck
         run: bun run lint
 
@@ -61,7 +69,7 @@ jobs:
       - name: Lint Firestore security rules
         run: bunx eslint firestore.rules
 
-      - name: Dependency audit (non-blocking summary until transitive dev deps patch)
+      - name: Dependency audit (summary report; 0 critical enforced via overrides)
         continue-on-error: true
         run: bun audit
 
@@ -74,3 +82,39 @@ jobs:
       - name: Verify Node 22 production server module graph loads cleanly
         run: |
           node -e "Promise.all([import('./server/auth.ts'), import('./server/services/roarDomainServices.ts'), import('./server/services/registerAlpha3StableRoutes.ts')]).then(() => console.log('Node 22 start-path imports OK'))"
+
+  postgres-integration:
+    name: PostgreSQL 16 Migration, RLS & Payment Lock Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci_local_test_password
+          POSTGRES_DB: roar_test
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 5432:5432
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.5'
+
+      - name: Install dependencies (frozen bun.lock)
+        run: bun install --frozen-lockfile
+
+      - name: Run live PostgreSQL 001->002->003, RLS, rollback & provider_unknown lock tests
+        env:
+          TEST_PG_URL: postgres://postgres:ci_local_test_password@127.0.0.1:5432/roar_test
+        run: bun run pg:integration
+

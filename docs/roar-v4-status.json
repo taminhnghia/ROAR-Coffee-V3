@@ -2,9 +2,9 @@
   "project": "ROAR DOS 4.0",
   "repository": "https://github.com/taminhnghia/ROAR-Coffee-V3.git",
   "domain": "https://roarcoffee.vn",
-  "version": "4.0.0-rc.5-vercel-candidate",
-  "updatedAt": "2026-12-26T08:45:00Z",
-  "milestone": "prompt14_final_blocker_resolution",
+  "version": "4.0.0-rc.6-production-freeze",
+  "updatedAt": "2026-12-26T10:36:00Z",
+  "milestone": "prompt15_production_release_freeze",
   "productionReady": false,
   "commercialActivationLocked": true,
   "featureFlags": {
@@ -14,13 +14,14 @@
     "EMAIL_INBOUND_ENABLED": false
   },
   "verificationStatesCount": 15,
-  "setupWizardSteps": 10,
+  "setupWizardSteps": 12,
   "vercelFunctionsCount": 12,
   "vercelHobbyLimit": 12,
   "vercelCron": {
     "path": "/api/email/drain",
     "schedule": "0 2 * * *",
-    "planLimitNote": "Vercel Hobby supports 1 cron run/day; immediate awaited leased delivery runs on send/checkout/webhook while drain recovers failures."
+    "freeExternalScheduler": ".github/workflows/roar-email-drain.yml",
+    "planLimitNote": "Vercel Hobby supports 1 cron run/day; immediate awaited leased delivery runs on send/checkout/webhook while GitHub Actions free scheduler handles 15-min retry recovery when enabled."
   },
   "database": {
     "target": "supabase_postgresql",
@@ -32,11 +33,13 @@
     ],
     "rollbackSql": "supabase/migrations/003_roar_prompt14_rollback.sql",
     "migrationCli": "scripts/roar-pg-migrate.ts",
+    "pgIntegrationCli": "scripts/roar-pg-integration-check.ts",
     "livePostgresExecuted": false,
     "primaryWriteSourceDefault": "sqlite_dev_only",
     "productionFallbackToSqliteForbidden": true,
     "distributedRateLimiter": "public.roar_rate_limits",
-    "publicSnapshotSanitized": true
+    "publicSnapshotAllowlistEnforced": true,
+    "secretScanCli": "scripts/roar-secret-scan.ts"
   },
   "payment": {
     "provider": "payos",
@@ -67,16 +70,20 @@
     "receivingSubdomainRecommended": "inbox.roarcoffee.vn"
   },
   "tests": {
-    "total": 58,
-    "passed": 58,
+    "total": 63,
+    "passed": 63,
     "failed": 0
   },
   "dependencyAudit": {
     "tool": "bun audit",
-    "total": 13,
-    "critical": 1,
-    "high": 7,
+    "total": 7,
+    "critical": 0,
+    "high": 2,
     "moderate": 4,
-    "low": 1
+    "low": 1,
+    "overridesApplied": {
+      "cross-spawn": "7.1.2",
+      "websocket-driver": "0.8.3"
+    }
   }
 }

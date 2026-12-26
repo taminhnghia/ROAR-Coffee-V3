@@ -1,10 +1,10 @@
-# ROAR COFFEE® — ROAR DOS 4.0 (`4.0.0-rc.5-vercel-candidate`)
+# ROAR COFFEE® — ROAR DOS 4.0 (`4.0.0-rc.6-production-freeze`)
 
 > **ROAR Coffee – Khơi bản lĩnh. Đậm chất riêng.** · *Igniting Courage. Defining Character.*
 
 Hệ sinh thái thương mại điện tử song ngữ (Tiếng Việt / English), B2B nhân xanh 27 cấu hình, POS / ERP / CRM / WMS / CMS, Loyalty, Affiliate, Journal, Coffee Lab, Gift Studio, Mini-Games, Nutrition 360, World Menu và SocialFlow.
 
-Phiên bản hiện tại: **`4.0.0-rc.5-vercel-candidate`** (*Prompt 13 Hardened — PostgreSQL Runtime, Durable payOS Intents, Resend Raw-Body & Outbox Lease, 10-Step Setup Wizard — `productionReady: false` until owner provisioning & sign-off*). Xem `ROAR_PRODUCTION_FINAL_SETUP.md` và `ROAR_GO_LIVE_RUNBOOK.md`.
+Phiên bản hiện tại: **`4.0.0-rc.6-production-freeze`** (*Ultra Prompt 15 Production Freeze — Explicit Public Snapshot Allowlist, Secret Scanner, 0 Critical Advisories, PostgreSQL 16 CI Workflow, Free 15-min Email Scheduler, 12-Step Setup Wizard — `productionReady: false` until live service verification & owner approval*). Xem `ROAR_ONE_TIME_PRODUCTION_SETUP.md`, `ROAR_FINAL_SECURITY_REPORT.md` và `ROAR_RELEASE_FREEZE_REPORT.md`.
 
 ---
 

@@ -1,0 +1,71 @@
+{
+  "version": "4.0.0-rc.6-production-freeze",
+  "generatedAt": "2026-12-26T10:36:00Z",
+  "productionReady": false,
+  "commercialActivationLocked": true,
+  "summary": {
+    "codeBlockersRemaining": 0,
+    "externalServiceBlockers": 5,
+    "governanceBlockers": 2,
+    "criticalAdvisories": 0,
+    "residualAdvisories": 7
+  },
+  "blockers": [
+    {
+      "id": "BLK-01-POSTGRES-LIVE",
+      "category": "database",
+      "severity": "release_blocker",
+      "status": "pending_owner_setup",
+      "title": "Supabase PostgreSQL not yet provisioned or live-migrated",
+      "requiredAction": "Provision Supabase project, run migrations 001 -> 002 -> 003 in order, set SUPABASE_DB_URL & ROAR_PRIMARY_DB=postgresql, and pass GitHub Actions postgres-integration / staging probe."
+    },
+    {
+      "id": "BLK-02-STORAGE-PRIVATE",
+      "category": "storage",
+      "severity": "release_blocker",
+      "status": "pending_owner_setup",
+      "title": "Private Supabase Storage bucket roar-production pending verification",
+      "requiredAction": "Create bucket roar-production kept strictly PRIVATE and verify access via /api/production/probe."
+    },
+    {
+      "id": "BLK-03-PAYOS-LIVE",
+      "category": "payment",
+      "severity": "release_blocker",
+      "status": "pending_owner_setup",
+      "title": "payOS live credentials, webhook & reconciliation drill pending",
+      "requiredAction": "Configure PAYOS_CLIENT_ID, PAYOS_API_KEY, PAYOS_CHECKSUM_KEY server-side, register /api/payment/webhook, and verify live webhook + provider_unknown reconciliation."
+    },
+    {
+      "id": "BLK-04-RESEND-DNS",
+      "category": "email",
+      "severity": "release_blocker",
+      "status": "pending_owner_setup",
+      "title": "Resend sending/receiving subdomains and webhook pending verification",
+      "requiredAction": "Verify DNS for mail.roarcoffee.vn and inbox.roarcoffee.vn, configure RESEND_API_KEY, RESEND_WEBHOOK_SECRET, CRON_SECRET, and enable optional free 15-min GitHub Actions drain workflow."
+    },
+    {
+      "id": "BLK-05-PUBLIC-REPO-HISTORY",
+      "category": "data_protection",
+      "severity": "high",
+      "status": "pending_owner_action",
+      "title": "Verify tracked data/*.db & data/roar-cms-snapshot.json removed from public GitHub repo",
+      "requiredAction": "Backup privately, run git rm --cached on operational exports, and decide on history cleanup/credential rotation if any prior commit contained customer data or secrets."
+    },
+    {
+      "id": "BLK-06-RESIDUAL-ADVISORIES",
+      "category": "security",
+      "severity": "medium",
+      "status": "pending_owner_signoff",
+      "title": "7 non-critical transitive advisories remain (0 critical, 2 high)",
+      "requiredAction": "Review ROAR_FINAL_SECURITY_REPORT.md (@grpc/grpc-js in firebase, unzipper mitigated via excelSecurity.ts) and record formal sign-off before setting ROAR_SECURITY_AUDIT_VERIFIED=true."
+    },
+    {
+      "id": "BLK-07-UAT-OWNER-APPROVAL",
+      "category": "governance",
+      "severity": "release_blocker",
+      "status": "locked",
+      "title": "Live UAT & explicit owner commercial activation approval required",
+      "requiredAction": "Complete ROAR_PRODUCTION_LIVE_UAT.md and explicitly set ROAR_OWNER_PRODUCTION_APPROVED=true and activation flags only after Steps 1-11 show Verified."
+    }
+  ]
+}

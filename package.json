@@ -1,7 +1,7 @@
 {
   "name": "react-example",
   "private": true,
-  "version": "4.0.0-rc.5-vercel-candidate",
+  "version": "4.0.0-rc.6-production-freeze",
   "type": "module",
   "scripts": {
     "dev": "tsx server.ts",
@@ -10,7 +10,7 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "test": "tsx --test tests/roar-v4-baseline.test.ts tests/roar-v4-alpha2.test.ts tests/roar-v4-alpha3-stable.test.ts tests/roar-v4-alpha4-unified.test.ts tests/roar-v4-alpha5-integrity.test.ts tests/roar-v4-beta1-pilot.test.ts tests/roar-v4-rc1-vercel.test.ts tests/roar-v4-rc5-candidate.test.ts tests/roar-v4-prompt11-production.test.ts tests/roar-v4-prompt12-acceptance.test.ts tests/roar-v4-prompt13-hardening.test.ts tests/roar-v4-prompt14-final.test.ts",
+    "test": "tsx --test tests/roar-v4-baseline.test.ts tests/roar-v4-alpha2.test.ts tests/roar-v4-alpha3-stable.test.ts tests/roar-v4-alpha4-unified.test.ts tests/roar-v4-alpha5-integrity.test.ts tests/roar-v4-beta1-pilot.test.ts tests/roar-v4-rc1-vercel.test.ts tests/roar-v4-rc5-candidate.test.ts tests/roar-v4-prompt11-production.test.ts tests/roar-v4-prompt12-acceptance.test.ts tests/roar-v4-prompt13-hardening.test.ts tests/roar-v4-prompt14-final.test.ts tests/roar-v4-prompt15-freeze.test.ts",
     "db:inspect": "tsx scripts/roar-db-cli.ts inspect",
     "db:validate": "tsx scripts/roar-db-cli.ts validate",
     "db:reconcile": "tsx scripts/roar-db-cli.ts reconcile",
@@ -19,6 +19,8 @@
     "pg:validate": "tsx scripts/roar-pg-migrate.ts --validate",
     "pg:reconcile": "tsx scripts/roar-pg-migrate.ts --reconcile",
     "pg:backup": "tsx scripts/roar-pg-migrate.ts --backup",
+    "pg:integration": "tsx scripts/roar-pg-integration-check.ts",
+    "security:scan": "tsx scripts/roar-secret-scan.ts",
     "smoke:vercel": "tsx scripts/vercel-smoke-test.ts"
   },
   "dependencies": {
@@ -62,5 +64,9 @@
     "tsx": "^4.21.0",
     "typescript": "^7.0.2",
     "vite-plugin-pwa": "^2.0.0"
+  },
+  "overrides": {
+    "cross-spawn": "7.1.2",
+    "websocket-driver": "0.8.3"
   }
 }
