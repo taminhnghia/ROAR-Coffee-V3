@@ -707,8 +707,37 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
       return sendJson(res, committed.httpStatus, { ok: committed.httpStatus < 400, remoteStatus: remote, ...committed });
     }
 
-    const mappedStatus: 'pending' | 'cancelled' | 'expired' | 'failed' =
-      remote === 'CANCELLED' ? 'cancelled' : remote === 'EXPIRED' ? 'expired' : remote === 'PENDING' || remote === 'PROCESSING' ? 'pending' : 'failed';
+    let mappedStatus: 'pending' | 'cancelled' | 'expired' | null = null;
+    if (remote === 'CANCELLED') {
+      mappedStatus = 'cancelled';
+    } else if (remote === 'EXPIRED') {
+      mappedStatus = 'expired';
+    } else if (remote === 'PENDING' || remote === 'PROCESSING') {
+      mappedStatus = 'pending';
+    }
+
+    if (!mappedStatus) {
+      await repos.audit.append({
+        scope,
+        actorEmail: caller.email,
+        actorRole: caller.role,
+        action: 'payment_reconcile_unrecognized_status',
+        entityType: 'payment',
+        entityId: payment.id,
+        details: {
+          orderCode: Number(payment.order_code),
+          remoteStatus: remote || '(empty)',
+          preservedStatus: payment.status,
+        },
+      });
+      return sendJson(res, 409, {
+        ok: false,
+        errorCode: 'provider_status_unrecognized',
+        error: `Unrecognized payOS status "${remote || '(empty)'}"; keeping payment intent locked as "${payment.status}" for manual verification.`,
+        currentStatus: payment.status,
+        remoteStatus: remote,
+      });
+    }
 
     const updated = await repos.payments.reconcileIntentWithProvider({
       paymentId: payment.id,

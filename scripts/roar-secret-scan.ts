@@ -11,6 +11,7 @@
  * 3. Any private database export (*.db, *.sqlite, *.dump) exists under public/.
  */
 
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { PUBLIC_SITE_SETTING_KEYS, PUBLIC_SNAPSHOT_FIELD_ALLOWLIST } from '../server/snapshot.ts';
@@ -36,9 +37,74 @@ const SECRET_PATTERNS: Array<{ rule: string; regex: RegExp }> = [
 const IGNORE_DIRS = new Set(['node_modules', 'dist', '.git', 'backups', 'data']);
 const SCANNABLE_EXT = /\.(ts|tsx|js|jsx|mjs|cjs|json|yml|yaml|sql|md|env|example)$/;
 const PUBLIC_ALLOWLISTED_FILES = new Set(['firebase-applet-config.json']);
+const PROHIBITED_ARTIFACT_EXT = /\.(db|sqlite|sqlite3|dump|bak|pem|key)$/i;
+
+export function checkProhibitedArtifactPath(relPath: string): Finding | null {
+  const norm = relPath.replace(/\\/g, '/').replace(/^\.\//, '');
+  const base = path.posix.basename(norm);
+
+  if (norm === 'data/roar-cms-snapshot.json') {
+    return {
+      severity: 'critical',
+      file: norm,
+      rule: 'private_operational_snapshot',
+      detail: 'Private operational CMS snapshot must never be tracked or committed.',
+    };
+  }
+  if (norm.startsWith('data/erp/') || norm.startsWith('data/tts-cache/')) {
+    return {
+      severity: 'high',
+      file: norm,
+      rule: 'private_operational_directory',
+      detail: 'Private operational runtime data directory must never be tracked.',
+    };
+  }
+  if ((base === '.env' || (base.startsWith('.env.') && base !== '.env.example')) && !base.endsWith('.sample')) {
+    return {
+      severity: 'critical',
+      file: norm,
+      rule: 'tracked_env_file',
+      detail: 'Environment file containing runtime config must never be committed or stored outside local machine.',
+    };
+  }
+  if (PROHIBITED_ARTIFACT_EXT.test(base)) {
+    return {
+      severity: 'critical',
+      file: norm,
+      rule: norm.startsWith('public/') ? 'private_export_in_public' : 'private_export_or_key_artifact',
+      detail: norm.startsWith('public/')
+        ? 'Database or key artifact must never reside inside public/.'
+        : 'Database export, backup, or private key artifact must not exist in repository source.',
+    };
+  }
+  return null;
+}
+
+function scanGitTrackedArtifacts(rootDir: string, findings: Finding[]): void {
+  if (!fs.existsSync(path.join(rootDir, '.git'))) return;
+  try {
+    const out = execFileSync('git', ['ls-files', '-z'], {
+      cwd: rootDir,
+      encoding: 'utf8',
+      maxBuffer: 10 * 1024 * 1024,
+    });
+    const seen = new Set(findings.map((f) => `${f.rule}:${f.file}`));
+    for (const rel of out.split('\0')) {
+      if (!rel) continue;
+      const hit = checkProhibitedArtifactPath(rel);
+      if (hit && !seen.has(`${hit.rule}:${hit.file}`)) {
+        findings.push(hit);
+        seen.add(`${hit.rule}:${hit.file}`);
+      }
+    }
+  } catch {
+    // Non-fatal if git binary is unavailable in minimal container
+  }
+}
 
 function scanFilesForSecrets(rootDir: string, findings: Finding[]): number {
   let scannedCount = 0;
+  const seen = new Set(findings.map((f) => `${f.rule}:${f.file}`));
 
   function walk(dir: string): void {
     for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -51,13 +117,10 @@ function scanFilesForSecrets(rootDir: string, findings: Finding[]): number {
         continue;
       }
 
-      if (rel.startsWith('public/') && /\.(db|sqlite|sqlite3|dump|bak|pem|key)$/i.test(ent.name)) {
-        findings.push({
-          severity: 'critical',
-          file: rel,
-          rule: 'private_export_in_public',
-          detail: 'Database or key artifact must never reside inside public/.',
-        });
+      const artifactHit = checkProhibitedArtifactPath(rel);
+      if (artifactHit && !seen.has(`${artifactHit.rule}:${artifactHit.file}`)) {
+        findings.push(artifactHit);
+        seen.add(`${artifactHit.rule}:${artifactHit.file}`);
       }
 
       if (ent.name === 'bun.lock' || ent.name === 'package-lock.json') continue;
@@ -176,6 +239,7 @@ export function runSensitiveDataScan(rootDir = process.cwd()): {
   findings: Finding[];
 } {
   const findings: Finding[] = [];
+  scanGitTrackedArtifacts(rootDir, findings);
   const scannedFiles = scanFilesForSecrets(rootDir, findings);
   scanPublicSnapshot(rootDir, findings);
   return {

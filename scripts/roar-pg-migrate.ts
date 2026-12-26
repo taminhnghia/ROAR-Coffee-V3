@@ -214,7 +214,8 @@ export function runMigrationAudit(opts: {
   sqlitePath?: string;
   backupDir?: string;
 }): MigrationAuditReport {
-  const sourceDbPath = path.resolve(opts.sqlitePath || path.join(process.cwd(), 'data', 'roar_coffee.db'));
+  const defaultDataDir = process.env.ROAR_DATA_DIR ? path.resolve(process.env.ROAR_DATA_DIR) : path.join(process.cwd(), 'data');
+  const sourceDbPath = path.resolve(opts.sqlitePath || path.join(defaultDataDir, 'roar_coffee.db'));
   const migrationValidation = validateMigrationChainOrdering(MIGRATION_CHAIN_FILES);
   const migrationSqlPresent = migrationValidation.checks.every((c) => c.present);
   const rollbackSqlPresent = ROLLBACK_CHAIN_FILES.every((f) => fs.existsSync(path.resolve(f)));

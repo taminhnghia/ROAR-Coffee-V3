@@ -1,6 +1,6 @@
 # ROAR DOS 4.0 — One-Time Production Setup Guide
 
-**Version:** `4.0.0-rc.6-production-freeze`  
+**Version:** `4.0.0-rc.7-production-candidate`  
 **Production Domain:** `https://roarcoffee.vn`  
 **Repository:** `https://github.com/taminhnghia/ROAR-Coffee-V3.git`  
 **Principle:** *Code First → Services Last → One-Time Setup → Go Live*
@@ -13,7 +13,7 @@
    1. `supabase/migrations/001_roar_production_schema.sql`
    2. `supabase/migrations/002_roar_prompt13_hardening.sql`
    3. `supabase/migrations/003_roar_prompt14_remediation.sql`
-3. Verify ledger: `SELECT version, applied_at FROM public.roar_schema_migrations ORDER BY version;`
+3. Verify ledger: `SELECT id, version, applied_at FROM public.roar_schema_migrations ORDER BY version;`
 4. Confirm RLS is enabled on operational tables (`roar_orders`, `roar_payments`, `roar_payment_ledger`, `roar_email_outbox`, `roar_rate_limits`, `roar_customers`).
 5. Copy the pooled Postgres connection string into Vercel `SUPABASE_DB_URL` and set `PGSSL_REJECT_UNAUTHORIZED=true`, `ROAR_PRIMARY_DB=postgresql`.
 

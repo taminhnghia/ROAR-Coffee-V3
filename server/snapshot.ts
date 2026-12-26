@@ -248,6 +248,9 @@ export function sanitizeSnapshotForPublic(snapshot: RoarCmsSnapshot): RoarCmsSna
 
 export function exportCmsSnapshotToDisk(db: Database.Database): RoarCmsSnapshot {
   const snapshot = buildCmsSnapshot(db);
+  if (process.env.ROAR_CI_SYNTHETIC_FIXTURE === 'true') {
+    return snapshot;
+  }
   const fullSerialized = JSON.stringify(snapshot, null, 2);
   const publicSerialized = JSON.stringify(sanitizeSnapshotForPublic(snapshot), null, 2);
 
@@ -273,6 +276,7 @@ export function exportCmsSnapshotToDisk(db: Database.Database): RoarCmsSnapshot 
 }
 
 export function scheduleSnapshotSync(db: Database.Database): void {
+  if (process.env.ROAR_CI_SYNTHETIC_FIXTURE === 'true') return;
   if (syncTimer) clearTimeout(syncTimer);
   syncTimer = setTimeout(() => {
     syncTimer = null;
@@ -301,6 +305,9 @@ function readSnapshotFile(): RoarCmsSnapshot | null {
 }
 
 export function restoreFromSnapshot(db: Database.Database, options: { force?: boolean; snapshotData?: RoarCmsSnapshot } = {}): boolean {
+  if (process.env.ROAR_CI_SYNTHETIC_FIXTURE === 'true' && !options.snapshotData) {
+    return false;
+  }
   const snap = options.snapshotData || readSnapshotFile();
   if (!snap || !snap.tables) return false;
 

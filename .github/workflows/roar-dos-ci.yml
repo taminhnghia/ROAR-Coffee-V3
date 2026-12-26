@@ -47,18 +47,20 @@ jobs:
         run: |
           node -e "import('better-sqlite3').then(m => { const db = new m.default(':memory:'); const r = db.prepare('SELECT 1 AS ok').get(); if (r?.ok !== 1) process.exit(1); db.close(); console.log('better-sqlite3 Node', process.version, 'OK'); })"
 
-      - name: Verify SQLite DB integrity & reconciliation (read-only)
+      - name: Build isolated synthetic SQLite CI fixture & verify validation/reconciliation
         run: |
+          set -euo pipefail
+          TMP_ROAR_DIR="$(mktemp -d)"
+          trap 'rm -rf "$TMP_ROAR_DIR"' EXIT
+          export ROAR_DATA_DIR="$TMP_ROAR_DIR"
+          bun run db:ci-fixture
           bun run db:validate
           bun run db:reconcile
-
-      - name: Automated secret & public snapshot allowlist scan
-        run: bun run security:scan
-
-      - name: Validate PostgreSQL migration chain ordering
-        run: |
           bun run pg:validate
           bun run pg:migrate
+
+      - name: Automated secret, tracked-artifact & public snapshot allowlist scan
+        run: bun run security:scan
 
       - name: TypeScript typecheck
         run: bun run lint

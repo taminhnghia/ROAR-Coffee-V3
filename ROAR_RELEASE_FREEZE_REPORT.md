@@ -1,9 +1,9 @@
-# ROAR DOS 4.0 — Release Freeze Report (`4.0.0-rc.6-production-freeze`)
+# ROAR DOS 4.0 — Release Freeze Report (Historical RC6 → Superseded by `4.0.0-rc.7-production-candidate`)
 
-**Date:** 2026-12-26  
+**Updated:** 2026-12-26 (see `ROAR_RC7_ACCEPTANCE_REPORT.md` for current RC7 status)  
 **Target Domain:** `https://roarcoffee.vn`  
-**Previous Version:** `4.0.0-rc.5-vercel-candidate`  
-**Baseline Commit (external repo):** `b78f4e07b8ea349c7783de0f98300381329ab63f` *(this container has no `.git` metadata)*  
+**Previous Version:** `4.0.0-rc.5-vercel-candidate` → `4.0.0-rc.6-production-freeze` → **`4.0.0-rc.7-production-candidate`**  
+**Baseline Commit (external repo):** `7890c6c47f3cfd39a21e01fe5adb91eabda85f38` *(this container has no `.git` metadata)*  
 **Production Ready:** **`false`** (`commercialActivationLocked: true`, all 4 activation flags `false`)
 
 ## 1. Build & Quality Summary

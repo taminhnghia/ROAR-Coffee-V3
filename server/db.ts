@@ -113,6 +113,7 @@ export function initDatabase(): void {
       price_vnd INTEGER NOT NULL DEFAULT 0,
       price_usd REAL NOT NULL DEFAULT 0,
       inventory INTEGER NOT NULL DEFAULT 0,
+      low_stock_threshold INTEGER NOT NULL DEFAULT 15,
       moq TEXT DEFAULT '1',
       status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active', 'configurable_on_request', 'out_of_stock', 'draft')),
       is_demo_data INTEGER NOT NULL DEFAULT 1,

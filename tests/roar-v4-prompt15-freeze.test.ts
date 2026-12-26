@@ -13,7 +13,7 @@ import { runSensitiveDataScan } from '../scripts/roar-secret-scan.ts';
 
 const ROOT = process.cwd();
 
-test('Prompt 15 Freeze: version synchronized at 4.0.0-rc.6-production-freeze across package.json, appVersion, and status JSON', () => {
+test('Prompt 15 Freeze: version synchronized at 4.0.0-rc.7-production-candidate across package.json, appVersion, and status JSON', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')) as {
     version: string;
     overrides?: Record<string, string>;
@@ -23,9 +23,9 @@ test('Prompt 15 Freeze: version synchronized at 4.0.0-rc.6-production-freeze acr
     productionReady: boolean;
     commercialActivationLocked: boolean;
   };
-  assert.equal(pkg.version, '4.0.0-rc.6-production-freeze');
-  assert.equal(APP_VERSION, '4.0.0-rc.6-production-freeze');
-  assert.equal(status.version, '4.0.0-rc.6-production-freeze');
+  assert.equal(pkg.version, '4.0.0-rc.7-production-candidate');
+  assert.equal(APP_VERSION, '4.0.0-rc.7-production-candidate');
+  assert.equal(status.version, '4.0.0-rc.7-production-candidate');
   assert.equal(status.productionReady, false);
   assert.equal(status.commercialActivationLocked, true);
   assert.equal(pkg.overrides?.['cross-spawn'], '7.1.2');

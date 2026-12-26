@@ -8,6 +8,7 @@
   - `POST /api/payment/webhook` — sorted key=value HMAC-SHA256 signature verification (`crypto.timingSafeEqual`), replay/duplicate idempotency, orderCode/amount/currency/paymentLinkId checks
   - `GET /api/payment/status` — server-side status check (never marks Paid from `returnUrl`)
   - `POST /api/payment/cancel` — cancels unpaid payment links (admin-authenticated)
+  - `POST /api/payment/reconcile` — admin-only reconciliation for `provider_unknown` intents using `{ "paymentId": "<uuid>" }`; preserves lock (`409` `provider_status_unrecognized`) on unknown remote statuses and never overwrites `paid`
 
 ## Required Server Environment Variables
 - `PAYOS_CLIENT_ID`
