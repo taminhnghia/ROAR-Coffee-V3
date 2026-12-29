@@ -162,7 +162,14 @@ test('Prompt 12 PostgreSQL Runtime: no ephemeral SQLite in production & REST 404
         return { rows: [{ db: 'postgres', usr: 'roar_app', ver: 'PostgreSQL 16.4' } as T], rowCount: 1 };
       }
       if (sql.includes('roar_schema_migrations')) {
-        return { rows: [{ id: '001_roar_production_schema' } as T], rowCount: 1 };
+        return {
+          rows: [
+            { id: '001_roar_production_schema' } as T,
+            { id: '002_roar_prompt13_hardening' } as T,
+            { id: '003_roar_prompt14_remediation' } as T,
+          ],
+          rowCount: 3,
+        };
       }
       if (sql.includes('SELECT id FROM _roar_tx_probe')) {
         return { rows: [{ id: 1 } as T], rowCount: 1 };

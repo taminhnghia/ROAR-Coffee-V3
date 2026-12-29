@@ -242,13 +242,22 @@ export async function verifyPostgresReadiness(
     currentUser = meta.rows[0]?.usr;
     serverVersion = meta.rows[0]?.ver?.split(' ').slice(0, 2).join(' ');
 
-    // Check applied migrations
+    // Check applied migrations (require full 001 -> 002 -> 003 chain)
     try {
+      const REQUIRED_MIGRATIONS = [
+        '001_roar_production_schema',
+        '002_roar_prompt13_hardening',
+        '003_roar_prompt14_remediation',
+      ];
       const mig = await executor.query<{ id: string }>(
         'SELECT id FROM public.roar_schema_migrations ORDER BY applied_at ASC'
       );
       migrationIds = mig.rows.map((r) => r.id);
-      schemaMigrated = migrationIds.includes('001_roar_production_schema');
+      const missingMigrations = REQUIRED_MIGRATIONS.filter((id) => !migrationIds.includes(id));
+      schemaMigrated = missingMigrations.length === 0;
+      if (!schemaMigrated) {
+        error = `Incomplete migrations; missing: ${missingMigrations.join(', ')}`;
+      }
     } catch (migErr) {
       error = migErr instanceof Error ? `Schema not migrated: ${migErr.message}` : 'Schema not migrated';
     }

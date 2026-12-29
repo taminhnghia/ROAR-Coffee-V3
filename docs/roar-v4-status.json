@@ -2,9 +2,9 @@
   "project": "ROAR DOS 4.0",
   "repository": "https://github.com/taminhnghia/ROAR-Coffee-V3.git",
   "domain": "https://roarcoffee.vn",
-  "version": "4.0.0-rc.7-production-candidate",
-  "updatedAt": "2026-12-26T12:16:00Z",
-  "milestone": "prompt16_ci_recovery_rc7",
+  "version": "4.0.0-rc.8-production-verified-candidate",
+  "updatedAt": "2026-12-28T18:22:00Z",
+  "milestone": "prompt17_rc8_final_engineering_closure",
   "productionReady": false,
   "commercialActivationLocked": true,
   "featureFlags": {
@@ -70,8 +70,8 @@
     "receivingSubdomainRecommended": "inbox.roarcoffee.vn"
   },
   "tests": {
-    "total": 69,
-    "passed": 69,
+    "total": 73,
+    "passed": 73,
     "failed": 0
   },
   "dependencyAudit": {

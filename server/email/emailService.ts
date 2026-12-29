@@ -226,7 +226,7 @@ export async function queueAndMaybeSendEmail(
   const messageId = `MSG-${crypto.randomUUID().slice(0, 12).toUpperCase()}`;
   const outboxId = `OUT-${crypto.randomUUID().slice(0, 12).toUpperCase()}`;
   const fromAddress = String(env.EMAIL_FROM || 'ROAR COFFEE <orders@mail.roarcoffee.vn>').trim();
-  const replyTo = String(input.replyTo || env.EMAIL_REPLY_TO || 'support@roarcoffee.vn').trim();
+  const replyTo = String(input.replyTo || env.EMAIL_REPLY_TO || 'support@inbox.roarcoffee.vn').trim();
   const rfcMessageId = `<${messageId.toLowerCase()}@mail.roarcoffee.vn>`;
 
   const existingThread = db.prepare('SELECT id FROM roar_email_threads WHERE id = ?').get(threadId);

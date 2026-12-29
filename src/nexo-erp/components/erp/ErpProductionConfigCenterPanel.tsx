@@ -146,9 +146,9 @@ const WIZARD_STEPS: readonly WizardStepDef[] = [
     envNames: ['AUTH_SECRET', 'ROAR_SECURITY_AUDIT_VERIFIED'],
     copyValues: [
       { label: 'Secret Scanner CLI', value: 'npm run security:scan' },
-      { label: 'Security Report', value: 'ROAR_FINAL_SECURITY_REPORT.md' },
+      { label: 'Security Report', value: 'ROAR_RC8_SECURITY_REPORT.md' },
     ],
-    ownerActionVi: 'Rà soát ROAR_FINAL_SECURITY_REPORT.md (0 Critical, 7 advisory còn lại đã giảm thiểu), xử lý lịch sử Git công khai nếu cần và ký duyệt trước khi bật cờ xác minh.',
+    ownerActionVi: 'Rà soát ROAR_RC8_SECURITY_REPORT.md (0 Critical, 7 advisory còn lại đã giảm thiểu), xử lý lịch sử Git công khai nếu cần và ký duyệt trước khi bật cờ xác minh.',
     checkKeys: ['security_verified'],
   },
   {
@@ -171,7 +171,8 @@ const WIZARD_STEPS: readonly WizardStepDef[] = [
     dashboardUrl: 'https://roarcoffee.vn',
     envNames: ['ROAR_OWNER_PRODUCTION_APPROVED'],
     copyValues: [
-      { label: 'Release Freeze Report', value: 'ROAR_RELEASE_FREEZE_REPORT.md' },
+      { label: 'RC8 Acceptance Report', value: 'ROAR_RC8_ACCEPTANCE_REPORT.md' },
+      { label: 'Blocker Register', value: 'ROAR_RC8_BLOCKER_REGISTER.md' },
       { label: 'One-Time Setup Guide', value: 'ROAR_ONE_TIME_PRODUCTION_SETUP.md' },
     ],
     ownerActionVi: 'Chủ dự án kiểm tra toàn bộ 10 bước trước đã ở trạng thái Verified và ký phê duyệt ROAR_OWNER_PRODUCTION_APPROVED=true.',
@@ -291,11 +292,14 @@ export const ErpProductionConfigCenterPanel: React.FC = () => {
         </div>
       )}
 
-      {/* 10-Step Guided Setup Wizard */}
+      {/* 12-Step Guided Setup Wizard */}
       <div className="rounded-lg border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
         <div className="mb-3 flex flex-wrap gap-1.5">
           {WIZARD_STEPS.map((st) => {
-            const stepVerified = st.checkKeys.length > 0 && st.checkKeys.every((k) => checksByKey.get(k)?.verified);
+            const stepVerified =
+              st.step === 12
+                ? Boolean(report && !report.productionActivationLocked && st.checkKeys.every((k) => checksByKey.get(k)?.verified))
+                : st.checkKeys.length > 0 && st.checkKeys.every((k) => checksByKey.get(k)?.verified);
             return (
               <button
                 key={st.step}

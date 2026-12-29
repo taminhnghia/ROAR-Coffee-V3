@@ -1,10 +1,10 @@
-# ROAR COFFEE® — ROAR DOS 4.0 (`4.0.0-rc.7-production-candidate`)
+# ROAR COFFEE® — ROAR DOS 4.0 (`4.0.0-rc.8-production-verified-candidate`)
 
 > **ROAR Coffee – Khơi bản lĩnh. Đậm chất riêng.** · *Igniting Courage. Defining Character.*
 
 Hệ sinh thái thương mại điện tử song ngữ (Tiếng Việt / English), B2B nhân xanh 27 cấu hình, POS / ERP / CRM / WMS / CMS, Loyalty, Affiliate, Journal, Coffee Lab, Gift Studio, Mini-Games, Nutrition 360, World Menu và SocialFlow.
 
-Phiên bản hiện tại: **`4.0.0-rc.7-production-candidate`** (*Ultra Prompt 16 CI Recovery & Database Integrity — Fixed PG16 integration schema & migration ledger checks, added isolated synthetic SQLite CI fixture, locked unrecognized payOS statuses during reconciliation, strengthened repo-wide artifact scanning — `productionReady: false` until live CI rerun, service verification & owner approval*). Xem `ROAR_RC7_ACCEPTANCE_REPORT.md`, `ROAR_ONE_TIME_PRODUCTION_SETUP.md`, `ROAR_FINAL_SECURITY_REPORT.md` và `ROAR_RELEASE_FREEZE_REPORT.md`.
+Phiên bản hiện tại: **`4.0.0-rc.8-production-verified-candidate`** (*Super Ultra Prompt 17 — Final Engineering Closure & Production Gate: full 001→002→003 migration readiness gate, inbox.roarcoffee.vn reply-to default preserving root MX, notification-only legacy VietQR webhook hardening, Step 12 wizard lock, full 12/12 Vercel write-path audit & residual dependency exposure report — `productionReady: false` until live CI rerun, one-time service setup & owner approval*). Xem `ROAR_RC8_ACCEPTANCE_REPORT.md`, `ROAR_RC8_BLOCKER_REGISTER.md`, `ROAR_RC8_SECURITY_REPORT.md`, `ROAR_RC8_DATABASE_REPORT.md`, `ROAR_ONE_TIME_PRODUCTION_SETUP.md`, `ROAR_PRODUCTION_LIVE_UAT.md` và `ROAR_GO_LIVE_RUNBOOK.md`.
 
 ---
 

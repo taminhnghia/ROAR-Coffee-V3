@@ -113,6 +113,7 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
       JSON.stringify({
         ok: true,
         endpoint: '/api/webhooks/vietqr',
+        mode: 'notification_only_no_ledger_mutation',
         configured: Boolean((process.env.ROAR_VIETQR_WEBHOOK_SECRET || '').trim()),
       })
     );
@@ -156,14 +157,14 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
         reference: matched.code || tx.reference,
         title:
           matched.kind === 'wallet_topup'
-            ? `[VietQR Webhook] Đã nhận CK Nạp Ví ${matched.code}`
+            ? `[VietQR Webhook Alert — Chưa đối soát sổ cái] Biến động Nạp Ví ${matched.code}`
             : matched.kind === 'order'
-              ? `[VietQR Webhook] Đã nhận CK Đơn ${matched.code}`
-              : `[VietQR Webhook] Biến động số dư ${tx.gateway}`,
-        customerName: `${tx.gateway} Auto-Reconcile`,
+              ? `[VietQR Webhook Alert — Chưa đối soát sổ cái] Biến động Đơn ${matched.code}`
+              : `[VietQR Webhook Alert] Biến động số dư ${tx.gateway}`,
+        customerName: `${tx.gateway} Alert Only (Not Settled)`,
         contact: `Mã GD NH: ${tx.reference} · ${tx.transactionDate}`,
         amountVnd: tx.amountVnd,
-        summary: `Nội dung CK: ${tx.content}`,
+        summary: `Cảnh báo tham khảo (không tự đánh dấu đã thanh toán). Nội dung CK: ${tx.content}`,
       });
       processed.push({
         reference: tx.reference,
@@ -174,9 +175,17 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
     }
 
     res.statusCode = 200;
-    res.end(JSON.stringify({ ok: true, received: txs.length, processed }));
-  } catch {
-    res.statusCode = 400;
-    res.end(JSON.stringify({ ok: false, error: 'Invalid webhook payload' }));
+    res.end(
+      JSON.stringify({
+        ok: true,
+        mode: 'notification_only_no_ledger_mutation',
+        received: txs.length,
+        processed,
+      })
+    );
+  } catch (err) {
+    const isTooLarge = err instanceof Error && err.message === 'Payload too large';
+    res.statusCode = isTooLarge ? 413 : 400;
+    res.end(JSON.stringify({ ok: false, error: isTooLarge ? 'Payload too large' : 'Invalid webhook payload' }));
   }
 }

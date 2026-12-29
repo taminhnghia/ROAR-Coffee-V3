@@ -1,6 +1,6 @@
 # ROAR DOS 4.0 — One-Time Production Setup Guide
 
-**Version:** `4.0.0-rc.7-production-candidate`  
+**Version:** `4.0.0-rc.8-production-verified-candidate`  
 **Production Domain:** `https://roarcoffee.vn`  
 **Repository:** `https://github.com/taminhnghia/ROAR-Coffee-V3.git`  
 **Principle:** *Code First → Services Last → One-Time Setup → Go Live*

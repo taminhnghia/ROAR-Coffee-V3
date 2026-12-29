@@ -11,7 +11,7 @@ import { checkProhibitedArtifactPath, runSensitiveDataScan } from '../scripts/ro
 
 const ROOT = process.cwd();
 
-test('Prompt 16 Release Sync: version is 4.0.0-rc.7-production-candidate and commercial activation stays locked', () => {
+test('Prompt 16 Release Sync: version is 4.0.0-rc.8-production-verified-candidate and commercial activation stays locked', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')) as {
     version: string;
     scripts?: Record<string, string>;
@@ -22,9 +22,9 @@ test('Prompt 16 Release Sync: version is 4.0.0-rc.7-production-candidate and com
     commercialActivationLocked: boolean;
     database: { livePostgresExecuted: boolean };
   };
-  assert.equal(pkg.version, '4.0.0-rc.7-production-candidate');
-  assert.equal(APP_VERSION, '4.0.0-rc.7-production-candidate');
-  assert.equal(status.version, '4.0.0-rc.7-production-candidate');
+  assert.equal(pkg.version, '4.0.0-rc.8-production-verified-candidate');
+  assert.equal(APP_VERSION, '4.0.0-rc.8-production-verified-candidate');
+  assert.equal(status.version, '4.0.0-rc.8-production-verified-candidate');
   assert.equal(status.productionReady, false);
   assert.equal(status.commercialActivationLocked, true);
   assert.equal(status.database.livePostgresExecuted, false);
