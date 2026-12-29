@@ -137,9 +137,9 @@ export const PUBLIC_SNAPSHOT_FIELD_ALLOWLIST: Record<string, readonly string[]> 
     'cta_label_vi', 'cta_label_en', 'cta_url', 'sections_json', 'updated_at',
   ],
   journal_articles: [
-    'id', 'slug', 'category', 'tags_json', 'title_vi', 'title_en', 'excerpt_vi', 'excerpt_en',
+    'id', 'slug', 'category', 'series', 'tags_json', 'title_vi', 'title_en', 'excerpt_vi', 'excerpt_en',
     'content_vi', 'content_en', 'author', 'read_minutes', 'image_key', 'gallery_json',
-    'chart_type', 'published', 'published_at', 'cms_edited',
+    'chart_type', 'source_url', 'source_label', 'published', 'published_at', 'updated_at',
   ],
   brewing_handbook_articles: [
     'id', 'slug', 'topic', 'topic_vi', 'topic_en', 'title_vi', 'title_en',
@@ -229,7 +229,12 @@ export function sanitizeSnapshotForPublic(snapshot: RoarCmsSnapshot): RoarCmsSna
       coffee_origins: pickAllowedFields(snapshot.tables.coffee_origins, PUBLIC_SNAPSHOT_FIELD_ALLOWLIST.coffee_origins),
       personalities: pickAllowedFields(snapshot.tables.personalities, PUBLIC_SNAPSHOT_FIELD_ALLOWLIST.personalities),
       cms_pages: pickAllowedFields(snapshot.tables.cms_pages, PUBLIC_SNAPSHOT_FIELD_ALLOWLIST.cms_pages),
-      journal_articles: pickAllowedFields(snapshot.tables.journal_articles, PUBLIC_SNAPSHOT_FIELD_ALLOWLIST.journal_articles),
+      journal_articles: pickAllowedFields(
+        Array.isArray(snapshot.tables.journal_articles)
+          ? snapshot.tables.journal_articles.filter((row: any) => Number(row?.published ?? 1) === 1)
+          : [],
+        PUBLIC_SNAPSHOT_FIELD_ALLOWLIST.journal_articles
+      ),
       brewing_handbook_articles: pickAllowedFields(snapshot.tables.brewing_handbook_articles, PUBLIC_SNAPSHOT_FIELD_ALLOWLIST.brewing_handbook_articles),
       promotions: pickAllowedFields(snapshot.tables.promotions, PUBLIC_SNAPSHOT_FIELD_ALLOWLIST.promotions),
       membership_tiers: pickAllowedFields(snapshot.tables.membership_tiers, PUBLIC_SNAPSHOT_FIELD_ALLOWLIST.membership_tiers),

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
+import path from 'node:path';
 import Database from 'better-sqlite3';
 
 import {
@@ -108,7 +109,7 @@ test('RC2 B02/B03 PIM Accuracy: removes commercial fallbacks and reconciles real
   assert.equal(inferPimFamily({ slug: 'mystery-sku', category: 'other' as any }), 'unclassified');
 
   // Reconcile against real SQLite catalog (read-only)
-  const db = new Database('data/roar_coffee.db', { readonly: true });
+  const db = new Database(path.resolve(process.env.ROAR_DATA_DIR || 'data', 'roar_coffee.db'), { readonly: true });
   const rows = db
     .prepare('SELECT id, sku, slug, name_vi, name_en, category, status, price_vnd, price_usd, origin_region, screen_size, image_key, roast_profile_vi FROM products')
     .all() as any[];

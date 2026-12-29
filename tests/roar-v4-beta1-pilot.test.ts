@@ -23,7 +23,7 @@ import { registerAlpha3StableRoutes } from '../server/services/registerAlpha3Sta
 test('Beta 1 Pilot: full isolated 22-step coffee business lifecycle E2E', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'roar-beta1-pilot-'));
   const dbPath = path.join(dir, 'roar_coffee.pilot.db');
-  fs.copyFileSync(path.resolve('data/roar_coffee.db'), dbPath);
+  fs.copyFileSync(path.resolve(process.env.ROAR_DATA_DIR || 'data', 'roar_coffee.db'), dbPath);
   const db = new Database(dbPath);
   ensureAlpha3StableTables(db);
 

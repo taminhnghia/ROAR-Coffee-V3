@@ -41,6 +41,17 @@
       "destination": "/api/og?path=/journal/:slug"
     },
     {
+      "source": "/ban-tin-thi-truong/:slug",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*(facebookexternalhit|Facebot|Zalo|zalo|Twitterbot|LinkedInBot|TelegramBot|Slackbot|WhatsApp|Discordbot|Pinterest|Embedly|SkypeUriPreview).*"
+        }
+      ],
+      "destination": "/api/og?path=/ban-tin-thi-truong/:slug"
+    },
+    {
       "source": "/api/system/operating-mode",
       "destination": "/api/health?view=operating-mode"
     },

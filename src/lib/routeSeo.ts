@@ -380,6 +380,14 @@ const STATIC_ROUTE_SEO: Record<string, RouteSeoMeta> = {
     descEn:
       'Editorial dispatches on Vietnamese coffee culture, Robusta & Arabica sensory profiles, roasting craft and F&B insights.',
   },
+  '/ban-tin-thi-truong': {
+    titleVi: 'Bản Tin Thị Trường Cà Phê & ROAR Journey | ROAR COFFEE®',
+    titleEn: 'Coffee Market Bulletin & ROAR Journey | ROAR COFFEE®',
+    descVi:
+      'Tổng hợp bản tin thị trường cà phê trong nước & quốc tế, phân tích mùa vụ Tây Nguyên và nhật ký ROAR Journey từ tòa soạn ROAR COFFEE®.',
+    descEn:
+      'Curated Vietnam & global coffee market dispatches, Central Highlands harvest notes, and ROAR Journey stories from ROAR COFFEE®.',
+  },
   '/promotions': {
     titleVi: 'Ưu Đãi & Mã Giảm Giá Thành Viên ROAR CLUB | ROAR COFFEE®',
     titleEn: 'Promotions & ROAR CLUB Member Vouchers | ROAR COFFEE®',
@@ -1702,6 +1710,14 @@ function syncBreadcrumbJsonLd(origin: string, cleanPath: string, title: string, 
       position: 2,
       name: lang === 'en' ? 'Journal' : 'Tạp chí',
       item: lang === 'en' ? `${origin}/en/journal` : `${origin}/journal`,
+    });
+    items.push({ '@type': 'ListItem', position: 3, name: cleanLabel, item: currentUrl });
+  } else if (cleanPath.startsWith('/ban-tin-thi-truong/')) {
+    items.push({
+      '@type': 'ListItem',
+      position: 2,
+      name: lang === 'en' ? 'Market Bulletin' : 'Bản tin thị trường',
+      item: lang === 'en' ? `${origin}/en/ban-tin-thi-truong` : `${origin}/ban-tin-thi-truong`,
     });
     items.push({ '@type': 'ListItem', position: 3, name: cleanLabel, item: currentUrl });
   } else if (cleanPath.startsWith('/play/')) {

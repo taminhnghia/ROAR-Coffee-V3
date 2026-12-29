@@ -27,14 +27,15 @@
 |---|---|---|
 | TypeScript (`npm run lint` / `tsc --noEmit`) | **Verified (0 errors)** | Executed locally |
 | Production Build (`npm run build` / `vite build`) | **Verified** | Executed locally |
-| Automated Test Suite (`npm test`) | **Verified (73/73)** | All 69 prior tests preserved + 4 new RC8 closure tests |
-| Isolated Synthetic CI Pipeline | **Verified** | Temp `ROAR_DATA_DIR`: `db:ci-fixture`, `db:validate`, `db:reconcile`, `pg:validate`, `pg:migrate`; `public/roar-snapshot.json` untouched |
-| Repo-Wide Secret & Artifact Scan (`npm run security:scan`) | **Verified (0 findings)** | Blocks DB/export/key/env files repo-wide and enforces public snapshot allowlist |
+| Automated Test Suite (`npm test`) | **Verified (77/77)** | All 73 prior tests (6 CI DB-path fixes) + 4 new Market Bulletin tests; 0 failed / 0 skipped |
+| Isolated Synthetic CI Pipeline | **Verified** | Temp `ROAR_DATA_DIR` (`$GITHUB_ENV`): `db:ci-fixture` (200+ tables via route registrars), `db:validate`, `db:reconcile`; `public/roar-snapshot.json` untouched |
+| Repo-Wide Secret & Artifact Scan (`npm run security:scan`) | **Verified (0 findings)** | 966 files scanned; blocks DB/export/key/env files repo-wide and enforces public snapshot allowlist (`cms_edited` stripped from public `journal_articles`) |
 | Vercel Function Budget & Lockfile | **Verified** | **12 / 12** `api/**/*.ts` files, sole lockfile `bun.lock`, zero SQLite/fs writes in `api/` |
+| Market Bulletin (`/ban-tin-thi-truong`, `/:slug`) | **Verified (local)** | Bilingual VI/EN pages reusing `journal_articles`, `series` filtering, idempotent draft import (`POST /api/admin/journal/import`), `draft → qc_pending → published` workflow, OG/NewsArticle via `/api/og` |
 | Dependency Audit (`bun audit`) | **0 Critical / 7 Residual** | 2 high (`@grpc/grpc-js@1.9.16`, `unzipper@0.10.14`), 4 mod, 1 low — see `ROAR_RC8_SECURITY_REPORT.md` |
-| Dev Server Live Route Checks (`127.0.0.1:3000`) | **Verified** | `/api/health` 200, `/api/production/status` 200 locked, protected routes 401 |
-| GitHub Actions `verify` Job | **NOT VERIFIED** | No `.git` metadata in container; push RC8 and record fresh run ID & SHA |
-| GitHub Actions `postgres-integration` (PG 16) | **NOT VERIFIED** | No `psql`/`postgres`/`docker`/`TEST_PG_URL` in container (`livePostgresExecuted: false`) |
+| Dev Server Live Route Checks (`127.0.0.1:3000`) | **Verified** | `/api/health` 200, `/api/production/status` 200 locked, `/api/journal` 200, `/api/admin/journal/import` 401, `/ban-tin-thi-truong` 200 |
+| GitHub Actions `verify` Job (`162201244470` / run `52434265242`) | **Fixed locally / NOT VERIFIED on GitHub** | Previous run failed 67/73 due to hardcoded `data/roar_coffee.db`; no `.git` metadata in container — push to confirm green rerun |
+| GitHub Actions `postgres-integration` (`162201244798` / run `52434265242`) | **SUCCESS (prior run cited)** | PG 16 job passed in run `52434265242`; local container has no `psql`/`docker`/`TEST_PG_URL` (`livePostgresExecuted: false`) |
 | Vercel Production Deploy & Plan Check | **NOT VERIFIED** | Owner must confirm deployed build and Hobby vs Pro commercial eligibility |
 | Supabase PostgreSQL + Private Storage | **NOT VERIFIED** | Pending one-time owner provisioning |
 | Firebase Auth Live RS256 on `roarcoffee.vn` | **NOT VERIFIED** | Pending authorized domain + live token acceptance |

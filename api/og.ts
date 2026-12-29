@@ -162,6 +162,12 @@ const STATIC_ROUTE_META: Record<string, { title: string; description: string; sc
       'Cập nhật nhanh giá cà phê nhân xô Đắk Lắk, Lâm Đồng, Gia Lai, Đắk Nông cùng sàn London Robusta & New York Arabica trực quan theo ngày.',
     schemaType: 'WebApplication',
   },
+  '/ban-tin-thi-truong': {
+    title: 'Bản Tin Thị Trường Cà Phê & ROAR Journey | ROAR COFFEE®',
+    description:
+      'Tổng hợp bản tin thị trường cà phê trong nước & quốc tế, phân tích mùa vụ Tây Nguyên và nhật ký ROAR Journey từ tòa soạn ROAR COFFEE®.',
+    schemaType: 'CollectionPage',
+  },
   '/lich-nhac-giong-noi': {
     title: 'Lịch Nhắc Giọng Nói & Âm Lịch Việt Nam Thông Minh | ROAR COFFEE®',
     description:
@@ -539,13 +545,14 @@ function buildRouteMeta(reqPath: string): RouteMeta {
     }
   }
 
-  // 2. Dynamic Journal article: /journal/:slug
-  const journalMatch = cleanPath.match(/^\/journal\/([^/]+)$/);
+  // 2. Dynamic Journal article: /journal/:slug & Market Bulletin: /ban-tin-thi-truong/:slug
+  const journalMatch = cleanPath.match(/^\/(journal|ban-tin-thi-truong)\/([^/]+)$/);
   if (journalMatch) {
-    const slug = decodeURIComponent(journalMatch[1]);
+    const isBulletin = journalMatch[1] === 'ban-tin-thi-truong';
+    const slug = decodeURIComponent(journalMatch[2]);
     const article = snapshot.articles.find((a) => a.slug === slug);
     if (article) {
-      const title = article.title_vi || article.title_en || 'Tạp chí Cà phê ROAR COFFEE®';
+      const title = article.title_vi || article.title_en || (isBulletin ? 'Bản Tin Thị Trường ROAR COFFEE®' : 'Tạp chí Cà phê ROAR COFFEE®');
       const description = (article.excerpt_vi || 'Kiến thức cà phê chuyên sâu từ đội ngũ rang xay ROAR COFFEE® Vietnam.')
         .replace(/\s+/g, ' ')
         .trim()
@@ -559,7 +566,7 @@ function buildRouteMeta(reqPath: string): RouteMeta {
         extraMetaTags.push(`<meta property="article:author" content="${escapeHtml(article.author)}" />`);
       }
       return {
-        title: `${title} | ${SITE_NAME} Journal`,
+        title: `${title} | ${SITE_NAME} ${isBulletin ? 'Market Bulletin' : 'Journal'}`,
         description,
         image,
         type: 'article',
@@ -567,7 +574,7 @@ function buildRouteMeta(reqPath: string): RouteMeta {
         extraMetaTags,
         jsonLd: {
           '@context': 'https://schema.org',
-          '@type': 'Article',
+          '@type': isBulletin ? 'NewsArticle' : 'Article',
           headline: title,
           description,
           image: [image],

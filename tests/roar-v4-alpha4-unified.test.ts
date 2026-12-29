@@ -31,7 +31,7 @@ import {
 function cloneDb(): { dir: string; dbPath: string; db: Database.Database } {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'roar-alpha4-unified-'));
   const dbPath = path.join(dir, 'roar_coffee.test.db');
-  fs.copyFileSync(path.resolve('data/roar_coffee.db'), dbPath);
+  fs.copyFileSync(path.resolve(process.env.ROAR_DATA_DIR || 'data', 'roar_coffee.db'), dbPath);
   const db = new Database(dbPath);
   ensureAlpha3StableTables(db);
   return { dir, dbPath, db };

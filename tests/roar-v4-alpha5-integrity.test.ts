@@ -17,7 +17,7 @@ import { registerAlpha3StableRoutes } from '../server/services/registerAlpha3Sta
 function cloneDb() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'roar-alpha5-integrity-'));
   const dbPath = path.join(dir, 'roar_coffee.test.db');
-  fs.copyFileSync(path.resolve('data/roar_coffee.db'), dbPath);
+  fs.copyFileSync(path.resolve(process.env.ROAR_DATA_DIR || 'data', 'roar_coffee.db'), dbPath);
   const db = new Database(dbPath);
   ensureAlpha3StableTables(db);
   return { dir, dbPath, db };

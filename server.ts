@@ -5835,6 +5835,26 @@ function parseJournalGalleryJson(raw: unknown): Array<{ imageKey: string; captio
   }
 }
 
+function isSafeHttpSourceUrl(raw: unknown): string {
+  const s = String(raw || '').trim();
+  if (!s) return '';
+  try {
+    const u = new URL(s);
+    if (u.protocol === 'https:' || u.protocol === 'http:') return u.toString().slice(0, 600);
+  } catch {
+    return '';
+  }
+  return '';
+}
+
+const JOURNAL_WORKFLOW_STATES = new Set(['draft', 'qc_pending', 'published', 'archived']);
+const JOURNAL_WORKFLOW_TRANSITIONS: Record<string, Set<string>> = {
+  draft: new Set(['qc_pending', 'archived']),
+  qc_pending: new Set(['draft', 'published', 'archived']),
+  published: new Set(['archived', 'draft']),
+  archived: new Set(['draft']),
+};
+
 function mapJournalRow(a: any) {
   let tags: string[] = [];
   try {
@@ -5842,22 +5862,42 @@ function mapJournalRow(a: any) {
   } catch {
     tags = [];
   }
+  const published = Number(a.published ?? 1);
+  const rawWorkflow = String(a.workflow_status || '').trim().toLowerCase();
+  const workflow_status = JOURNAL_WORKFLOW_STATES.has(rawWorkflow)
+    ? rawWorkflow
+    : published === 1
+      ? 'published'
+      : 'draft';
   return {
     ...a,
     tags,
     gallery: parseJournalGalleryJson(a.gallery_json),
     chart_type: String(a.chart_type || ''),
     cms_edited: Number(a.cms_edited || 0),
+    published,
+    series: String(a.series || ''),
+    workflow_status,
+    source_url: String(a.source_url || ''),
+    source_label: String(a.source_label || ''),
+    import_hash: String(a.import_hash || ''),
+    qc_note: String(a.qc_note || ''),
+    qc_checked_by: String(a.qc_checked_by || ''),
+    updated_at: String(a.updated_at || ''),
   };
 }
 
 app.get('/api/journal', (req, res) => {
-  const { category, search } = req.query;
+  const { category, series, search } = req.query;
   let sql = 'SELECT * FROM journal_articles WHERE published = 1';
   const params: any[] = [];
   if (category && category !== 'all') {
     sql += ' AND category = ?';
     params.push(category);
+  }
+  if (series && series !== 'all') {
+    sql += ' AND LOWER(series) = LOWER(?)';
+    params.push(String(series).trim());
   }
   if (search) {
     const q = `%${String(search).trim().toLowerCase()}%`;
@@ -8996,15 +9036,32 @@ app.post('/api/admin/journal', requirePermission('posts'), (req: AuthedRequest, 
   const safeCover = isSafeImageKeyOrUrl(b.image_key) || 'hero_roar_coffee';
   const safeGallery = parseJournalGalleryJson(b.gallery);
   const safeChartType = String(b.chart_type || '').trim().slice(0, 60);
+  const safeSeries = String(b.series || '').trim().slice(0, 80);
+  const safeSourceUrl = isSafeHttpSourceUrl(b.source_url);
+  const safeSourceLabel = String(b.source_label || '').trim().slice(0, 120);
+  const rawWorkflow = String(b.workflow_status || '').trim().toLowerCase();
+  const isPublished = rawWorkflow
+    ? rawWorkflow === 'published'
+    : !(b.published === 0 || b.published === false);
+  const workflowStatus = JOURNAL_WORKFLOW_STATES.has(rawWorkflow)
+    ? rawWorkflow
+    : isPublished
+      ? 'published'
+      : 'draft';
 
   const resInsert = db
     .prepare(`
-      INSERT INTO journal_articles (slug, category, tags_json, title_vi, title_en, excerpt_vi, excerpt_en, content_vi, content_en, author, read_minutes, image_key, gallery_json, chart_type, cms_edited, published)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
+      INSERT INTO journal_articles (
+        slug, category, series, tags_json, title_vi, title_en, excerpt_vi, excerpt_en,
+        content_vi, content_en, author, read_minutes, image_key, gallery_json, chart_type,
+        source_url, source_label, workflow_status, qc_note, cms_edited, published, updated_at
+      )
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, datetime('now'))
     `)
     .run(
       slug,
       String(b.category).trim().slice(0, 80),
+      safeSeries,
       JSON.stringify(Array.isArray(b.tags) ? b.tags.map((s: unknown) => String(s).trim()).filter(Boolean).slice(0, 20) : []),
       String(b.title_vi).trim(),
       String(b.title_en || b.title_vi).trim(),
@@ -9017,12 +9074,208 @@ app.post('/api/admin/journal', requirePermission('posts'), (req: AuthedRequest, 
       safeCover,
       JSON.stringify(safeGallery),
       safeChartType,
-      b.published === 0 || b.published === false ? 0 : 1
+      safeSourceUrl,
+      safeSourceLabel,
+      workflowStatus,
+      String(b.qc_note || '').trim().slice(0, 500),
+      isPublished ? 1 : 0
     );
   const newId = Number(resInsert.lastInsertRowid);
-  logAudit(req.authUser!.userId, req.authUser!.email, 'CREATE_ARTICLE', 'journal_article', newId, { slug });
+  logAudit(req.authUser!.userId, req.authUser!.email, 'CREATE_ARTICLE', 'journal_article', newId, {
+    slug,
+    series: safeSeries,
+    workflow_status: workflowStatus,
+  });
   scheduleSnapshotSync(db);
-  res.status(201).json({ ok: true, id: newId, slug });
+  res.status(201).json({ ok: true, id: newId, slug, workflow_status: workflowStatus });
+});
+
+app.post('/api/admin/journal/import', requirePermission('posts'), (req: AuthedRequest, res) => {
+  const b = req.body || {};
+  const rawItems = Array.isArray(b.articles) ? b.articles : [];
+  if (rawItems.length === 0 || rawItems.length > 100) {
+    res.status(400).json({ error: 'Vui lòng cung cấp danh sách từ 1 đến 100 bài viết để nhập.' });
+    return;
+  }
+  const overwriteCmsEdited = b.overwriteCmsEdited === true;
+  let inserted = 0;
+  let updated = 0;
+  let skipped = 0;
+  const items: Array<{ slug: string; action: string; id?: number; workflow_status?: string }> = [];
+
+  const runImport = db.transaction(() => {
+    for (const raw of rawItems) {
+      if (!raw || typeof raw !== 'object') {
+        skipped += 1;
+        items.push({ slug: '(invalid)', action: 'skipped_invalid' });
+        continue;
+      }
+      const titleVi = String(raw.title_vi || '').trim();
+      const category = String(raw.category || 'market-news').trim().slice(0, 80);
+      const slug = toSafeSlug(raw.slug || titleVi);
+      if (!titleVi || !slug) {
+        skipped += 1;
+        items.push({ slug: slug || '(empty)', action: 'skipped_missing_fields' });
+        continue;
+      }
+      const safeCover = isSafeImageKeyOrUrl(raw.image_key) || 'hero_roar_coffee';
+      const safeGallery = parseJournalGalleryJson(raw.gallery);
+      const safeChartType = String(raw.chart_type || '').trim().slice(0, 60);
+      const safeSeries = String(raw.series || 'Market News').trim().slice(0, 80);
+      const safeSourceUrl = isSafeHttpSourceUrl(raw.source_url);
+      const safeSourceLabel = String(raw.source_label || '').trim().slice(0, 120);
+      const tags = Array.isArray(raw.tags)
+        ? raw.tags.map((s: unknown) => String(s).trim()).filter(Boolean).slice(0, 20)
+        : [];
+      const payloadForHash = JSON.stringify({
+        slug,
+        category,
+        series: safeSeries,
+        tags,
+        title_vi: titleVi,
+        title_en: String(raw.title_en || titleVi).trim(),
+        excerpt_vi: String(raw.excerpt_vi || ''),
+        excerpt_en: String(raw.excerpt_en || raw.excerpt_vi || ''),
+        content_vi: String(raw.content_vi || ''),
+        content_en: String(raw.content_en || raw.content_vi || ''),
+        author: String(raw.author || 'Ban Biên Tập ROAR COFFEE').trim().slice(0, 120),
+        read_minutes: Math.max(1, Math.min(60, Number(raw.read_minutes || 4) || 4)),
+        image_key: safeCover,
+        gallery: safeGallery,
+        chart_type: safeChartType,
+        source_url: safeSourceUrl,
+        source_label: safeSourceLabel,
+      });
+      const importHash = crypto.createHash('sha256').update(payloadForHash).digest('hex');
+
+      const existing = db.prepare('SELECT id, import_hash, cms_edited, workflow_status FROM journal_articles WHERE slug = ?').get(slug) as
+        | { id: number; import_hash: string; cms_edited: number; workflow_status: string }
+        | undefined;
+      if (!existing) {
+        // Imported articles ALWAYS land in draft (published=0) pending QC review.
+        const ins = db
+          .prepare(
+            `INSERT INTO journal_articles (
+              slug, category, series, tags_json, title_vi, title_en, excerpt_vi, excerpt_en,
+              content_vi, content_en, author, read_minutes, image_key, gallery_json, chart_type,
+              source_url, source_label, import_hash, workflow_status, cms_edited, published, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'draft', 0, 0, datetime('now'))`
+          )
+          .run(
+            slug,
+            category,
+            safeSeries,
+            JSON.stringify(tags),
+            titleVi,
+            String(raw.title_en || titleVi).trim(),
+            String(raw.excerpt_vi || ''),
+            String(raw.excerpt_en || raw.excerpt_vi || ''),
+            String(raw.content_vi || ''),
+            String(raw.content_en || raw.content_vi || ''),
+            String(raw.author || 'Ban Biên Tập ROAR COFFEE').trim().slice(0, 120),
+            Math.max(1, Math.min(60, Number(raw.read_minutes || 4) || 4)),
+            safeCover,
+            JSON.stringify(safeGallery),
+            safeChartType,
+            safeSourceUrl,
+            safeSourceLabel,
+            importHash
+          );
+        inserted += 1;
+        items.push({ slug, action: 'inserted_draft', id: Number(ins.lastInsertRowid), workflow_status: 'draft' });
+      } else if (existing.import_hash === importHash) {
+        skipped += 1;
+        items.push({ slug, action: 'skipped_unchanged', id: existing.id, workflow_status: existing.workflow_status });
+      } else if (Number(existing.cms_edited || 0) === 1 && !overwriteCmsEdited) {
+        skipped += 1;
+        items.push({ slug, action: 'skipped_cms_edited', id: existing.id, workflow_status: existing.workflow_status });
+      } else {
+        db.prepare(
+          `UPDATE journal_articles SET
+            category = ?, series = ?, tags_json = ?, title_vi = ?, title_en = ?,
+            excerpt_vi = ?, excerpt_en = ?, content_vi = ?, content_en = ?, author = ?,
+            read_minutes = ?, image_key = ?, gallery_json = ?, chart_type = ?,
+            source_url = ?, source_label = ?, import_hash = ?, updated_at = datetime('now')
+           WHERE id = ?`
+        ).run(
+          category,
+          safeSeries,
+          JSON.stringify(tags),
+          titleVi,
+          String(raw.title_en || titleVi).trim(),
+          String(raw.excerpt_vi || ''),
+          String(raw.excerpt_en || raw.excerpt_vi || ''),
+          String(raw.content_vi || ''),
+          String(raw.content_en || raw.content_vi || ''),
+          String(raw.author || 'Ban Biên Tập ROAR COFFEE').trim().slice(0, 120),
+          Math.max(1, Math.min(60, Number(raw.read_minutes || 4) || 4)),
+          safeCover,
+          JSON.stringify(safeGallery),
+          safeChartType,
+          safeSourceUrl,
+          safeSourceLabel,
+          importHash,
+          existing.id
+        );
+        updated += 1;
+        items.push({ slug, action: 'updated', id: existing.id, workflow_status: existing.workflow_status });
+      }
+    }
+  });
+  runImport();
+  logAudit(req.authUser!.userId, req.authUser!.email, 'IMPORT_ARTICLES', 'journal_article', 0, {
+    inserted,
+    updated,
+    skipped,
+  });
+  scheduleSnapshotSync(db);
+  res.json({ ok: true, inserted, updated, skipped, items });
+});
+
+app.post('/api/admin/journal/:id/workflow', requirePermission('posts'), (req: AuthedRequest, res) => {
+  const id = Number(req.params.id);
+  const existing = db.prepare('SELECT * FROM journal_articles WHERE id = ?').get(id) as any;
+  if (!existing) {
+    res.status(404).json({ error: 'Không tìm thấy bài viết' });
+    return;
+  }
+  const target = String(req.body?.targetStatus || '').trim().toLowerCase();
+  if (!JOURNAL_WORKFLOW_STATES.has(target)) {
+    res.status(400).json({ error: 'Trạng thái không hợp lệ. Chỉ chấp nhận draft, qc_pending, published, archived.' });
+    return;
+  }
+  const current = JOURNAL_WORKFLOW_STATES.has(String(existing.workflow_status || '').toLowerCase())
+    ? String(existing.workflow_status).toLowerCase()
+    : Number(existing.published) === 1
+      ? 'published'
+      : 'draft';
+  if (current === target) {
+    res.json({ ok: true, id, workflow_status: current, published: Number(existing.published), unchanged: true });
+    return;
+  }
+  if (!JOURNAL_WORKFLOW_TRANSITIONS[current]?.has(target)) {
+    res.status(409).json({
+      error: `Không thể chuyển trực tiếp từ "${current}" sang "${target}". Quy trình chuẩn: draft -> qc_pending -> published.`,
+      currentStatus: current,
+      targetStatus: target,
+    });
+    return;
+  }
+  const qcNote = String(req.body?.qc_note || '').trim().slice(0, 500);
+  const nextPublished = target === 'published' ? 1 : 0;
+  const qcCheckedBy = target === 'published' || target === 'qc_pending' ? req.authUser!.email : existing.qc_checked_by || '';
+  db.prepare(
+    `UPDATE journal_articles SET
+      workflow_status = ?, published = ?, qc_note = ?, qc_checked_by = ?, cms_edited = 1, updated_at = datetime('now')
+     WHERE id = ?`
+  ).run(target, nextPublished, qcNote || existing.qc_note || '', qcCheckedBy, id);
+  logAudit(req.authUser!.userId, req.authUser!.email, 'WORKFLOW_ARTICLE', 'journal_article', id, {
+    slug: existing.slug,
+    from: current,
+    to: target,
+  });
+  scheduleSnapshotSync(db);
+  res.json({ ok: true, id, previousStatus: current, workflow_status: target, published: nextPublished });
 });
 
 app.patch('/api/admin/journal/:id', requirePermission('posts'), (req: AuthedRequest, res) => {
@@ -9046,17 +9299,44 @@ app.patch('/api/admin/journal/:id', requirePermission('posts'), (req: AuthedRequ
     b.gallery !== undefined ? JSON.stringify(parseJournalGalleryJson(b.gallery)) : existing.gallery_json || '[]';
   const nextChartType =
     b.chart_type !== undefined ? String(b.chart_type || '').trim().slice(0, 60) : existing.chart_type || '';
+  const nextSeries = b.series !== undefined ? String(b.series || '').trim().slice(0, 80) : existing.series || '';
+  const nextSourceUrl = b.source_url !== undefined ? isSafeHttpSourceUrl(b.source_url) : existing.source_url || '';
+  const nextSourceLabel =
+    b.source_label !== undefined ? String(b.source_label || '').trim().slice(0, 120) : existing.source_label || '';
+  const nextQcNote = b.qc_note !== undefined ? String(b.qc_note || '').trim().slice(0, 500) : existing.qc_note || '';
+  const rawWorkflow = b.workflow_status !== undefined ? String(b.workflow_status || '').trim().toLowerCase() : '';
+  const nextPublished =
+    rawWorkflow && JOURNAL_WORKFLOW_STATES.has(rawWorkflow)
+      ? rawWorkflow === 'published'
+        ? 1
+        : 0
+      : b.published !== undefined
+        ? b.published
+          ? 1
+          : 0
+        : existing.published;
+  const nextWorkflow =
+    rawWorkflow && JOURNAL_WORKFLOW_STATES.has(rawWorkflow)
+      ? rawWorkflow
+      : b.published !== undefined
+        ? b.published
+          ? 'published'
+          : 'draft'
+        : existing.workflow_status || (nextPublished === 1 ? 'published' : 'draft');
 
   db.prepare(`
     UPDATE journal_articles SET
-      slug = ?, category = ?, tags_json = ?,
+      slug = ?, category = ?, series = ?, tags_json = ?,
       title_vi = ?, title_en = ?, excerpt_vi = ?, excerpt_en = ?,
       content_vi = ?, content_en = ?, author = ?, read_minutes = ?,
-      image_key = ?, gallery_json = ?, chart_type = ?, cms_edited = 1, published = ?
+      image_key = ?, gallery_json = ?, chart_type = ?,
+      source_url = ?, source_label = ?, workflow_status = ?, qc_note = ?,
+      cms_edited = 1, published = ?, updated_at = datetime('now')
     WHERE id = ?
   `).run(
     nextSlug,
     b.category !== undefined ? String(b.category).trim().slice(0, 80) : existing.category,
+    nextSeries,
     b.tags !== undefined
       ? JSON.stringify(Array.isArray(b.tags) ? b.tags.map((s: unknown) => String(s).trim()).filter(Boolean).slice(0, 20) : [])
       : existing.tags_json,
@@ -9071,12 +9351,19 @@ app.patch('/api/admin/journal/:id', requirePermission('posts'), (req: AuthedRequ
     nextImageKey,
     nextGalleryJson,
     nextChartType,
-    b.published !== undefined ? (b.published ? 1 : 0) : existing.published,
+    nextSourceUrl,
+    nextSourceLabel,
+    nextWorkflow,
+    nextQcNote,
+    nextPublished,
     id
   );
-  logAudit(req.authUser!.userId, req.authUser!.email, 'UPDATE_ARTICLE', 'journal_article', id, { slug: nextSlug });
+  logAudit(req.authUser!.userId, req.authUser!.email, 'UPDATE_ARTICLE', 'journal_article', id, {
+    slug: nextSlug,
+    workflow_status: nextWorkflow,
+  });
   scheduleSnapshotSync(db);
-  res.json({ ok: true });
+  res.json({ ok: true, workflow_status: nextWorkflow, published: nextPublished });
 });
 
 app.delete('/api/admin/journal/:id', requirePermission('posts'), (req: AuthedRequest, res) => {

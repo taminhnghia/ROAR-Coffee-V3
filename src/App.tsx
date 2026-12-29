@@ -57,6 +57,8 @@ const RoarGiftHubPage = lazyNamedWithRetry(() => import('./pages/RoarGiftHubPage
 const GreenCoffeePage = lazyNamedWithRetry(() => import('./pages/GreenCoffeePage'), 'GreenCoffeePage');
 const JournalArticlePage = lazyNamedWithRetry(() => import('./pages/JournalPromotionsPages'), 'JournalArticlePage');
 const JournalPage = lazyNamedWithRetry(() => import('./pages/JournalPromotionsPages'), 'JournalPage');
+const MarketBulletinPage = lazyNamedWithRetry(() => import('./pages/MarketBulletinPage'), 'MarketBulletinPage');
+const MarketBulletinDetailPage = lazyNamedWithRetry(() => import('./pages/MarketBulletinPage'), 'MarketBulletinDetailPage');
 const PromotionsPage = lazyNamedWithRetry(() => import('./pages/JournalPromotionsPages'), 'PromotionsPage');
 const MarketPricesPage = lazyNamedWithRetry(() => import('./pages/MarketPricesPage'), 'MarketPricesPage');
 const PersonalitiesPage = lazyNamedWithRetry(() => import('./pages/PersonalitiesPage'), 'PersonalitiesPage');
@@ -622,6 +624,8 @@ function renderPublicRoutes() {
     <Route path="market-prices" element={<MarketPricesPage />} />
     <Route path="journal" element={<JournalPage />} />
     <Route path="journal/:slug" element={<JournalArticlePage />} />
+    <Route path="ban-tin-thi-truong" element={<MarketBulletinPage />} />
+    <Route path="ban-tin-thi-truong/:slug" element={<MarketBulletinDetailPage />} />
     <Route path="cart" element={<CartPage />} />
     <Route path="checkout" element={<CheckoutPage />} />
     <Route path="orders/track" element={<OrderTrackPage />} />

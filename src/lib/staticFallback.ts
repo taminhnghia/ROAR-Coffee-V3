@@ -887,6 +887,7 @@ function mergeJournalLists(bundled: any[], primary: any[]): any[] {
 export async function fetchJournalWithFallback(queryParams?: URLSearchParams): Promise<any[]> {
   const qs = queryParams ? queryParams.toString() : '';
   const category = queryParams?.get('category');
+  const series = queryParams?.get('series')?.trim().toLowerCase();
   const search = queryParams?.get('search')?.trim().toLowerCase();
 
   const [live, snap, bundled] = await Promise.all([
@@ -907,6 +908,7 @@ export async function fetchJournalWithFallback(queryParams?: URLSearchParams): P
 
   return merged
     .filter((a: any) => (!category || category === 'all' ? true : a.category === category))
+    .filter((a: any) => (!series || series === 'all' ? true : String(a.series || '').trim().toLowerCase() === series))
     .filter((a: any) => {
       if (!search) return true;
       return (

@@ -51,7 +51,7 @@ jobs:
         run: |
           set -euo pipefail
           TMP_ROAR_DIR="$(mktemp -d)"
-          trap 'rm -rf "$TMP_ROAR_DIR"' EXIT
+          echo "ROAR_DATA_DIR=$TMP_ROAR_DIR" >> "$GITHUB_ENV"
           export ROAR_DATA_DIR="$TMP_ROAR_DIR"
           bun run db:ci-fixture
           bun run db:validate
@@ -84,6 +84,13 @@ jobs:
       - name: Verify Node 22 production server module graph loads cleanly
         run: |
           node -e "Promise.all([import('./server/auth.ts'), import('./server/services/roarDomainServices.ts'), import('./server/services/registerAlpha3StableRoutes.ts')]).then(() => console.log('Node 22 start-path imports OK'))"
+
+      - name: Clean up isolated synthetic SQLite CI directory
+        if: always()
+        run: |
+          if [ -n "${ROAR_DATA_DIR:-}" ] && [ -d "$ROAR_DATA_DIR" ]; then
+            rm -rf "$ROAR_DATA_DIR"
+          fi
 
   postgres-integration:
     name: PostgreSQL 16 Migration, RLS & Payment Lock Tests

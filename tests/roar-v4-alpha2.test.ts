@@ -325,8 +325,8 @@ test('AC08: excelSecurity enforces bounds and neutralizes formula injection', ()
 });
 
 test('AC18: SQLite backup and restore verification against live DB copy', async () => {
-  const srcPath = path.resolve(process.cwd(), 'data', 'roar_coffee.db');
-  assert.ok(fs.existsSync(srcPath), 'data/roar_coffee.db must exist');
+  const srcPath = path.resolve(process.env.ROAR_DATA_DIR || 'data', 'roar_coffee.db');
+  assert.ok(fs.existsSync(srcPath), `SQLite DB must exist: ${srcPath}`);
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'roar-alpha2-bak-'));
   const backupPath = path.join(tmpDir, 'roar_coffee.backup.db');
 

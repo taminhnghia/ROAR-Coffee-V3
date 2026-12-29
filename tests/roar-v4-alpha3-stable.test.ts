@@ -43,7 +43,7 @@ import { registerAlpha3StableRoutes } from '../server/services/registerAlpha3Sta
 
 function cloneLiveDbToTemp(): { dir: string; dbPath: string; db: Database.Database } {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'roar-alpha3-stable-'));
-  const src = path.resolve('data/roar_coffee.db');
+  const src = path.resolve(process.env.ROAR_DATA_DIR || 'data', 'roar_coffee.db');
   const dbPath = path.join(dir, 'roar_coffee.test.db');
   fs.copyFileSync(src, dbPath);
   const db = new Database(dbPath);

@@ -328,6 +328,14 @@ export function initDatabase(): void {
       chart_type TEXT NOT NULL DEFAULT '',
       cms_edited INTEGER NOT NULL DEFAULT 0,
       published INTEGER NOT NULL DEFAULT 1,
+      series TEXT NOT NULL DEFAULT '',
+      workflow_status TEXT NOT NULL DEFAULT 'published',
+      source_url TEXT NOT NULL DEFAULT '',
+      source_label TEXT NOT NULL DEFAULT '',
+      import_hash TEXT NOT NULL DEFAULT '',
+      qc_note TEXT NOT NULL DEFAULT '',
+      qc_checked_by TEXT NOT NULL DEFAULT '',
+      updated_at TEXT NOT NULL DEFAULT '',
       published_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
 
@@ -3397,6 +3405,31 @@ function seedInitialData(): void {
   }
   if (!journalCols.includes('published')) {
     db.exec('ALTER TABLE journal_articles ADD COLUMN published INTEGER NOT NULL DEFAULT 1');
+  }
+  if (!journalCols.includes('series')) {
+    db.exec("ALTER TABLE journal_articles ADD COLUMN series TEXT NOT NULL DEFAULT ''");
+  }
+  if (!journalCols.includes('workflow_status')) {
+    db.exec("ALTER TABLE journal_articles ADD COLUMN workflow_status TEXT NOT NULL DEFAULT 'published'");
+    db.exec("UPDATE journal_articles SET workflow_status = CASE WHEN published = 1 THEN 'published' ELSE 'draft' END");
+  }
+  if (!journalCols.includes('source_url')) {
+    db.exec("ALTER TABLE journal_articles ADD COLUMN source_url TEXT NOT NULL DEFAULT ''");
+  }
+  if (!journalCols.includes('source_label')) {
+    db.exec("ALTER TABLE journal_articles ADD COLUMN source_label TEXT NOT NULL DEFAULT ''");
+  }
+  if (!journalCols.includes('import_hash')) {
+    db.exec("ALTER TABLE journal_articles ADD COLUMN import_hash TEXT NOT NULL DEFAULT ''");
+  }
+  if (!journalCols.includes('qc_note')) {
+    db.exec("ALTER TABLE journal_articles ADD COLUMN qc_note TEXT NOT NULL DEFAULT ''");
+  }
+  if (!journalCols.includes('qc_checked_by')) {
+    db.exec("ALTER TABLE journal_articles ADD COLUMN qc_checked_by TEXT NOT NULL DEFAULT ''");
+  }
+  if (!journalCols.includes('updated_at')) {
+    db.exec("ALTER TABLE journal_articles ADD COLUMN updated_at TEXT NOT NULL DEFAULT ''");
   }
 
   const dispatchCols = (db.prepare('PRAGMA table_info(farm_seasonal_dispatches)').all() as Array<{ name: string }>).map(
