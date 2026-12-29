@@ -25,6 +25,7 @@ export const ALL_ADMIN_PERMISSIONS = [
   'overview',
   'pages',
   'posts',
+  'publish_posts',
   'media',
   'products',
   'orders',

@@ -52,6 +52,45 @@
       "destination": "/api/og?path=/ban-tin-thi-truong/:slug"
     },
     {
+      "source": "/en/ban-tin-thi-truong/:slug",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*(facebookexternalhit|Facebot|Zalo|zalo|Twitterbot|LinkedInBot|TelegramBot|Slackbot|WhatsApp|Discordbot|Pinterest|Embedly|SkypeUriPreview).*"
+        }
+      ],
+      "destination": "/api/og?path=/en/ban-tin-thi-truong/:slug"
+    },
+    {
+      "source": "/api/journal",
+      "destination": "/api/production?domain=journal&action=list"
+    },
+    {
+      "source": "/api/journal/:slug",
+      "destination": "/api/production?domain=journal&action=detail&slug=:slug"
+    },
+    {
+      "source": "/api/admin/journal/import",
+      "destination": "/api/production?domain=journal&action=import"
+    },
+    {
+      "source": "/api/admin/journal/:id/workflow",
+      "destination": "/api/production?domain=journal&action=workflow&id=:id"
+    },
+    {
+      "source": "/api/admin/journal/:id",
+      "destination": "/api/production?domain=journal&action=admin-item&id=:id"
+    },
+    {
+      "source": "/api/admin/journal",
+      "destination": "/api/production?domain=journal&action=admin-list"
+    },
+    {
+      "source": "/sitemap-market.xml",
+      "destination": "/api/production?domain=journal&action=sitemap"
+    },
+    {
       "source": "/api/system/operating-mode",
       "destination": "/api/health?view=operating-mode"
     },

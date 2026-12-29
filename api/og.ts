@@ -1,6 +1,8 @@
 import type { IncomingMessage, ServerResponse } from 'http';
 import fs from 'fs';
 import path from 'path';
+import { getPgExecutor } from '../server/supabasePostgres.ts';
+import { isMarketNewsArticle, isPublishedArticleRecord } from '../shared/editorialStreams.ts';
 
 const SITE_ORIGIN = 'https://roarcoffee.vn';
 const DEFAULT_IMAGE = `${SITE_ORIGIN}/og-thumbnail.png`;
@@ -24,11 +26,18 @@ interface SnapshotProduct {
 
 interface SnapshotArticle {
   slug?: string;
+  stream?: string;
+  series?: string;
+  workflow_status?: string;
+  published?: number | boolean;
   title_vi?: string;
   title_en?: string;
   excerpt_vi?: string;
+  excerpt_en?: string;
   author?: string;
   published_at?: string;
+  updated_at?: string;
+  bulletin_date?: string;
   image_key?: string;
   category?: string;
 }
@@ -122,11 +131,14 @@ function sanitizePath(rawPath: string): string {
 }
 
 interface RouteMeta {
+  statusCode?: number;
   title: string;
   description: string;
   image: string;
   type: 'website' | 'product' | 'article';
   canonicalUrl: string;
+  locale?: string;
+  noIndex?: boolean;
   extraMetaTags?: string[];
   jsonLd: Record<string, unknown>;
 }
@@ -485,9 +497,12 @@ const ROUTE_FAQ_SNIPPETS: Record<string, Array<{ q: string; a: string }>> = {
   ],
 };
 
-function buildRouteMeta(reqPath: string): RouteMeta {
-  const cleanPath = sanitizePath(reqPath);
-  const canonicalUrl = `${SITE_ORIGIN}${cleanPath === '/' ? '/' : cleanPath}`;
+async function buildRouteMeta(reqPath: string): Promise<RouteMeta> {
+  const rawClean = sanitizePath(reqPath);
+  const isEn = rawClean === '/en' || rawClean.startsWith('/en/');
+  const cleanPath = isEn ? (rawClean.slice(3) || '/') : rawClean;
+  const ogLocale = isEn ? 'en_US' : 'vi_VN';
+  const canonicalUrl = `${SITE_ORIGIN}${isEn ? `/en${cleanPath === '/' ? '' : cleanPath}` : (cleanPath === '/' ? '/' : cleanPath)}`;
   const snapshot = loadSnapshot();
 
   // 1. Dynamic Product page: /product/:slug
@@ -550,17 +565,101 @@ function buildRouteMeta(reqPath: string): RouteMeta {
   if (journalMatch) {
     const isBulletin = journalMatch[1] === 'ban-tin-thi-truong';
     const slug = decodeURIComponent(journalMatch[2]);
-    const article = snapshot.articles.find((a) => a.slug === slug);
+    let article: SnapshotArticle | null = null;
+    const pgExecutor = getPgExecutor();
+    if (pgExecutor) {
+      // Trusted durable PostgreSQL lookup first — NEVER requires redeploy for newly published bulletins.
+      // When PG is configured and returns no row (draft/unpublished/wrong stream), DO NOT fall back to stale snapshot.
+      try {
+        const clauses = [
+          'slug = $1',
+          'published = TRUE',
+          "workflow_status = 'published'",
+        ];
+        const params: unknown[] = [slug];
+        if (isBulletin) {
+          clauses.push("stream = 'market_news'");
+        }
+        const pgRes = await pgExecutor.query<SnapshotArticle>(
+          `SELECT slug, stream, series, workflow_status, published, title_vi, title_en, excerpt_vi, excerpt_en,
+                  author, published_at, updated_at, bulletin_date, image_key, category
+           FROM public.roar_editorial_articles
+           WHERE ${clauses.join(' AND ')}
+           LIMIT 1`,
+          params
+        );
+        article = pgRes.rows[0] || null;
+      } catch {
+        article = null;
+      }
+      if (!article) {
+        return {
+          statusCode: 404,
+          title: isBulletin
+            ? 'Không tìm thấy bản tin thị trường | ROAR COFFEE®'
+            : 'Không tìm thấy bài viết | ROAR COFFEE®',
+          description: 'Nội dung đang ở trạng thái bản nháp, chờ duyệt QC, đã gỡ xuất bản hoặc không tồn tại.',
+          image: DEFAULT_IMAGE,
+          type: 'website',
+          canonicalUrl,
+          locale: ogLocale,
+          noIndex: true,
+          jsonLd: {
+            '@context': 'https://schema.org',
+            '@type': 'WebPage',
+            name: 'Not Found',
+            url: canonicalUrl,
+          },
+        };
+      }
+    } else {
+      const snapMatch = snapshot.articles.find(
+        (a) =>
+          a.slug === slug &&
+          isPublishedArticleRecord(a) &&
+          (!isBulletin || isMarketNewsArticle(a))
+      );
+      article = snapMatch || null;
+      if (!article && isBulletin) {
+        return {
+          statusCode: 404,
+          title: 'Không tìm thấy bản tin thị trường | ROAR COFFEE®',
+          description: 'Bản tin thị trường chưa được xuất bản hoặc không tồn tại.',
+          image: DEFAULT_IMAGE,
+          type: 'website',
+          canonicalUrl,
+          locale: ogLocale,
+          noIndex: true,
+          jsonLd: {
+            '@context': 'https://schema.org',
+            '@type': 'WebPage',
+            name: 'Not Found',
+            url: canonicalUrl,
+          },
+        };
+      }
+    }
+
     if (article) {
-      const title = article.title_vi || article.title_en || (isBulletin ? 'Bản Tin Thị Trường ROAR COFFEE®' : 'Tạp chí Cà phê ROAR COFFEE®');
-      const description = (article.excerpt_vi || 'Kiến thức cà phê chuyên sâu từ đội ngũ rang xay ROAR COFFEE® Vietnam.')
+      const title =
+        (isEn ? article.title_en || article.title_vi : article.title_vi || article.title_en) ||
+        (isBulletin ? 'Bản Tin Thị Trường ROAR COFFEE®' : 'Tạp chí Cà phê ROAR COFFEE®');
+      const description = (
+        (isEn ? article.excerpt_en || article.excerpt_vi : article.excerpt_vi || article.excerpt_en) ||
+        'Kiến thức cà phê chuyên sâu từ đội ngũ rang xay ROAR COFFEE® Vietnam.'
+      )
         .replace(/\s+/g, ' ')
         .trim()
         .slice(0, 185);
       const image = resolveAbsoluteImage(article.image_key);
+      const publishedTs = article.published_at || article.bulletin_date || '';
+      const modifiedTs = article.updated_at || publishedTs;
       const extraMetaTags: string[] = [];
-      if (article.published_at) {
-        extraMetaTags.push(`<meta property="article:published_time" content="${escapeHtml(article.published_at)}" />`);
+      if (publishedTs) {
+        extraMetaTags.push(`<meta property="article:published_time" content="${escapeHtml(publishedTs)}" />`);
+      }
+      if (modifiedTs) {
+        extraMetaTags.push(`<meta property="article:modified_time" content="${escapeHtml(modifiedTs)}" />`);
       }
       if (article.author) {
         extraMetaTags.push(`<meta property="article:author" content="${escapeHtml(article.author)}" />`);
@@ -571,6 +670,7 @@ function buildRouteMeta(reqPath: string): RouteMeta {
         image,
         type: 'article',
         canonicalUrl,
+        locale: ogLocale,
         extraMetaTags,
         jsonLd: {
           '@context': 'https://schema.org',
@@ -578,7 +678,9 @@ function buildRouteMeta(reqPath: string): RouteMeta {
           headline: title,
           description,
           image: [image],
-          datePublished: article.published_at || new Date().toISOString(),
+          inLanguage: isEn ? 'en-US' : 'vi-VN',
+          ...(publishedTs ? { datePublished: publishedTs } : {}),
+          ...(modifiedTs ? { dateModified: modifiedTs } : {}),
           author: { '@type': 'Organization', name: article.author || SITE_NAME },
           publisher: {
             '@type': 'Organization',
@@ -663,21 +765,23 @@ function buildRouteMeta(reqPath: string): RouteMeta {
   };
 }
 
-export default function handler(req: IncomingMessage, res: ServerResponse): void {
+export default async function handler(req: IncomingMessage, res: ServerResponse): Promise<void> {
   const urlObj = new URL(req.url || '/api/og', SITE_ORIGIN);
   const targetPath = urlObj.searchParams.get('path') || '/';
-  const meta = buildRouteMeta(targetPath);
+  const meta = await buildRouteMeta(targetPath);
+  const isEnLocale = meta.locale === 'en_US';
 
   const html = `<!doctype html>
-<html lang="vi">
+<html lang="${isEnLocale ? 'en' : 'vi'}">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>${escapeHtml(meta.title)}</title>
     <meta name="description" content="${escapeHtml(meta.description)}" />
     <link rel="canonical" href="${escapeHtml(meta.canonicalUrl)}" />
+    <meta name="robots" content="${meta.noIndex ? 'noindex, nofollow' : 'index, follow, max-image-preview:large'}" />
     <meta property="og:site_name" content="${escapeHtml(SITE_NAME)}" />
-    <meta property="og:locale" content="vi_VN" />
+    <meta property="og:locale" content="${escapeHtml(meta.locale || 'vi_VN')}" />
     <meta property="og:type" content="${meta.type}" />
     <meta property="og:url" content="${escapeHtml(meta.canonicalUrl)}" />
     <meta property="og:title" content="${escapeHtml(meta.title)}" />
@@ -714,8 +818,11 @@ export default function handler(req: IncomingMessage, res: ServerResponse): void
   </body>
 </html>`;
 
-  res.statusCode = 200;
+  res.statusCode = meta.statusCode || 200;
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
-  res.setHeader('Cache-Control', 'public, s-maxage=1800, stale-while-revalidate=86400');
+  res.setHeader(
+    'Cache-Control',
+    meta.noIndex ? 'no-store' : 'public, s-maxage=300, stale-while-revalidate=600'
+  );
   res.end(html);
 }

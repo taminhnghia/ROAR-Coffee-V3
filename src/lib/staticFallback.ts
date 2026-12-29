@@ -887,11 +887,42 @@ function mergeJournalLists(bundled: any[], primary: any[]): any[] {
 export async function fetchJournalWithFallback(queryParams?: URLSearchParams): Promise<any[]> {
   const qs = queryParams ? queryParams.toString() : '';
   const category = queryParams?.get('category');
+  const stream = queryParams?.get('stream')?.trim().toLowerCase();
   const series = queryParams?.get('series')?.trim().toLowerCase();
   const search = queryParams?.get('search')?.trim().toLowerCase();
+  const isMarketStream =
+    stream === 'market_news' ||
+    stream === 'market-news' ||
+    series === 'market_news' ||
+    series === 'market-news';
 
-  const [live, snap, bundled] = await Promise.all([
-    fetchJsonSafe(`/api/journal${qs ? `?${qs}` : ''}`),
+  const live = await fetchJsonSafe(`/api/journal${qs ? `?${qs}` : ''}`);
+  if (isMarketStream) {
+    // Strictly trust the live API for Market Bulletin (even when empty []) — never fall back to legacy Journal.
+    if (live && Array.isArray(live.articles)) {
+      return live.articles.map(normalizeJournalArticle).filter((a: any) => {
+        if (!(a.published === 1 || a.published === true)) return false;
+        const wf = String(a.workflow_status || '').trim().toLowerCase();
+        if (wf && wf !== 'published') return false;
+        const st = String(a.stream || '').trim().toLowerCase();
+        const ser = String(a.series || '').trim().toLowerCase().replace(/[\s_]+/g, '-');
+        return st === 'market_news' || ser === 'market-news' || ser === 'market-bulletin' || ser === 'ban-tin-thi-truong';
+      });
+    }
+    const snap = await loadStaticSnapshot();
+    return (snap?.tables?.journal_articles || [])
+      .map(normalizeJournalArticle)
+      .filter((a: any) => {
+        if (!(a.published === 1 || a.published === true)) return false;
+        const wf = String(a.workflow_status || '').trim().toLowerCase();
+        if (wf && wf !== 'published') return false;
+        const st = String(a.stream || '').trim().toLowerCase();
+        const ser = String(a.series || '').trim().toLowerCase().replace(/[\s_]+/g, '-');
+        return st === 'market_news' || ser === 'market-news' || ser === 'market-bulletin' || ser === 'ban-tin-thi-truong';
+      });
+  }
+
+  const [snap, bundled] = await Promise.all([
     loadStaticSnapshot(),
     loadBundledJournalArticles(),
   ]);
@@ -908,6 +939,7 @@ export async function fetchJournalWithFallback(queryParams?: URLSearchParams): P
 
   return merged
     .filter((a: any) => (!category || category === 'all' ? true : a.category === category))
+    .filter((a: any) => (!stream || stream === 'all' ? true : String(a.stream || 'journal').trim().toLowerCase() === stream))
     .filter((a: any) => (!series || series === 'all' ? true : String(a.series || '').trim().toLowerCase() === series))
     .filter((a: any) => {
       if (!search) return true;
@@ -922,17 +954,47 @@ export async function fetchJournalWithFallback(queryParams?: URLSearchParams): P
 }
 
 export async function fetchArticleBySlugWithFallback(
-  slug: string
+  slug: string,
+  opts?: { stream?: string }
 ): Promise<{ article: any; related: any[] } | null> {
-  const live = await fetchJsonSafe(`/api/journal/${encodeURIComponent(slug)}`);
-  if (live?.article) {
-    return live;
+  const qs = opts?.stream ? `?stream=${encodeURIComponent(opts.stream)}` : '';
+  const isMarketStream =
+    opts?.stream === 'market_news' || opts?.stream === 'market-news';
+  try {
+    const res = await fetch(`/api/journal/${encodeURIComponent(slug)}${qs}`);
+    if (res.status === 404) {
+      // Authoritative 404 from live API (draft, unpublished, or wrong stream) — never leak from stale static snapshot!
+      return null;
+    }
+    if (res.ok && (res.headers.get('content-type') || '').includes('application/json')) {
+      const live = await res.json();
+      if (live?.article) return live;
+    }
+  } catch {
+    // Network unreachable — fall through to static snapshot only
   }
 
-  const [snap, bundled] = await Promise.all([
-    loadStaticSnapshot(),
-    loadBundledJournalArticles(),
-  ]);
+  const snap = await loadStaticSnapshot();
+  if (isMarketStream) {
+    const list = (snap?.tables?.journal_articles || [])
+      .map(normalizeJournalArticle)
+      .filter((a: any) => {
+        if (!(a.published === 1 || a.published === true)) return false;
+        const wf = String(a.workflow_status || '').trim().toLowerCase();
+        if (wf && wf !== 'published') return false;
+        const st = String(a.stream || '').trim().toLowerCase();
+        const ser = String(a.series || '').trim().toLowerCase().replace(/[\s_]+/g, '-');
+        return st === 'market_news' || ser === 'market-news' || ser === 'market-bulletin' || ser === 'ban-tin-thi-truong';
+      });
+    const found = list.find((a) => a.slug === slug);
+    if (!found) return null;
+    return {
+      article: found,
+      related: list.filter((a) => a.slug !== found.slug).slice(0, 3),
+    };
+  }
+
+  const bundled = await loadBundledJournalArticles();
   const all = mergeJournalLists(bundled, snap?.tables?.journal_articles || []);
   const found = all.find((a) => a.slug === slug);
   if (!found) return null;

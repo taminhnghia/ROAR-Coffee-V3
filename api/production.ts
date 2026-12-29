@@ -38,6 +38,18 @@ import {
   resolveDepartmentFromRecipient,
   validateSafeRedirectUrl,
 } from '../server/firebaseAuthVerifier.ts';
+import {
+  buildCanonicalEditorialSlug,
+  EDITORIAL_WORKFLOW_STATES,
+  EDITORIAL_WORKFLOW_TRANSITIONS,
+  isSafeHttpReferenceUrl,
+  normalizeBulletinDate,
+  normalizeContractMonth,
+  normalizeContractYear,
+  normalizeEditorialStream,
+  normalizeOrdinal,
+  normalizePriceValue,
+} from '../shared/editorialStreams.ts';
 
 const ALLOWED_PAYMENT_PROVIDERS = new Set(['payos', 'cod', 'manual_bank_transfer', 'b2b_credit']);
 const SUPPORTED_CURRENCIES = new Set(['VND']);
@@ -1470,6 +1482,703 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
     }
 
     return sendJson(res, 200, { ok: true, processed: jobs.length, sent, failed });
+  }
+
+  // ---------------------------------------------------------------------------
+  // 12. DURABLE EDITORIAL & MARKET BULLETIN API (PostgreSQL-only, zero SQLite/tmp)
+  // ---------------------------------------------------------------------------
+  const isJournalDomain =
+    domain === 'journal' ||
+    path === '/api/journal' ||
+    path.startsWith('/api/journal/') ||
+    path === '/api/admin/journal' ||
+    path.startsWith('/api/admin/journal/') ||
+    path === '/sitemap-market.xml';
+
+  if (isJournalDomain) {
+    const parseEmailAllowlist = (envVal: string | undefined): Set<string> =>
+      new Set(
+        String(envVal || '')
+          .split(',')
+          .map((s) => s.trim().toLowerCase())
+          .filter(Boolean)
+      );
+
+    const resolveEditorialAuth = async () => {
+      const caller = await authenticateServerRequest(req);
+      if (!caller) {
+        return { ok: false as const, status: 401, error: 'Authentication required' };
+      }
+      const email = String(caller.email || '').trim().toLowerCase();
+      const superAdmins = parseEmailAllowlist(process.env.ROAR_FIREBASE_ADMIN_EMAILS);
+      const publishers = parseEmailAllowlist(process.env.ROAR_EDITORIAL_PUBLISHERS);
+      const editors = parseEmailAllowlist(process.env.ROAR_EDITORIAL_EDITORS);
+      const isSuperAdmin = caller.role === 'admin' && email !== '' && superAdmins.has(email);
+      const canPublish = isSuperAdmin || (caller.role === 'admin' && publishers.has(email));
+      const canEdit = canPublish || (caller.role === 'admin' && editors.has(email));
+      if (!canEdit) {
+        return {
+          ok: false as const,
+          status: 403,
+          error: 'Forbidden: editorial permission required',
+        };
+      }
+      return { ok: true as const, caller, canEdit, canPublish };
+    };
+
+    const sanitizeCoverRef = (raw: unknown): string => {
+      const s = String(raw || '').trim();
+      if (!s) return 'hero_roar_coffee';
+      if (/^[a-zA-Z0-9_-]{1,80}$/.test(s)) return s;
+      if (s.startsWith('/uploads/') || s.startsWith('/assets/') || s.startsWith('/')) {
+        if (s.startsWith('//') || s.includes('..') || /[<>"'\s]/.test(s)) return 'hero_roar_coffee';
+        return s.slice(0, 400);
+      }
+      return isSafeHttpReferenceUrl(s) || 'hero_roar_coffee';
+    };
+
+    const sanitizeGalleryList = (raw: unknown): Array<{ imageKey: string; captionVi: string; captionEn: string }> => {
+      if (!Array.isArray(raw)) return [];
+      return raw
+        .slice(0, 12)
+        .map((entry) => {
+          if (!entry || typeof entry !== 'object') return null;
+          const e = entry as Record<string, unknown>;
+          const key = sanitizeCoverRef(e.imageKey);
+          if (!key) return null;
+          return {
+            imageKey: key,
+            captionVi: String(e.captionVi || '').trim().slice(0, 300),
+            captionEn: String(e.captionEn || e.captionVi || '').trim().slice(0, 300),
+          };
+        })
+        .filter((x): x is { imageKey: string; captionVi: string; captionEn: string } => Boolean(x));
+    };
+
+    const escapeXml = (raw: string): string =>
+      String(raw || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&apos;');
+
+    const mapPgArticlePublic = (row: Record<string, unknown>) => ({
+      id: Number(row.id || 0),
+      slug: String(row.slug || ''),
+      stream: String(row.stream || 'journal'),
+      series: String(row.series || ''),
+      category: String(row.category || ''),
+      tags: Array.isArray(row.tags_json) ? row.tags_json : [],
+      title_vi: String(row.title_vi || ''),
+      title_en: String(row.title_en || row.title_vi || ''),
+      excerpt_vi: String(row.excerpt_vi || ''),
+      excerpt_en: String(row.excerpt_en || row.excerpt_vi || ''),
+      content_vi: String(row.content_vi || ''),
+      content_en: String(row.content_en || row.content_vi || ''),
+      author: String(row.author || 'Ban Biên Tập ROAR COFFEE'),
+      read_minutes: Number(row.read_minutes || 4),
+      image_key: String(row.image_key || 'hero_roar_coffee'),
+      gallery: Array.isArray(row.gallery_json) ? row.gallery_json : [],
+      chart_type: String(row.chart_type || ''),
+      source_url: String(row.source_url || ''),
+      source_label: String(row.source_label || ''),
+      bulletin_date: row.bulletin_date ? String(row.bulletin_date).slice(0, 10) : '',
+      ordinal: Number(row.ordinal || 0),
+      contract_month: row.contract_month == null ? null : Number(row.contract_month),
+      contract_year: row.contract_year == null ? null : Number(row.contract_year),
+      price_value: row.price_value == null ? null : Number(row.price_value),
+      price_currency: String(row.price_currency || 'USD'),
+      price_unit: String(row.price_unit || ''),
+      revision_version: Number(row.revision_version || 1),
+      published: row.published ? 1 : 0,
+      published_at: row.published_at ? String(row.published_at) : '',
+      updated_at: row.updated_at ? String(row.updated_at) : '',
+    });
+
+    const mapPgArticleAdmin = (row: Record<string, unknown>) => ({
+      ...mapPgArticlePublic(row),
+      workflow_status: String(row.workflow_status || (row.published ? 'published' : 'draft')),
+      import_hash: String(row.import_hash || ''),
+      qc_note: String(row.qc_note || ''),
+      qc_checked_by: String(row.qc_checked_by || ''),
+      cms_edited: row.cms_edited ? 1 : 0,
+    });
+
+    const parseJsonBody = async (): Promise<Record<string, unknown> | null> => {
+      try {
+        const raw = await readExactRawBody(req, 2 * 1024 * 1024);
+        if (!raw.trim()) return {};
+        const parsed = JSON.parse(raw);
+        return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+          ? (parsed as Record<string, unknown>)
+          : null;
+      } catch {
+        return null;
+      }
+    };
+
+    const rawAction = action || (() => {
+      if (path === '/sitemap-market.xml') return 'sitemap';
+      if (path === '/api/journal') return 'list';
+      if (path.startsWith('/api/journal/')) return 'detail';
+      if (path === '/api/admin/journal/import') return 'import';
+      if (/^\/api\/admin\/journal\/\d+\/workflow$/.test(path)) return 'workflow';
+      if (/^\/api\/admin\/journal\/\d+$/.test(path)) return 'admin-item';
+      if (path === '/api/admin/journal') return 'admin-list';
+      return '';
+    })();
+
+    const executor = getPgExecutor();
+    if (!executor) {
+      return sendJson(res, 503, {
+        ok: false,
+        error: 'Durable PostgreSQL database is required for production editorial storage',
+      });
+    }
+    const repos = createPgRepositories(executor);
+
+    // 12a. Dynamic Market Bulletin XML sitemap (published market_news only)
+    if (rawAction === 'sitemap') {
+      if (req.method !== 'GET' && req.method !== 'HEAD') {
+        return sendJson(res, 405, { ok: false, error: 'Method not allowed' });
+      }
+      const entries = await repos.editorial.listSitemapEntries({ stream: 'market_news' });
+      const base = String(process.env.SITE_URL || 'https://roarcoffee.vn').replace(/\/+$/, '');
+      const urls = [
+        `  <url>\n    <loc>${escapeXml(`${base}/ban-tin-thi-truong`)}</loc>\n    <xhtml:link rel="alternate" hreflang="vi" href="${escapeXml(`${base}/ban-tin-thi-truong`)}" />\n    <xhtml:link rel="alternate" hreflang="en" href="${escapeXml(`${base}/en/ban-tin-thi-truong`)}" />\n    <xhtml:link rel="alternate" hreflang="x-default" href="${escapeXml(`${base}/ban-tin-thi-truong`)}" />\n    <changefreq>daily</changefreq>\n    <priority>0.8</priority>\n  </url>`,
+      ];
+      for (const e of entries) {
+        const safeSlug = encodeURIComponent(e.slug);
+        const lastmod = String(e.updated_at || e.published_at || '').slice(0, 10);
+        const viUrl = `${base}/ban-tin-thi-truong/${safeSlug}`;
+        const enUrl = `${base}/en/ban-tin-thi-truong/${safeSlug}`;
+        urls.push(
+          `  <url>\n    <loc>${escapeXml(viUrl)}</loc>${lastmod ? `\n    <lastmod>${escapeXml(lastmod)}</lastmod>` : ''}\n    <xhtml:link rel="alternate" hreflang="vi" href="${escapeXml(viUrl)}" />\n    <xhtml:link rel="alternate" hreflang="en" href="${escapeXml(enUrl)}" />\n    <xhtml:link rel="alternate" hreflang="x-default" href="${escapeXml(viUrl)}" />\n    <changefreq>weekly</changefreq>\n    <priority>0.7</priority>\n  </url>`
+        );
+      }
+      const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n${urls.join('\n')}\n</urlset>`;
+      res.statusCode = 200;
+      res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+      res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=300');
+      res.end(req.method === 'HEAD' ? undefined : xml);
+      return;
+    }
+
+    // 12b. Public list GET /api/journal
+    if (rawAction === 'list') {
+      if (req.method !== 'GET') return sendJson(res, 405, { ok: false, error: 'Method not allowed' });
+      const rawStream = parsedUrl.searchParams.get('stream') || '';
+      const streamFilter = rawStream && rawStream !== 'all' ? normalizeEditorialStream(rawStream) : undefined;
+      const rows = await repos.editorial.listPublic({
+        stream: streamFilter,
+        series: parsedUrl.searchParams.get('series') || undefined,
+        category: parsedUrl.searchParams.get('category') || undefined,
+        search: parsedUrl.searchParams.get('search') || undefined,
+      });
+      res.statusCode = 200;
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.setHeader('Cache-Control', 'public, max-age=30, s-maxage=120');
+      res.end(JSON.stringify({ articles: rows.map((r) => mapPgArticlePublic(r as Record<string, unknown>)) }));
+      return;
+    }
+
+    // 12c. Public detail GET /api/journal/:slug
+    if (rawAction === 'detail') {
+      if (req.method !== 'GET') return sendJson(res, 405, { ok: false, error: 'Method not allowed' });
+      const slugParam =
+        parsedUrl.searchParams.get('slug') ||
+        decodeURIComponent(path.replace(/^\/api\/journal\//, '').split('/')[0] || '');
+      const rawStream = parsedUrl.searchParams.get('stream') || '';
+      const streamFilter = rawStream && rawStream !== 'all' ? normalizeEditorialStream(rawStream) : undefined;
+      const row = await repos.editorial.getPublicBySlug(slugParam, streamFilter ? { stream: streamFilter } : undefined);
+      if (!row) {
+        return sendJson(res, 404, { error: 'Article not found' });
+      }
+      const relatedRows = await repos.editorial.listPublic({
+        stream: String((row as Record<string, unknown>).stream || streamFilter || 'journal'),
+      });
+      const related = relatedRows
+        .filter((r) => String((r as Record<string, unknown>).slug) !== slugParam)
+        .slice(0, 3)
+        .map((r) => mapPgArticlePublic(r as Record<string, unknown>));
+      res.statusCode = 200;
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.setHeader('Cache-Control', 'public, max-age=30, s-maxage=120');
+      res.end(JSON.stringify({ article: mapPgArticlePublic(row as Record<string, unknown>), related }));
+      return;
+    }
+
+    // All admin journal endpoints require verified Firebase admin auth + editorial allowlist
+    const auth = await resolveEditorialAuth();
+    if (!auth.ok) {
+      return sendJson(res, auth.status, { ok: false, error: auth.error });
+    }
+    const scope = { tenantId: auth.caller.tenantId, companyId: auth.caller.companyId };
+
+    // 12d. Admin list / create GET|POST /api/admin/journal
+    if (rawAction === 'admin-list') {
+      if (req.method === 'GET') {
+        const rawStream = parsedUrl.searchParams.get('stream') || '';
+        const streamFilter = rawStream && rawStream !== 'all' ? normalizeEditorialStream(rawStream) : undefined;
+        const rows = await repos.editorial.listAdmin({ stream: streamFilter }, scope);
+        return sendJson(res, 200, {
+          articles: rows.map((r) => mapPgArticleAdmin(r as Record<string, unknown>)),
+        });
+      }
+      if (req.method === 'POST') {
+        const b = await parseJsonBody();
+        if (!b) return sendJson(res, 400, { ok: false, error: 'Invalid JSON body' });
+        const titleVi = String(b.title_vi || '').trim();
+        const category = String(b.category || 'market-news').trim().slice(0, 80);
+        if (!titleVi || !category) {
+          return sendJson(res, 400, { ok: false, error: 'title_vi and category are required' });
+        }
+        const stream = normalizeEditorialStream(b.stream ?? b.series ?? (category === 'market-news' ? 'market_news' : 'journal'));
+        const bulletinDate = normalizeBulletinDate(b.bulletin_date);
+        const ordinal = normalizeOrdinal(b.ordinal);
+        const slug = buildCanonicalEditorialSlug({
+          stream,
+          bulletinDate,
+          ordinal,
+          slug: typeof b.slug === 'string' ? b.slug : undefined,
+          title: titleVi,
+        });
+        const rawWorkflow = String(b.workflow_status || '').trim().toLowerCase();
+        const requestedWorkflow = EDITORIAL_WORKFLOW_STATES.has(rawWorkflow)
+          ? (rawWorkflow as 'draft' | 'qc_pending' | 'published' | 'archived')
+          : b.published === true || b.published === 1
+            ? 'published'
+            : 'draft';
+        if (requestedWorkflow === 'published' && !auth.canPublish) {
+          return sendJson(res, 403, { ok: false, error: 'publish_posts permission required to publish' });
+        }
+        const isPublished = requestedWorkflow === 'published';
+        const tags = Array.isArray(b.tags)
+          ? b.tags.map((s) => String(s).trim()).filter(Boolean).slice(0, 20)
+          : [];
+        const ins = await executor.query<{ id: number; slug: string }>(
+          `INSERT INTO public.roar_editorial_articles (
+            tenant_id, company_id, slug, stream, series, category, tags_json,
+            title_vi, title_en, excerpt_vi, excerpt_en, content_vi, content_en,
+            author, read_minutes, image_key, gallery_json, chart_type,
+            source_url, source_label, bulletin_date, ordinal, contract_month, contract_year,
+            price_value, price_currency, price_unit, workflow_status, qc_note,
+            cms_edited, published, published_at, updated_at
+          ) VALUES (
+            $1,$2,$3,$4,$5,$6,$7::jsonb,
+            $8,$9,$10,$11,$12,$13,
+            $14,$15,$16,$17::jsonb,$18,
+            $19,$20,$21::date,$22,$23,$24,
+            $25,$26,$27,$28,$29,
+            TRUE,$30,CASE WHEN $30 THEN NOW() ELSE NULL END,NOW()
+          )
+          RETURNING id, slug`,
+          [
+            scope.tenantId,
+            scope.companyId,
+            slug,
+            stream,
+            String(b.series || (stream === 'market_news' ? 'market-news' : stream === 'roar_journey' ? 'roar-journey' : '')).trim().slice(0, 80),
+            category,
+            JSON.stringify(tags),
+            titleVi,
+            String(b.title_en || titleVi).trim(),
+            String(b.excerpt_vi || ''),
+            String(b.excerpt_en || b.excerpt_vi || ''),
+            String(b.content_vi || ''),
+            String(b.content_en || b.content_vi || ''),
+            String(b.author || 'Ban Biên Tập ROAR COFFEE').trim().slice(0, 120),
+            Math.max(1, Math.min(60, Number(b.read_minutes || 4) || 4)),
+            sanitizeCoverRef(b.image_key),
+            JSON.stringify(sanitizeGalleryList(b.gallery)),
+            String(b.chart_type || '').trim().slice(0, 60),
+            isSafeHttpReferenceUrl(b.source_url),
+            String(b.source_label || '').trim().slice(0, 120),
+            bulletinDate || null,
+            ordinal,
+            normalizeContractMonth(b.contract_month),
+            normalizeContractYear(b.contract_year),
+            normalizePriceValue(b.price_value),
+            String(b.price_currency || 'USD').trim().toUpperCase().slice(0, 10) || 'USD',
+            String(b.price_unit || '').trim().slice(0, 40),
+            requestedWorkflow,
+            String(b.qc_note || '').trim().slice(0, 500),
+            isPublished,
+          ]
+        );
+        return sendJson(res, 201, {
+          ok: true,
+          id: Number(ins.rows[0].id),
+          slug: ins.rows[0].slug,
+          stream,
+          workflow_status: requestedWorkflow,
+          published: isPublished ? 1 : 0,
+        });
+      }
+      return sendJson(res, 405, { ok: false, error: 'Method not allowed' });
+    }
+
+    // 12e. Idempotent daily import POST /api/admin/journal/import
+    if (rawAction === 'import') {
+      if (req.method !== 'POST') return sendJson(res, 405, { ok: false, error: 'Method not allowed' });
+      const b = await parseJsonBody();
+      if (!b) return sendJson(res, 400, { ok: false, error: 'Invalid JSON body' });
+      const rawItems = Array.isArray(b.articles) ? b.articles : [];
+      if (rawItems.length === 0 || rawItems.length > 100) {
+        return sendJson(res, 400, { ok: false, error: 'Provide between 1 and 100 articles' });
+      }
+      const overwriteCmsEdited = b.overwriteCmsEdited === true;
+      const confirmRevision = b.confirmRevision === true;
+      let inserted = 0;
+      let updated = 0;
+      let skipped = 0;
+      let unchanged = 0;
+      let requiresConfirmation = 0;
+      const items: Array<Record<string, unknown>> = [];
+
+      for (const entry of rawItems) {
+        if (!entry || typeof entry !== 'object') {
+          skipped += 1;
+          items.push({ slug: '(invalid)', action: 'skipped_invalid' });
+          continue;
+        }
+        const raw = entry as Record<string, unknown>;
+        const titleVi = String(raw.title_vi || '').trim();
+        if (!titleVi) {
+          skipped += 1;
+          items.push({ slug: '(empty)', action: 'skipped_missing_fields' });
+          continue;
+        }
+        const stream = normalizeEditorialStream(raw.stream ?? raw.series ?? 'market_news');
+        const series = String(
+          raw.series || (stream === 'market_news' ? 'market-news' : stream === 'roar_journey' ? 'roar-journey' : '')
+        ).trim().slice(0, 80);
+        const category = String(raw.category || (stream === 'market_news' ? 'market-news' : 'Coffee knowledge')).trim().slice(0, 80);
+        const bulletinDate = normalizeBulletinDate(raw.bulletin_date);
+        const ordinal = normalizeOrdinal(raw.ordinal);
+        const contractMonth = normalizeContractMonth(raw.contract_month);
+        const contractYear = normalizeContractYear(raw.contract_year);
+        const priceValue = normalizePriceValue(raw.price_value);
+        const priceCurrency = String(raw.price_currency || 'USD').trim().toUpperCase().slice(0, 10) || 'USD';
+        const priceUnit = String(raw.price_unit || '').trim().slice(0, 40);
+        const slug = buildCanonicalEditorialSlug({
+          stream,
+          bulletinDate,
+          ordinal,
+          slug: typeof raw.slug === 'string' ? raw.slug : undefined,
+          title: titleVi,
+        });
+        const tags = Array.isArray(raw.tags)
+          ? raw.tags.map((s) => String(s).trim()).filter(Boolean).slice(0, 20)
+          : [];
+        const safeCover = sanitizeCoverRef(raw.image_key);
+        const safeGallery = sanitizeGalleryList(raw.gallery);
+        const safeChartType = String(raw.chart_type || '').trim().slice(0, 60);
+        const safeSourceUrl = isSafeHttpReferenceUrl(raw.source_url);
+        const safeSourceLabel = String(raw.source_label || '').trim().slice(0, 120);
+        const readMinutes = Math.max(1, Math.min(60, Number(raw.read_minutes || 4) || 4));
+        const author = String(raw.author || 'Ban Biên Tập ROAR COFFEE').trim().slice(0, 120);
+
+        const payloadForHash = JSON.stringify({
+          stream,
+          bulletin_date: bulletinDate,
+          ordinal,
+          category,
+          series,
+          tags,
+          title_vi: titleVi,
+          title_en: String(raw.title_en || titleVi).trim(),
+          excerpt_vi: String(raw.excerpt_vi || ''),
+          excerpt_en: String(raw.excerpt_en || raw.excerpt_vi || ''),
+          content_vi: String(raw.content_vi || ''),
+          content_en: String(raw.content_en || raw.content_vi || ''),
+          author,
+          read_minutes: readMinutes,
+          image_key: safeCover,
+          gallery: safeGallery,
+          chart_type: safeChartType,
+          source_url: safeSourceUrl,
+          source_label: safeSourceLabel,
+          contract_month: contractMonth,
+          contract_year: contractYear,
+          price_value: priceValue,
+          price_currency: priceCurrency,
+          price_unit: priceUnit,
+        });
+        const importHash = crypto.createHash('sha256').update(payloadForHash).digest('hex');
+
+        const result = await repos.editorial.upsertImportedItem(
+          {
+            slug,
+            stream,
+            series,
+            category,
+            tags,
+            title_vi: titleVi,
+            title_en: String(raw.title_en || titleVi).trim(),
+            excerpt_vi: String(raw.excerpt_vi || ''),
+            excerpt_en: String(raw.excerpt_en || raw.excerpt_vi || ''),
+            content_vi: String(raw.content_vi || ''),
+            content_en: String(raw.content_en || raw.content_vi || ''),
+            author,
+            read_minutes: readMinutes,
+            image_key: safeCover,
+            gallery: safeGallery,
+            chart_type: safeChartType,
+            source_url: safeSourceUrl,
+            source_label: safeSourceLabel,
+            bulletin_date: bulletinDate || null,
+            ordinal,
+            contract_month: contractMonth,
+            contract_year: contractYear,
+            price_value: priceValue,
+            price_currency: priceCurrency,
+            price_unit: priceUnit,
+            import_hash: importHash,
+            overwriteCmsEdited,
+            confirmRevision,
+          },
+          scope
+        );
+
+        if (result.action === 'inserted_draft') inserted += 1;
+        else if (result.action === 'updated') updated += 1;
+        else if (result.action === 'unchanged') {
+          unchanged += 1;
+          skipped += 1;
+        } else if (result.action === 'requires_revision_confirmation') {
+          requiresConfirmation += 1;
+          skipped += 1;
+        } else {
+          skipped += 1;
+        }
+        items.push(result);
+      }
+
+      const status = requiresConfirmation > 0 && inserted === 0 && updated === 0 ? 409 : 200;
+      return sendJson(res, status, {
+        ok: status === 200,
+        inserted,
+        updated,
+        unchanged,
+        skipped,
+        requiresConfirmation,
+        items,
+      });
+    }
+
+    // 12f. Workflow transition POST /api/admin/journal/:id/workflow
+    if (rawAction === 'workflow') {
+      if (req.method !== 'POST') return sendJson(res, 405, { ok: false, error: 'Method not allowed' });
+      const idStr =
+        parsedUrl.searchParams.get('id') ||
+        path.match(/^\/api\/admin\/journal\/(\d+)\/workflow$/)?.[1] ||
+        '';
+      const id = Number(idStr);
+      if (!Number.isInteger(id) || id <= 0) {
+        return sendJson(res, 400, { ok: false, error: 'Invalid article id' });
+      }
+      const b = await parseJsonBody();
+      if (!b) return sendJson(res, 400, { ok: false, error: 'Invalid JSON body' });
+      const target = String(b.targetStatus || '').trim().toLowerCase();
+      if (!EDITORIAL_WORKFLOW_STATES.has(target)) {
+        return sendJson(res, 400, {
+          ok: false,
+          error: 'Invalid targetStatus. Allowed: draft, qc_pending, published, archived',
+        });
+      }
+      const curRes = await executor.query<{ workflow_status: string; published: boolean }>(
+        `SELECT workflow_status, published FROM public.roar_editorial_articles
+         WHERE id = $1 AND tenant_id = $2 AND company_id = $3 LIMIT 1`,
+        [id, scope.tenantId, scope.companyId]
+      );
+      const cur = curRes.rows[0];
+      if (!cur) return sendJson(res, 404, { ok: false, error: 'Article not found' });
+      const currentStatus = EDITORIAL_WORKFLOW_STATES.has(String(cur.workflow_status || '').toLowerCase())
+        ? String(cur.workflow_status).toLowerCase()
+        : cur.published
+          ? 'published'
+          : 'draft';
+      if (currentStatus === target) {
+        return sendJson(res, 200, {
+          ok: true,
+          id,
+          workflow_status: currentStatus,
+          published: cur.published ? 1 : 0,
+          unchanged: true,
+        });
+      }
+      if ((target === 'published' || currentStatus === 'published') && !auth.canPublish) {
+        return sendJson(res, 403, {
+          ok: false,
+          error: 'publish_posts permission required to publish or unpublish articles',
+        });
+      }
+      if (!EDITORIAL_WORKFLOW_TRANSITIONS[currentStatus]?.has(target)) {
+        return sendJson(res, 409, {
+          ok: false,
+          error: `Invalid transition "${currentStatus}" -> "${target}". Required flow: draft -> qc_pending -> published.`,
+          currentStatus,
+          targetStatus: target,
+        });
+      }
+      const qcNote = String(b.qc_note || '').trim().slice(0, 500);
+      const moved = await repos.editorial.transitionWorkflow(
+        id,
+        target as 'draft' | 'qc_pending' | 'published' | 'archived',
+        auth.caller.email,
+        qcNote,
+        scope
+      );
+      if (moved.notFound) return sendJson(res, 404, { ok: false, error: 'Article not found' });
+      return sendJson(res, 200, { ok: true, id, ...moved });
+    }
+
+    // 12g. Admin update / delete PATCH|DELETE /api/admin/journal/:id
+    if (rawAction === 'admin-item') {
+      const idStr =
+        parsedUrl.searchParams.get('id') ||
+        path.match(/^\/api\/admin\/journal\/(\d+)$/)?.[1] ||
+        '';
+      const id = Number(idStr);
+      if (!Number.isInteger(id) || id <= 0) {
+        return sendJson(res, 400, { ok: false, error: 'Invalid article id' });
+      }
+      if (req.method === 'DELETE') {
+        const curRes = await executor.query<{ published: boolean; workflow_status: string }>(
+          `SELECT published, workflow_status FROM public.roar_editorial_articles
+           WHERE id = $1 AND tenant_id = $2 AND company_id = $3 LIMIT 1`,
+          [id, scope.tenantId, scope.companyId]
+        );
+        const cur = curRes.rows[0];
+        if (!cur) return sendJson(res, 404, { ok: false, error: 'Article not found' });
+        if ((cur.published || cur.workflow_status === 'published') && !auth.canPublish) {
+          return sendJson(res, 403, { ok: false, error: 'publish_posts permission required to delete published articles' });
+        }
+        await executor.query(
+          `DELETE FROM public.roar_editorial_articles WHERE id = $1 AND tenant_id = $2 AND company_id = $3`,
+          [id, scope.tenantId, scope.companyId]
+        );
+        return sendJson(res, 200, { ok: true });
+      }
+      if (req.method !== 'PATCH') return sendJson(res, 405, { ok: false, error: 'Method not allowed' });
+      const b = await parseJsonBody();
+      if (!b) return sendJson(res, 400, { ok: false, error: 'Invalid JSON body' });
+
+      const curRes = await executor.query<Record<string, unknown>>(
+        `SELECT * FROM public.roar_editorial_articles
+         WHERE id = $1 AND tenant_id = $2 AND company_id = $3 LIMIT 1`,
+        [id, scope.tenantId, scope.companyId]
+      );
+      const existing = curRes.rows[0];
+      if (!existing) return sendJson(res, 404, { ok: false, error: 'Article not found' });
+
+      const currentStatus = EDITORIAL_WORKFLOW_STATES.has(String(existing.workflow_status || '').toLowerCase())
+        ? String(existing.workflow_status).toLowerCase()
+        : existing.published
+          ? 'published'
+          : 'draft';
+      const rawWorkflow = b.workflow_status !== undefined ? String(b.workflow_status || '').trim().toLowerCase() : '';
+      let nextWorkflow = currentStatus;
+      if (rawWorkflow) {
+        if (!EDITORIAL_WORKFLOW_STATES.has(rawWorkflow)) {
+          return sendJson(res, 400, { ok: false, error: 'Invalid workflow_status' });
+        }
+        nextWorkflow = rawWorkflow;
+      } else if (b.published !== undefined) {
+        nextWorkflow = b.published ? 'published' : 'draft';
+      }
+      if (nextWorkflow !== currentStatus) {
+        if ((nextWorkflow === 'published' || currentStatus === 'published') && !auth.canPublish) {
+          return sendJson(res, 403, {
+            ok: false,
+            error: 'publish_posts permission required to publish or unpublish articles',
+          });
+        }
+        if (!EDITORIAL_WORKFLOW_TRANSITIONS[currentStatus]?.has(nextWorkflow)) {
+          return sendJson(res, 409, {
+            ok: false,
+            error: `Invalid transition "${currentStatus}" -> "${nextWorkflow}".`,
+            currentStatus,
+            targetStatus: nextWorkflow,
+          });
+        }
+      }
+
+      const nextPublished = nextWorkflow === 'published';
+      const nextStream = b.stream !== undefined
+        ? normalizeEditorialStream(b.stream)
+        : normalizeEditorialStream(existing.stream);
+      const nextSlug = b.slug !== undefined
+        ? buildCanonicalEditorialSlug({
+            stream: nextStream,
+            slug: String(b.slug || ''),
+            title: String(b.title_vi ?? existing.title_vi ?? ''),
+          })
+        : String(existing.slug);
+      const nextBulletinDate = b.bulletin_date !== undefined
+        ? normalizeBulletinDate(b.bulletin_date) || null
+        : existing.bulletin_date
+          ? String(existing.bulletin_date).slice(0, 10)
+          : null;
+      const nextOrdinal = b.ordinal !== undefined ? normalizeOrdinal(b.ordinal) : Number(existing.ordinal || 0);
+
+      await executor.query(
+        `UPDATE public.roar_editorial_articles SET
+          slug = $1, stream = $2, series = $3, category = $4, tags_json = $5::jsonb,
+          title_vi = $6, title_en = $7, excerpt_vi = $8, excerpt_en = $9,
+          content_vi = $10, content_en = $11, author = $12, read_minutes = $13,
+          image_key = $14, gallery_json = $15::jsonb, chart_type = $16,
+          source_url = $17, source_label = $18,
+          bulletin_date = $19::date, ordinal = $20, contract_month = $21, contract_year = $22,
+          price_value = $23, price_currency = $24, price_unit = $25,
+          workflow_status = $26, published = $27,
+          published_at = CASE WHEN $27 THEN COALESCE(published_at, NOW()) ELSE published_at END,
+          qc_note = $28, cms_edited = TRUE, updated_at = NOW()
+         WHERE id = $29 AND tenant_id = $30 AND company_id = $31`,
+        [
+          nextSlug,
+          nextStream,
+          b.series !== undefined ? String(b.series || '').trim().slice(0, 80) : String(existing.series || ''),
+          b.category !== undefined ? String(b.category || '').trim().slice(0, 80) : String(existing.category || ''),
+          JSON.stringify(
+            b.tags !== undefined && Array.isArray(b.tags)
+              ? b.tags.map((s) => String(s).trim()).filter(Boolean).slice(0, 20)
+              : Array.isArray(existing.tags_json)
+                ? existing.tags_json
+                : []
+          ),
+          b.title_vi !== undefined ? String(b.title_vi).trim() : String(existing.title_vi || ''),
+          b.title_en !== undefined ? String(b.title_en).trim() : String(existing.title_en || ''),
+          b.excerpt_vi !== undefined ? String(b.excerpt_vi) : String(existing.excerpt_vi || ''),
+          b.excerpt_en !== undefined ? String(b.excerpt_en) : String(existing.excerpt_en || ''),
+          b.content_vi !== undefined ? String(b.content_vi) : String(existing.content_vi || ''),
+          b.content_en !== undefined ? String(b.content_en) : String(existing.content_en || ''),
+          b.author !== undefined ? String(b.author).trim().slice(0, 120) : String(existing.author || ''),
+          b.read_minutes !== undefined ? Math.max(1, Math.min(60, Number(b.read_minutes) || 4)) : Number(existing.read_minutes || 4),
+          b.image_key !== undefined ? sanitizeCoverRef(b.image_key) : String(existing.image_key || 'hero_roar_coffee'),
+          JSON.stringify(b.gallery !== undefined ? sanitizeGalleryList(b.gallery) : existing.gallery_json || []),
+          b.chart_type !== undefined ? String(b.chart_type || '').trim().slice(0, 60) : String(existing.chart_type || ''),
+          b.source_url !== undefined ? isSafeHttpReferenceUrl(b.source_url) : String(existing.source_url || ''),
+          b.source_label !== undefined ? String(b.source_label || '').trim().slice(0, 120) : String(existing.source_label || ''),
+          nextBulletinDate,
+          nextOrdinal,
+          b.contract_month !== undefined ? normalizeContractMonth(b.contract_month) : existing.contract_month,
+          b.contract_year !== undefined ? normalizeContractYear(b.contract_year) : existing.contract_year,
+          b.price_value !== undefined ? normalizePriceValue(b.price_value) : existing.price_value,
+          b.price_currency !== undefined ? String(b.price_currency || 'USD').trim().toUpperCase().slice(0, 10) : String(existing.price_currency || 'USD'),
+          b.price_unit !== undefined ? String(b.price_unit || '').trim().slice(0, 40) : String(existing.price_unit || ''),
+          nextWorkflow,
+          nextPublished,
+          b.qc_note !== undefined ? String(b.qc_note || '').trim().slice(0, 500) : String(existing.qc_note || ''),
+          id,
+          scope.tenantId,
+          scope.companyId,
+        ]
+      );
+      return sendJson(res, 200, { ok: true, workflow_status: nextWorkflow, published: nextPublished ? 1 : 0 });
+    }
   }
 
   return sendJson(res, 404, { ok: false, error: 'Unknown production route' });

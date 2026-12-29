@@ -20,6 +20,17 @@ import {
   verifyPassword,
 } from './server/auth.ts';
 import { ACTIVE_DATA_DIR, db, initDatabase, IS_EXTERNAL_DATA_DIR, logAudit } from './server/db.ts';
+import {
+  buildCanonicalEditorialSlug,
+  isSafeHttpReferenceUrl,
+  normalizeBulletinDate,
+  normalizeContractMonth,
+  normalizeContractYear,
+  normalizeEditorialStream,
+  normalizeOrdinal,
+  normalizePriceValue,
+  resolveArticleStream,
+} from './shared/editorialStreams.ts';
 import { NUTS_SNACKS_PRIORITY_ORDER } from './server/nutsSnacksSeed.ts';
 import { standardizeCoffeeProductName } from './src/lib/coffeeProductNaming.ts';
 import {
@@ -723,6 +734,16 @@ function requirePermission(...allowedPerms: string[]) {
     }
     next();
   };
+}
+
+function userHasPublishPermission(userId: number): boolean {
+  const dbUser = db
+    .prepare('SELECT id, email, role, admin_role, admin_permissions_json FROM users WHERE id = ?')
+    .get(userId) as any;
+  if (!dbUser || dbUser.role !== 'admin') return false;
+  const { adminRole, adminPermissions } = resolveEffectiveAdminPermissions(dbUser);
+  if (adminRole === 'super_admin') return true;
+  return adminPermissions.includes('publish_posts');
 }
 
 // ---------- SECURITY HEADERS, FAST PUBLIC MICRO-CACHE, GZIP COMPRESSION & RATE LIMITING ----------
@@ -5869,6 +5890,7 @@ function mapJournalRow(a: any) {
     : published === 1
       ? 'published'
       : 'draft';
+  const stream = resolveArticleStream({ stream: a.stream, series: a.series });
   return {
     ...a,
     tags,
@@ -5876,6 +5898,7 @@ function mapJournalRow(a: any) {
     chart_type: String(a.chart_type || ''),
     cms_edited: Number(a.cms_edited || 0),
     published,
+    stream,
     series: String(a.series || ''),
     workflow_status,
     source_url: String(a.source_url || ''),
@@ -5883,13 +5906,60 @@ function mapJournalRow(a: any) {
     import_hash: String(a.import_hash || ''),
     qc_note: String(a.qc_note || ''),
     qc_checked_by: String(a.qc_checked_by || ''),
+    bulletin_date: String(a.bulletin_date || ''),
+    ordinal: Number(a.ordinal || 0),
+    contract_month: a.contract_month == null || a.contract_month === '' ? null : Number(a.contract_month),
+    contract_year: a.contract_year == null || a.contract_year === '' ? null : Number(a.contract_year),
+    price_value: a.price_value == null || a.price_value === '' ? null : Number(a.price_value),
+    price_currency: String(a.price_currency || 'USD'),
+    price_unit: String(a.price_unit || ''),
+    revision_version: Number(a.revision_version || 1),
     updated_at: String(a.updated_at || ''),
   };
 }
 
+function escapeMarketSitemapXml(raw: string): string {
+  return String(raw || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
+app.get('/sitemap-market.xml', (req, res) => {
+  const base = resolvePublicBaseUrl(req).replace(/\/+$/, '');
+  const rows = db
+    .prepare(
+      `SELECT slug, series, stream, updated_at, published_at
+       FROM journal_articles
+       WHERE published = 1 AND (workflow_status IS NULL OR workflow_status = '' OR workflow_status = 'published')
+       ORDER BY CASE WHEN bulletin_date <> '' THEN bulletin_date ELSE published_at END DESC, id DESC`
+    )
+    .all() as any[];
+  const marketRows = rows.filter((r) => resolveArticleStream(r) === 'market_news');
+  const urls = [
+    `  <url>\n    <loc>${escapeMarketSitemapXml(`${base}/ban-tin-thi-truong`)}</loc>\n    <xhtml:link rel="alternate" hreflang="vi" href="${escapeMarketSitemapXml(`${base}/ban-tin-thi-truong`)}" />\n    <xhtml:link rel="alternate" hreflang="en" href="${escapeMarketSitemapXml(`${base}/en/ban-tin-thi-truong`)}" />\n    <xhtml:link rel="alternate" hreflang="x-default" href="${escapeMarketSitemapXml(`${base}/ban-tin-thi-truong`)}" />\n    <changefreq>daily</changefreq>\n    <priority>0.8</priority>\n  </url>`,
+  ];
+  for (const row of marketRows) {
+    const safeSlug = encodeURIComponent(String(row.slug || ''));
+    if (!safeSlug) continue;
+    const viUrl = `${base}/ban-tin-thi-truong/${safeSlug}`;
+    const enUrl = `${base}/en/ban-tin-thi-truong/${safeSlug}`;
+    const lastmod = String(row.updated_at || row.published_at || '').slice(0, 10);
+    urls.push(
+      `  <url>\n    <loc>${escapeMarketSitemapXml(viUrl)}</loc>${lastmod ? `\n    <lastmod>${escapeMarketSitemapXml(lastmod)}</lastmod>` : ''}\n    <xhtml:link rel="alternate" hreflang="vi" href="${escapeMarketSitemapXml(viUrl)}" />\n    <xhtml:link rel="alternate" hreflang="en" href="${escapeMarketSitemapXml(enUrl)}" />\n    <xhtml:link rel="alternate" hreflang="x-default" href="${escapeMarketSitemapXml(viUrl)}" />\n    <changefreq>weekly</changefreq>\n    <priority>0.7</priority>\n  </url>`
+    );
+  }
+  const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n${urls.join('\n')}\n</urlset>`;
+  res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-store');
+  res.send(xml);
+});
+
 app.get('/api/journal', (req, res) => {
-  const { category, series, search } = req.query;
-  let sql = 'SELECT * FROM journal_articles WHERE published = 1';
+  const { category, series, stream, search } = req.query;
+  let sql = `SELECT * FROM journal_articles WHERE published = 1 AND (workflow_status IS NULL OR workflow_status = '' OR workflow_status = 'published')`;
   const params: any[] = [];
   if (category && category !== 'all') {
     sql += ' AND category = ?';
@@ -5904,25 +5974,46 @@ app.get('/api/journal', (req, res) => {
     sql += ' AND (LOWER(title_vi) LIKE ? OR LOWER(title_en) LIKE ? OR LOWER(excerpt_vi) LIKE ? OR LOWER(excerpt_en) LIKE ?)';
     params.push(q, q, q, q);
   }
-  sql += ' ORDER BY published_at DESC, id DESC';
-  const articles = db.prepare(sql).all(...params).map(mapJournalRow);
+  sql += ' ORDER BY CASE WHEN bulletin_date <> \'\' THEN bulletin_date ELSE published_at END DESC, id DESC';
+  let articles = db.prepare(sql).all(...params).map(mapJournalRow);
+  if (stream && stream !== 'all') {
+    const targetStream = normalizeEditorialStream(stream);
+    articles = articles.filter((a) => a.stream === targetStream);
+  }
   res.json({ articles });
 });
 
 app.get('/api/journal/:slug', (req, res) => {
-  const article = db.prepare('SELECT * FROM journal_articles WHERE slug = ? AND published = 1').get(req.params.slug) as any;
+  const article = db
+    .prepare(
+      `SELECT * FROM journal_articles
+       WHERE slug = ? AND published = 1 AND (workflow_status IS NULL OR workflow_status = '' OR workflow_status = 'published')`
+    )
+    .get(req.params.slug) as any;
   if (!article) {
     res.status(404).json({ error: 'Article not found' });
     return;
   }
+  const mapped = mapJournalRow(article);
+  const requestedStream = req.query.stream ? String(req.query.stream).trim() : '';
+  if (requestedStream && requestedStream !== 'all') {
+    if (mapped.stream !== normalizeEditorialStream(requestedStream)) {
+      res.status(404).json({ error: 'Article not found in this stream' });
+      return;
+    }
+  }
   const related = db
     .prepare(
-      'SELECT * FROM journal_articles WHERE id != ? AND published = 1 ORDER BY CASE WHEN category = ? THEN 0 ELSE 1 END, published_at DESC, id DESC LIMIT 3'
+      `SELECT * FROM journal_articles
+       WHERE id != ? AND published = 1 AND (workflow_status IS NULL OR workflow_status = '' OR workflow_status = 'published')
+       ORDER BY CASE WHEN category = ? THEN 0 ELSE 1 END, published_at DESC, id DESC LIMIT 12`
     )
     .all(article.id, article.category)
-    .map(mapJournalRow);
+    .map(mapJournalRow)
+    .filter((r) => r.stream === mapped.stream)
+    .slice(0, 3);
   res.json({
-    article: mapJournalRow(article),
+    article: mapped,
     related,
   });
 });
@@ -9016,9 +9107,14 @@ app.delete('/api/admin/media/:id', requirePermission('media'), (req: AuthedReque
   res.json({ ok: true });
 });
 
-app.get('/api/admin/journal', requirePermission('posts'), (_req, res) => {
+app.get('/api/admin/journal', requirePermission('posts'), (req, res) => {
   const rows = db.prepare('SELECT * FROM journal_articles ORDER BY id DESC').all() as any[];
-  const articles = rows.map(mapJournalRow);
+  let articles = rows.map(mapJournalRow);
+  const streamFilter = req.query.stream ? String(req.query.stream).trim() : '';
+  if (streamFilter && streamFilter !== 'all') {
+    const normalized = normalizeEditorialStream(streamFilter);
+    articles = articles.filter((a) => a.stream === normalized);
+  }
   res.json({ articles });
 });
 
@@ -9028,39 +9124,60 @@ app.post('/api/admin/journal', requirePermission('posts'), (req: AuthedRequest, 
     res.status(400).json({ error: 'Vui lòng nhập Tiêu đề bài viết và Chuyên mục.' });
     return;
   }
-  let slug = toSafeSlug(b.slug || b.title_vi);
-  if (!slug) slug = `bai-viet-${Date.now()}`;
+  const stream = normalizeEditorialStream(
+    b.stream ?? b.series ?? (String(b.category).toLowerCase() === 'market-news' ? 'market_news' : 'journal')
+  );
+  const bulletinDate = normalizeBulletinDate(b.bulletin_date);
+  const ordinal = normalizeOrdinal(b.ordinal);
+  let slug = buildCanonicalEditorialSlug({
+    stream,
+    bulletinDate,
+    ordinal,
+    slug: typeof b.slug === 'string' ? b.slug : undefined,
+    title: String(b.title_vi),
+  });
   const conflict = db.prepare('SELECT id FROM journal_articles WHERE slug = ?').get(slug);
   if (conflict) slug = `${slug}-${Date.now().toString().slice(-4)}`;
 
   const safeCover = isSafeImageKeyOrUrl(b.image_key) || 'hero_roar_coffee';
   const safeGallery = parseJournalGalleryJson(b.gallery);
   const safeChartType = String(b.chart_type || '').trim().slice(0, 60);
-  const safeSeries = String(b.series || '').trim().slice(0, 80);
-  const safeSourceUrl = isSafeHttpSourceUrl(b.source_url);
+  const safeSeries = String(
+    b.series || (stream === 'market_news' ? 'market-news' : stream === 'roar_journey' ? 'roar-journey' : '')
+  ).trim().slice(0, 80);
+  const safeSourceUrl = isSafeHttpReferenceUrl(b.source_url);
   const safeSourceLabel = String(b.source_label || '').trim().slice(0, 120);
+
+  // Default new articles to 'draft'; publishing explicitly requires 'publish_posts'
   const rawWorkflow = String(b.workflow_status || '').trim().toLowerCase();
-  const isPublished = rawWorkflow
-    ? rawWorkflow === 'published'
-    : !(b.published === 0 || b.published === false);
   const workflowStatus = JOURNAL_WORKFLOW_STATES.has(rawWorkflow)
     ? rawWorkflow
-    : isPublished
+    : b.published === 1 || b.published === true
       ? 'published'
       : 'draft';
+  if (workflowStatus === 'published' && !userHasPublishPermission(req.authUser!.userId)) {
+    res.status(403).json({
+      error: 'Tài khoản cần quyền xuất bản (publish_posts) để đăng bài trực tiếp.',
+    });
+    return;
+  }
+  const isPublished = workflowStatus === 'published';
 
   const resInsert = db
     .prepare(`
       INSERT INTO journal_articles (
-        slug, category, series, tags_json, title_vi, title_en, excerpt_vi, excerpt_en,
+        slug, category, stream, series, tags_json, title_vi, title_en, excerpt_vi, excerpt_en,
         content_vi, content_en, author, read_minutes, image_key, gallery_json, chart_type,
-        source_url, source_label, workflow_status, qc_note, cms_edited, published, updated_at
+        source_url, source_label, bulletin_date, ordinal, contract_month, contract_year,
+        price_value, price_currency, price_unit, revision_version,
+        workflow_status, qc_note, cms_edited, published, updated_at
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, datetime('now'))
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, 1, ?, datetime('now'))
     `)
     .run(
       slug,
       String(b.category).trim().slice(0, 80),
+      stream,
       safeSeries,
       JSON.stringify(Array.isArray(b.tags) ? b.tags.map((s: unknown) => String(s).trim()).filter(Boolean).slice(0, 20) : []),
       String(b.title_vi).trim(),
@@ -9076,18 +9193,27 @@ app.post('/api/admin/journal', requirePermission('posts'), (req: AuthedRequest, 
       safeChartType,
       safeSourceUrl,
       safeSourceLabel,
+      bulletinDate,
+      ordinal,
+      normalizeContractMonth(b.contract_month),
+      normalizeContractYear(b.contract_year),
+      normalizePriceValue(b.price_value),
+      String(b.price_currency || 'USD').trim().toUpperCase().slice(0, 10) || 'USD',
+      String(b.price_unit || '').trim().slice(0, 40),
       workflowStatus,
       String(b.qc_note || '').trim().slice(0, 500),
       isPublished ? 1 : 0
     );
   const newId = Number(resInsert.lastInsertRowid);
+  publicApiResponseCache.clear();
   logAudit(req.authUser!.userId, req.authUser!.email, 'CREATE_ARTICLE', 'journal_article', newId, {
     slug,
+    stream,
     series: safeSeries,
     workflow_status: workflowStatus,
   });
   scheduleSnapshotSync(db);
-  res.status(201).json({ ok: true, id: newId, slug, workflow_status: workflowStatus });
+  res.status(201).json({ ok: true, id: newId, slug, stream, workflow_status: workflowStatus, published: isPublished ? 1 : 0 });
 });
 
 app.post('/api/admin/journal/import', requirePermission('posts'), (req: AuthedRequest, res) => {
@@ -9098,10 +9224,13 @@ app.post('/api/admin/journal/import', requirePermission('posts'), (req: AuthedRe
     return;
   }
   const overwriteCmsEdited = b.overwriteCmsEdited === true;
+  const confirmRevision = b.confirmRevision === true;
   let inserted = 0;
   let updated = 0;
   let skipped = 0;
-  const items: Array<{ slug: string; action: string; id?: number; workflow_status?: string }> = [];
+  let unchanged = 0;
+  let requiresConfirmation = 0;
+  const items: Array<{ slug: string; action: string; id?: number; workflow_status?: string; revision_version?: number }> = [];
 
   const runImport = db.transaction(() => {
     for (const raw of rawItems) {
@@ -9111,24 +9240,49 @@ app.post('/api/admin/journal/import', requirePermission('posts'), (req: AuthedRe
         continue;
       }
       const titleVi = String(raw.title_vi || '').trim();
-      const category = String(raw.category || 'market-news').trim().slice(0, 80);
-      const slug = toSafeSlug(raw.slug || titleVi);
-      if (!titleVi || !slug) {
+      if (!titleVi) {
         skipped += 1;
-        items.push({ slug: slug || '(empty)', action: 'skipped_missing_fields' });
+        items.push({ slug: '(empty)', action: 'skipped_missing_fields' });
+        continue;
+      }
+      const stream = normalizeEditorialStream(raw.stream ?? raw.series ?? 'market_news');
+      const safeSeries = String(
+        raw.series || (stream === 'market_news' ? 'market-news' : stream === 'roar_journey' ? 'roar-journey' : '')
+      ).trim().slice(0, 80);
+      const category = String(
+        raw.category || (stream === 'market_news' ? 'market-news' : 'Coffee knowledge')
+      ).trim().slice(0, 80);
+      const bulletinDate = normalizeBulletinDate(raw.bulletin_date);
+      const ordinal = normalizeOrdinal(raw.ordinal);
+      const contractMonth = normalizeContractMonth(raw.contract_month);
+      const contractYear = normalizeContractYear(raw.contract_year);
+      const priceValue = normalizePriceValue(raw.price_value);
+      const priceCurrency = String(raw.price_currency || 'USD').trim().toUpperCase().slice(0, 10) || 'USD';
+      const priceUnit = String(raw.price_unit || '').trim().slice(0, 40);
+      const slug = buildCanonicalEditorialSlug({
+        stream,
+        bulletinDate,
+        ordinal,
+        slug: typeof raw.slug === 'string' ? raw.slug : undefined,
+        title: titleVi,
+      });
+      if (!slug) {
+        skipped += 1;
+        items.push({ slug: '(empty)', action: 'skipped_missing_fields' });
         continue;
       }
       const safeCover = isSafeImageKeyOrUrl(raw.image_key) || 'hero_roar_coffee';
       const safeGallery = parseJournalGalleryJson(raw.gallery);
       const safeChartType = String(raw.chart_type || '').trim().slice(0, 60);
-      const safeSeries = String(raw.series || 'Market News').trim().slice(0, 80);
-      const safeSourceUrl = isSafeHttpSourceUrl(raw.source_url);
+      const safeSourceUrl = isSafeHttpReferenceUrl(raw.source_url);
       const safeSourceLabel = String(raw.source_label || '').trim().slice(0, 120);
       const tags = Array.isArray(raw.tags)
         ? raw.tags.map((s: unknown) => String(s).trim()).filter(Boolean).slice(0, 20)
         : [];
       const payloadForHash = JSON.stringify({
-        slug,
+        stream,
+        bulletin_date: bulletinDate,
+        ordinal,
         category,
         series: safeSeries,
         tags,
@@ -9145,60 +9299,143 @@ app.post('/api/admin/journal/import', requirePermission('posts'), (req: AuthedRe
         chart_type: safeChartType,
         source_url: safeSourceUrl,
         source_label: safeSourceLabel,
+        contract_month: contractMonth,
+        contract_year: contractYear,
+        price_value: priceValue,
+        price_currency: priceCurrency,
+        price_unit: priceUnit,
       });
       const importHash = crypto.createHash('sha256').update(payloadForHash).digest('hex');
 
-      const existing = db.prepare('SELECT id, import_hash, cms_edited, workflow_status FROM journal_articles WHERE slug = ?').get(slug) as
-        | { id: number; import_hash: string; cms_edited: number; workflow_status: string }
-        | undefined;
-      if (!existing) {
-        // Imported articles ALWAYS land in draft (published=0) pending QC review.
-        const ins = db
+      const findExisting = () => {
+        if (bulletinDate && ordinal > 0) {
+          const byKey = db
+            .prepare(
+              `SELECT id, slug, import_hash, cms_edited, workflow_status, published, revision_version
+               FROM journal_articles
+               WHERE stream = ? AND bulletin_date = ? AND ordinal = ?
+               LIMIT 1`
+            )
+            .get(stream, bulletinDate, ordinal) as any;
+          if (byKey) return byKey;
+        }
+        return db
           .prepare(
-            `INSERT INTO journal_articles (
-              slug, category, series, tags_json, title_vi, title_en, excerpt_vi, excerpt_en,
-              content_vi, content_en, author, read_minutes, image_key, gallery_json, chart_type,
-              source_url, source_label, import_hash, workflow_status, cms_edited, published, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'draft', 0, 0, datetime('now'))`
+            `SELECT id, slug, import_hash, cms_edited, workflow_status, published, revision_version
+             FROM journal_articles WHERE slug = ? LIMIT 1`
           )
-          .run(
+          .get(slug) as any;
+      };
+
+      let existing = findExisting();
+      if (!existing) {
+        try {
+          // Imported articles ALWAYS land in draft (published=0) pending QC review.
+          const ins = db
+            .prepare(
+              `INSERT INTO journal_articles (
+                slug, category, stream, series, tags_json, title_vi, title_en, excerpt_vi, excerpt_en,
+                content_vi, content_en, author, read_minutes, image_key, gallery_json, chart_type,
+                source_url, source_label, bulletin_date, ordinal, contract_month, contract_year,
+                price_value, price_currency, price_unit, import_hash, revision_version,
+                workflow_status, cms_edited, published, updated_at
+              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 'draft', 0, 0, datetime('now'))`
+            )
+            .run(
+              slug,
+              category,
+              stream,
+              safeSeries,
+              JSON.stringify(tags),
+              titleVi,
+              String(raw.title_en || titleVi).trim(),
+              String(raw.excerpt_vi || ''),
+              String(raw.excerpt_en || raw.excerpt_vi || ''),
+              String(raw.content_vi || ''),
+              String(raw.content_en || raw.content_vi || ''),
+              String(raw.author || 'Ban Biên Tập ROAR COFFEE').trim().slice(0, 120),
+              Math.max(1, Math.min(60, Number(raw.read_minutes || 4) || 4)),
+              safeCover,
+              JSON.stringify(safeGallery),
+              safeChartType,
+              safeSourceUrl,
+              safeSourceLabel,
+              bulletinDate,
+              ordinal,
+              contractMonth,
+              contractYear,
+              priceValue,
+              priceCurrency,
+              priceUnit,
+              importHash
+            );
+          inserted += 1;
+          items.push({
             slug,
-            category,
-            safeSeries,
-            JSON.stringify(tags),
-            titleVi,
-            String(raw.title_en || titleVi).trim(),
-            String(raw.excerpt_vi || ''),
-            String(raw.excerpt_en || raw.excerpt_vi || ''),
-            String(raw.content_vi || ''),
-            String(raw.content_en || raw.content_vi || ''),
-            String(raw.author || 'Ban Biên Tập ROAR COFFEE').trim().slice(0, 120),
-            Math.max(1, Math.min(60, Number(raw.read_minutes || 4) || 4)),
-            safeCover,
-            JSON.stringify(safeGallery),
-            safeChartType,
-            safeSourceUrl,
-            safeSourceLabel,
-            importHash
-          );
-        inserted += 1;
-        items.push({ slug, action: 'inserted_draft', id: Number(ins.lastInsertRowid), workflow_status: 'draft' });
-      } else if (existing.import_hash === importHash) {
+            action: 'inserted_draft',
+            id: Number(ins.lastInsertRowid),
+            workflow_status: 'draft',
+            revision_version: 1,
+          });
+          continue;
+        } catch (err: any) {
+          if (String(err?.code || '').includes('SQLITE_CONSTRAINT')) {
+            existing = findExisting();
+          } else {
+            throw err;
+          }
+        }
+      }
+
+      if (!existing) {
         skipped += 1;
-        items.push({ slug, action: 'skipped_unchanged', id: existing.id, workflow_status: existing.workflow_status });
+        items.push({ slug, action: 'skipped_conflict' });
+        continue;
+      }
+
+      if (existing.import_hash === importHash) {
+        unchanged += 1;
+        skipped += 1;
+        items.push({
+          slug: existing.slug,
+          action: 'skipped_unchanged',
+          id: existing.id,
+          workflow_status: existing.workflow_status,
+          revision_version: Number(existing.revision_version || 1),
+        });
+      } else if ((Number(existing.published) === 1 || existing.workflow_status === 'published') && !confirmRevision) {
+        requiresConfirmation += 1;
+        skipped += 1;
+        items.push({
+          slug: existing.slug,
+          action: 'requires_revision_confirmation',
+          id: existing.id,
+          workflow_status: existing.workflow_status,
+          revision_version: Number(existing.revision_version || 1),
+        });
       } else if (Number(existing.cms_edited || 0) === 1 && !overwriteCmsEdited) {
         skipped += 1;
-        items.push({ slug, action: 'skipped_cms_edited', id: existing.id, workflow_status: existing.workflow_status });
+        items.push({
+          slug: existing.slug,
+          action: 'skipped_cms_edited',
+          id: existing.id,
+          workflow_status: existing.workflow_status,
+          revision_version: Number(existing.revision_version || 1),
+        });
       } else {
+        const nextRev = Number(existing.revision_version || 1) + 1;
         db.prepare(
           `UPDATE journal_articles SET
-            category = ?, series = ?, tags_json = ?, title_vi = ?, title_en = ?,
+            category = ?, stream = ?, series = ?, tags_json = ?, title_vi = ?, title_en = ?,
             excerpt_vi = ?, excerpt_en = ?, content_vi = ?, content_en = ?, author = ?,
             read_minutes = ?, image_key = ?, gallery_json = ?, chart_type = ?,
-            source_url = ?, source_label = ?, import_hash = ?, updated_at = datetime('now')
+            source_url = ?, source_label = ?,
+            contract_month = ?, contract_year = ?, price_value = ?, price_currency = ?, price_unit = ?,
+            import_hash = ?, revision_version = ?, updated_at = datetime('now')
            WHERE id = ?`
         ).run(
           category,
+          stream,
           safeSeries,
           JSON.stringify(tags),
           titleVi,
@@ -9214,22 +9451,46 @@ app.post('/api/admin/journal/import', requirePermission('posts'), (req: AuthedRe
           safeChartType,
           safeSourceUrl,
           safeSourceLabel,
+          contractMonth,
+          contractYear,
+          priceValue,
+          priceCurrency,
+          priceUnit,
           importHash,
+          nextRev,
           existing.id
         );
         updated += 1;
-        items.push({ slug, action: 'updated', id: existing.id, workflow_status: existing.workflow_status });
+        items.push({
+          slug: existing.slug,
+          action: 'updated',
+          id: existing.id,
+          workflow_status: existing.workflow_status,
+          revision_version: nextRev,
+        });
       }
     }
   });
-  runImport();
+  runImport.immediate();
+  publicApiResponseCache.clear();
   logAudit(req.authUser!.userId, req.authUser!.email, 'IMPORT_ARTICLES', 'journal_article', 0, {
     inserted,
     updated,
+    unchanged,
     skipped,
+    requiresConfirmation,
   });
   scheduleSnapshotSync(db);
-  res.json({ ok: true, inserted, updated, skipped, items });
+  const httpStatus = requiresConfirmation > 0 && inserted === 0 && updated === 0 ? 409 : 200;
+  res.status(httpStatus).json({
+    ok: httpStatus === 200,
+    inserted,
+    updated,
+    unchanged,
+    skipped,
+    requiresConfirmation,
+    items,
+  });
 });
 
 app.post('/api/admin/journal/:id/workflow', requirePermission('posts'), (req: AuthedRequest, res) => {
@@ -9253,6 +9514,12 @@ app.post('/api/admin/journal/:id/workflow', requirePermission('posts'), (req: Au
     res.json({ ok: true, id, workflow_status: current, published: Number(existing.published), unchanged: true });
     return;
   }
+  if ((target === 'published' || current === 'published') && !userHasPublishPermission(req.authUser!.userId)) {
+    res.status(403).json({
+      error: 'Tài khoản cần quyền xuất bản (publish_posts) để xuất bản hoặc gỡ bài viết.',
+    });
+    return;
+  }
   if (!JOURNAL_WORKFLOW_TRANSITIONS[current]?.has(target)) {
     res.status(409).json({
       error: `Không thể chuyển trực tiếp từ "${current}" sang "${target}". Quy trình chuẩn: draft -> qc_pending -> published.`,
@@ -9269,6 +9536,7 @@ app.post('/api/admin/journal/:id/workflow', requirePermission('posts'), (req: Au
       workflow_status = ?, published = ?, qc_note = ?, qc_checked_by = ?, cms_edited = 1, updated_at = datetime('now')
      WHERE id = ?`
   ).run(target, nextPublished, qcNote || existing.qc_note || '', qcCheckedBy, id);
+  publicApiResponseCache.clear();
   logAudit(req.authUser!.userId, req.authUser!.email, 'WORKFLOW_ARTICLE', 'journal_article', id, {
     slug: existing.slug,
     from: current,
@@ -9286,6 +9554,10 @@ app.patch('/api/admin/journal/:id', requirePermission('posts'), (req: AuthedRequ
     return;
   }
   const b = req.body || {};
+  const nextStream =
+    b.stream !== undefined
+      ? normalizeEditorialStream(b.stream)
+      : resolveArticleStream({ stream: existing.stream, series: b.series ?? existing.series });
   const nextSlug = b.slug ? toSafeSlug(b.slug) || existing.slug : existing.slug;
   if (nextSlug !== existing.slug) {
     const slugConflict = db.prepare('SELECT id FROM journal_articles WHERE slug = ? AND id != ?').get(nextSlug, id);
@@ -9294,48 +9566,80 @@ app.patch('/api/admin/journal/:id', requirePermission('posts'), (req: AuthedRequ
       return;
     }
   }
+  const currentWorkflow = JOURNAL_WORKFLOW_STATES.has(String(existing.workflow_status || '').toLowerCase())
+    ? String(existing.workflow_status).toLowerCase()
+    : Number(existing.published) === 1
+      ? 'published'
+      : 'draft';
+  const rawWorkflow = b.workflow_status !== undefined ? String(b.workflow_status || '').trim().toLowerCase() : '';
+  let nextWorkflow = currentWorkflow;
+  if (rawWorkflow) {
+    if (!JOURNAL_WORKFLOW_STATES.has(rawWorkflow)) {
+      res.status(400).json({ error: 'Trạng thái không hợp lệ.' });
+      return;
+    }
+    nextWorkflow = rawWorkflow;
+  } else if (b.published !== undefined) {
+    nextWorkflow = b.published ? 'published' : 'draft';
+  }
+  if (nextWorkflow !== currentWorkflow) {
+    if ((nextWorkflow === 'published' || currentWorkflow === 'published') && !userHasPublishPermission(req.authUser!.userId)) {
+      res.status(403).json({
+        error: 'Tài khoản cần quyền xuất bản (publish_posts) để xuất bản hoặc gỡ bài viết.',
+      });
+      return;
+    }
+    if (!JOURNAL_WORKFLOW_TRANSITIONS[currentWorkflow]?.has(nextWorkflow)) {
+      res.status(409).json({
+        error: `Không thể chuyển trực tiếp từ "${currentWorkflow}" sang "${nextWorkflow}". Quy trình chuẩn: draft -> qc_pending -> published.`,
+        currentStatus: currentWorkflow,
+        targetStatus: nextWorkflow,
+      });
+      return;
+    }
+  }
+  const nextPublished = nextWorkflow === 'published' ? 1 : 0;
   const nextImageKey = b.image_key !== undefined ? isSafeImageKeyOrUrl(b.image_key) || existing.image_key : existing.image_key;
   const nextGalleryJson =
     b.gallery !== undefined ? JSON.stringify(parseJournalGalleryJson(b.gallery)) : existing.gallery_json || '[]';
   const nextChartType =
     b.chart_type !== undefined ? String(b.chart_type || '').trim().slice(0, 60) : existing.chart_type || '';
   const nextSeries = b.series !== undefined ? String(b.series || '').trim().slice(0, 80) : existing.series || '';
-  const nextSourceUrl = b.source_url !== undefined ? isSafeHttpSourceUrl(b.source_url) : existing.source_url || '';
+  const nextSourceUrl = b.source_url !== undefined ? isSafeHttpReferenceUrl(b.source_url) : existing.source_url || '';
   const nextSourceLabel =
     b.source_label !== undefined ? String(b.source_label || '').trim().slice(0, 120) : existing.source_label || '';
   const nextQcNote = b.qc_note !== undefined ? String(b.qc_note || '').trim().slice(0, 500) : existing.qc_note || '';
-  const rawWorkflow = b.workflow_status !== undefined ? String(b.workflow_status || '').trim().toLowerCase() : '';
-  const nextPublished =
-    rawWorkflow && JOURNAL_WORKFLOW_STATES.has(rawWorkflow)
-      ? rawWorkflow === 'published'
-        ? 1
-        : 0
-      : b.published !== undefined
-        ? b.published
-          ? 1
-          : 0
-        : existing.published;
-  const nextWorkflow =
-    rawWorkflow && JOURNAL_WORKFLOW_STATES.has(rawWorkflow)
-      ? rawWorkflow
-      : b.published !== undefined
-        ? b.published
-          ? 'published'
-          : 'draft'
-        : existing.workflow_status || (nextPublished === 1 ? 'published' : 'draft');
+  const nextBulletinDate =
+    b.bulletin_date !== undefined ? normalizeBulletinDate(b.bulletin_date) : String(existing.bulletin_date || '');
+  const nextOrdinal = b.ordinal !== undefined ? normalizeOrdinal(b.ordinal) : Number(existing.ordinal || 0);
+  const nextContractMonth =
+    b.contract_month !== undefined ? normalizeContractMonth(b.contract_month) : existing.contract_month;
+  const nextContractYear =
+    b.contract_year !== undefined ? normalizeContractYear(b.contract_year) : existing.contract_year;
+  const nextPriceValue = b.price_value !== undefined ? normalizePriceValue(b.price_value) : existing.price_value;
+  const nextPriceCurrency =
+    b.price_currency !== undefined
+      ? String(b.price_currency || 'USD').trim().toUpperCase().slice(0, 10) || 'USD'
+      : String(existing.price_currency || 'USD');
+  const nextPriceUnit =
+    b.price_unit !== undefined ? String(b.price_unit || '').trim().slice(0, 40) : String(existing.price_unit || '');
 
   db.prepare(`
     UPDATE journal_articles SET
-      slug = ?, category = ?, series = ?, tags_json = ?,
+      slug = ?, category = ?, stream = ?, series = ?, tags_json = ?,
       title_vi = ?, title_en = ?, excerpt_vi = ?, excerpt_en = ?,
       content_vi = ?, content_en = ?, author = ?, read_minutes = ?,
       image_key = ?, gallery_json = ?, chart_type = ?,
-      source_url = ?, source_label = ?, workflow_status = ?, qc_note = ?,
+      source_url = ?, source_label = ?,
+      bulletin_date = ?, ordinal = ?, contract_month = ?, contract_year = ?,
+      price_value = ?, price_currency = ?, price_unit = ?,
+      workflow_status = ?, qc_note = ?,
       cms_edited = 1, published = ?, updated_at = datetime('now')
     WHERE id = ?
   `).run(
     nextSlug,
     b.category !== undefined ? String(b.category).trim().slice(0, 80) : existing.category,
+    nextStream,
     nextSeries,
     b.tags !== undefined
       ? JSON.stringify(Array.isArray(b.tags) ? b.tags.map((s: unknown) => String(s).trim()).filter(Boolean).slice(0, 20) : [])
@@ -9353,17 +9657,26 @@ app.patch('/api/admin/journal/:id', requirePermission('posts'), (req: AuthedRequ
     nextChartType,
     nextSourceUrl,
     nextSourceLabel,
+    nextBulletinDate,
+    nextOrdinal,
+    nextContractMonth,
+    nextContractYear,
+    nextPriceValue,
+    nextPriceCurrency,
+    nextPriceUnit,
     nextWorkflow,
     nextQcNote,
     nextPublished,
     id
   );
+  publicApiResponseCache.clear();
   logAudit(req.authUser!.userId, req.authUser!.email, 'UPDATE_ARTICLE', 'journal_article', id, {
     slug: nextSlug,
+    stream: nextStream,
     workflow_status: nextWorkflow,
   });
   scheduleSnapshotSync(db);
-  res.json({ ok: true, workflow_status: nextWorkflow, published: nextPublished });
+  res.json({ ok: true, stream: nextStream, workflow_status: nextWorkflow, published: nextPublished });
 });
 
 app.delete('/api/admin/journal/:id', requirePermission('posts'), (req: AuthedRequest, res) => {
@@ -9373,7 +9686,17 @@ app.delete('/api/admin/journal/:id', requirePermission('posts'), (req: AuthedReq
     res.status(404).json({ error: 'Không tìm thấy bài viết' });
     return;
   }
+  if (
+    (Number(existing.published) === 1 || String(existing.workflow_status || '').toLowerCase() === 'published') &&
+    !userHasPublishPermission(req.authUser!.userId)
+  ) {
+    res.status(403).json({
+      error: 'Tài khoản cần quyền xuất bản (publish_posts) để xóa bài viết đang công khai.',
+    });
+    return;
+  }
   db.prepare('DELETE FROM journal_articles WHERE id = ?').run(id);
+  publicApiResponseCache.clear();
   logAudit(req.authUser!.userId, req.authUser!.email, 'DELETE_ARTICLE', 'journal_article', id, { slug: existing.slug });
   scheduleSnapshotSync(db);
   res.json({ ok: true });

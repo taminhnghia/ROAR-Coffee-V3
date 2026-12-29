@@ -329,6 +329,15 @@ export function initDatabase(): void {
       cms_edited INTEGER NOT NULL DEFAULT 0,
       published INTEGER NOT NULL DEFAULT 1,
       series TEXT NOT NULL DEFAULT '',
+      stream TEXT NOT NULL DEFAULT 'journal',
+      bulletin_date TEXT NOT NULL DEFAULT '',
+      ordinal INTEGER NOT NULL DEFAULT 0,
+      contract_month INTEGER,
+      contract_year INTEGER,
+      price_value REAL,
+      price_currency TEXT NOT NULL DEFAULT '',
+      price_unit TEXT NOT NULL DEFAULT '',
+      revision_version INTEGER NOT NULL DEFAULT 1,
       workflow_status TEXT NOT NULL DEFAULT 'published',
       source_url TEXT NOT NULL DEFAULT '',
       source_label TEXT NOT NULL DEFAULT '',
@@ -3431,6 +3440,46 @@ function seedInitialData(): void {
   if (!journalCols.includes('updated_at')) {
     db.exec("ALTER TABLE journal_articles ADD COLUMN updated_at TEXT NOT NULL DEFAULT ''");
   }
+  if (!journalCols.includes('stream')) {
+    db.exec("ALTER TABLE journal_articles ADD COLUMN stream TEXT NOT NULL DEFAULT 'journal'");
+    db.exec(`
+      UPDATE journal_articles
+      SET stream = CASE
+        WHEN LOWER(TRIM(series)) IN ('market-news', 'market_news', 'market-bulletin', 'ban-tin-thi-truong') THEN 'market_news'
+        WHEN LOWER(TRIM(series)) IN ('roar-journey', 'roar_journey') THEN 'roar_journey'
+        ELSE 'journal'
+      END
+    `);
+  }
+  if (!journalCols.includes('bulletin_date')) {
+    db.exec("ALTER TABLE journal_articles ADD COLUMN bulletin_date TEXT NOT NULL DEFAULT ''");
+  }
+  if (!journalCols.includes('ordinal')) {
+    db.exec('ALTER TABLE journal_articles ADD COLUMN ordinal INTEGER NOT NULL DEFAULT 0');
+  }
+  if (!journalCols.includes('contract_month')) {
+    db.exec('ALTER TABLE journal_articles ADD COLUMN contract_month INTEGER');
+  }
+  if (!journalCols.includes('contract_year')) {
+    db.exec('ALTER TABLE journal_articles ADD COLUMN contract_year INTEGER');
+  }
+  if (!journalCols.includes('price_value')) {
+    db.exec('ALTER TABLE journal_articles ADD COLUMN price_value REAL');
+  }
+  if (!journalCols.includes('price_currency')) {
+    db.exec("ALTER TABLE journal_articles ADD COLUMN price_currency TEXT NOT NULL DEFAULT ''");
+  }
+  if (!journalCols.includes('price_unit')) {
+    db.exec("ALTER TABLE journal_articles ADD COLUMN price_unit TEXT NOT NULL DEFAULT ''");
+  }
+  if (!journalCols.includes('revision_version')) {
+    db.exec('ALTER TABLE journal_articles ADD COLUMN revision_version INTEGER NOT NULL DEFAULT 1');
+  }
+  db.exec(`
+    CREATE UNIQUE INDEX IF NOT EXISTS uq_journal_stream_date_ordinal
+    ON journal_articles (stream, bulletin_date, ordinal)
+    WHERE bulletin_date <> '' AND ordinal > 0
+  `);
 
   const dispatchCols = (db.prepare('PRAGMA table_info(farm_seasonal_dispatches)').all() as Array<{ name: string }>).map(
     (c) => c.name

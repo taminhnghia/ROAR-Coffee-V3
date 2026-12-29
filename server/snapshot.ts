@@ -137,9 +137,11 @@ export const PUBLIC_SNAPSHOT_FIELD_ALLOWLIST: Record<string, readonly string[]> 
     'cta_label_vi', 'cta_label_en', 'cta_url', 'sections_json', 'updated_at',
   ],
   journal_articles: [
-    'id', 'slug', 'category', 'series', 'tags_json', 'title_vi', 'title_en', 'excerpt_vi', 'excerpt_en',
+    'id', 'slug', 'category', 'stream', 'series', 'tags_json', 'title_vi', 'title_en', 'excerpt_vi', 'excerpt_en',
     'content_vi', 'content_en', 'author', 'read_minutes', 'image_key', 'gallery_json',
-    'chart_type', 'source_url', 'source_label', 'published', 'published_at', 'updated_at',
+    'chart_type', 'source_url', 'source_label', 'bulletin_date', 'ordinal',
+    'contract_month', 'contract_year', 'price_value', 'price_currency', 'price_unit',
+    'revision_version', 'published', 'published_at', 'updated_at',
   ],
   brewing_handbook_articles: [
     'id', 'slug', 'topic', 'topic_vi', 'topic_en', 'title_vi', 'title_en',
@@ -231,7 +233,11 @@ export function sanitizeSnapshotForPublic(snapshot: RoarCmsSnapshot): RoarCmsSna
       cms_pages: pickAllowedFields(snapshot.tables.cms_pages, PUBLIC_SNAPSHOT_FIELD_ALLOWLIST.cms_pages),
       journal_articles: pickAllowedFields(
         Array.isArray(snapshot.tables.journal_articles)
-          ? snapshot.tables.journal_articles.filter((row: any) => Number(row?.published ?? 1) === 1)
+          ? snapshot.tables.journal_articles.filter((row: any) => {
+              if (Number(row?.published ?? 1) !== 1) return false;
+              const wf = String(row?.workflow_status || '').trim().toLowerCase();
+              return !wf || wf === 'published';
+            })
           : [],
         PUBLIC_SNAPSHOT_FIELD_ALLOWLIST.journal_articles
       ),

@@ -50,3 +50,11 @@
 
 ## 4. Next Milestone
 **One-Time Service Setup (NOT another feature build):** Push RC8 to GitHub, confirm both CI jobs turn green (recording the new run ID & commit SHA), verify public-repo hygiene, complete Steps 1–11 in `ROAR_ONE_TIME_PRODUCTION_SETUP.md`, review the 7 residual dependency advisories, and unlock the 4 activation flags only after explicit owner approval.
+
+## 5. Market Bulletin Final Closure Evidence (RC8)
+
+- **Baseline CI Cited:** Run `52437803554` — SUCCESS (2/2 jobs).
+- **Local Verification Results:** `tsc --noEmit` PASS, `vite build` PASS, `tests/roar-v4-market-bulletin.test.ts` + `tests/roar-v4-market-bulletin-e2e.test.ts` **7/7 PASS** (full spawned Express HTTP E2E with concurrent `Promise.all` imports, `401`/`403`/`409`, restart persistence, dynamic `/sitemap-market.xml`, unpublish cleanup, and PG `503` fail-closed + transactional idempotency), `security:scan` **0 findings / 970 files**, `smoke:vercel` **12/12 `api/*.ts`**, `pg:validate` `ok: true`, sole lockfile `bun.lock`.
+- **Snapshot Integrity:** `public/roar-snapshot.json` verified pretty-printed (`29,802` lines) with **0 record loss** vs `data/roar_coffee.db` (`96/96` products, `80/80` Journal B001–B080, `50/50` handbook, `12/12` CMS pages).
+- **Live Dev Server Checks (`127.0.0.1:3000`):** `/api/health` 200, `/api/production/status` 200 (all 4 commercial flags `false`), `/api/journal?stream=market_news` `{"articles":[]}`, `/api/journal?stream=journal` `80` articles, `/sitemap-market.xml` 200, `/api/admin/journal/import` 401, `/ban-tin-thi-truong` 200.
+- **Not Verified in Container (Honest Limitations):** No `.git` metadata (no new commit SHA generated locally), no Playwright/Chromium installed (automated browser screenshots NOT executed), no live PostgreSQL (`004_roar_market_bulletin.sql` NOT executed on production), no Vercel deploy, no real article published, commercial activation remains locked.

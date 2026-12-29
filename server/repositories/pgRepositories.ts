@@ -1324,5 +1324,428 @@ export function createPgRepositories(executor: SqlExecutor) {
         });
       },
     },
+
+    editorial: {
+      async listPublic(
+        opts: { stream?: string; series?: string; category?: string; search?: string; limit?: number } = {},
+        scope: TenantScope = DEFAULT_TENANT_SCOPE
+      ) {
+        const clauses = [
+          'tenant_id = $1',
+          'company_id = $2',
+          'published = TRUE',
+          "workflow_status = 'published'",
+        ];
+        const params: unknown[] = [scope.tenantId, scope.companyId];
+        if (opts.stream && opts.stream !== 'all') {
+          params.push(opts.stream);
+          clauses.push(`stream = $${params.length}`);
+        }
+        if (opts.series && opts.series !== 'all') {
+          params.push(opts.series);
+          clauses.push(`LOWER(series) = LOWER($${params.length})`);
+        }
+        if (opts.category && opts.category !== 'all') {
+          params.push(opts.category);
+          clauses.push(`category = $${params.length}`);
+        }
+        if (opts.search && opts.search.trim()) {
+          params.push(`%${opts.search.trim().toLowerCase()}%`);
+          clauses.push(
+            `(LOWER(title_vi) LIKE $${params.length} OR LOWER(title_en) LIKE $${params.length} OR LOWER(excerpt_vi) LIKE $${params.length})`
+          );
+        }
+        const limit = Math.max(1, Math.min(200, Math.floor(opts.limit || 100)));
+        params.push(limit);
+        const res = await executor.query(
+          `SELECT id, slug, stream, series, category, tags_json, title_vi, title_en, excerpt_vi, excerpt_en,
+                  content_vi, content_en, author, read_minutes, image_key, gallery_json, chart_type,
+                  source_url, source_label, bulletin_date, ordinal, contract_month, contract_year,
+                  price_value, price_currency, price_unit, revision_version, workflow_status, published,
+                  published_at, updated_at
+           FROM public.roar_editorial_articles
+           WHERE ${clauses.join(' AND ')}
+           ORDER BY COALESCE(bulletin_date, published_at::date) DESC NULLS LAST, ordinal DESC, published_at DESC NULLS LAST, id DESC
+           LIMIT $${params.length}`,
+          params
+        );
+        return res.rows;
+      },
+
+      async getPublicBySlug(
+        slug: string,
+        opts: { stream?: string } = {},
+        scope: TenantScope = DEFAULT_TENANT_SCOPE
+      ) {
+        const clauses = [
+          'tenant_id = $1',
+          'company_id = $2',
+          'slug = $3',
+          'published = TRUE',
+          "workflow_status = 'published'",
+        ];
+        const params: unknown[] = [scope.tenantId, scope.companyId, slug.trim()];
+        if (opts.stream && opts.stream !== 'all') {
+          params.push(opts.stream);
+          clauses.push(`stream = $${params.length}`);
+        }
+        const res = await executor.query(
+          `SELECT id, slug, stream, series, category, tags_json, title_vi, title_en, excerpt_vi, excerpt_en,
+                  content_vi, content_en, author, read_minutes, image_key, gallery_json, chart_type,
+                  source_url, source_label, bulletin_date, ordinal, contract_month, contract_year,
+                  price_value, price_currency, price_unit, revision_version, workflow_status, published,
+                  published_at, updated_at
+           FROM public.roar_editorial_articles
+           WHERE ${clauses.join(' AND ')}
+           LIMIT 1`,
+          params
+        );
+        return res.rows[0] || null;
+      },
+
+      async listSitemapEntries(
+        opts: { stream?: string } = {},
+        scope: TenantScope = DEFAULT_TENANT_SCOPE
+      ) {
+        const clauses = [
+          'tenant_id = $1',
+          'company_id = $2',
+          'published = TRUE',
+          "workflow_status = 'published'",
+        ];
+        const params: unknown[] = [scope.tenantId, scope.companyId];
+        if (opts.stream && opts.stream !== 'all') {
+          params.push(opts.stream);
+          clauses.push(`stream = $${params.length}`);
+        }
+        const res = await executor.query<{
+          slug: string;
+          stream: string;
+          updated_at: string;
+          published_at: string | null;
+        }>(
+          `SELECT slug, stream, updated_at, published_at
+           FROM public.roar_editorial_articles
+           WHERE ${clauses.join(' AND ')}
+           ORDER BY COALESCE(bulletin_date, published_at::date) DESC NULLS LAST, id DESC
+           LIMIT 1000`,
+          params
+        );
+        return res.rows;
+      },
+
+      async listAdmin(
+        opts: { stream?: string } = {},
+        scope: TenantScope = DEFAULT_TENANT_SCOPE
+      ) {
+        const clauses = ['tenant_id = $1', 'company_id = $2'];
+        const params: unknown[] = [scope.tenantId, scope.companyId];
+        if (opts.stream && opts.stream !== 'all') {
+          params.push(opts.stream);
+          clauses.push(`stream = $${params.length}`);
+        }
+        const res = await executor.query(
+          `SELECT * FROM public.roar_editorial_articles
+           WHERE ${clauses.join(' AND ')}
+           ORDER BY updated_at DESC, id DESC
+           LIMIT 500`,
+          params
+        );
+        return res.rows;
+      },
+
+      async upsertImportedItem(
+        item: {
+          slug: string;
+          stream: 'journal' | 'roar_journey' | 'market_news';
+          series: string;
+          category: string;
+          tags: string[];
+          title_vi: string;
+          title_en: string;
+          excerpt_vi: string;
+          excerpt_en: string;
+          content_vi: string;
+          content_en: string;
+          author: string;
+          read_minutes: number;
+          image_key: string;
+          gallery: unknown[];
+          chart_type: string;
+          source_url: string;
+          source_label: string;
+          bulletin_date: string | null;
+          ordinal: number;
+          contract_month: number | null;
+          contract_year: number | null;
+          price_value: number | null;
+          price_currency: string;
+          price_unit: string;
+          import_hash: string;
+          overwriteCmsEdited?: boolean;
+          confirmRevision?: boolean;
+        },
+        scope: TenantScope = DEFAULT_TENANT_SCOPE
+      ): Promise<{
+        slug: string;
+        id?: number;
+        action:
+          | 'inserted_draft'
+          | 'unchanged'
+          | 'skipped_cms_edited'
+          | 'requires_revision_confirmation'
+          | 'updated';
+        workflow_status?: string;
+        revision_version?: number;
+      }> {
+        return runInTx(async (tx) => {
+          // Lock existing row by (stream, bulletin_date, ordinal) first, then slug.
+          const findExisting = async () => {
+            if (item.bulletin_date && item.ordinal > 0) {
+              const byKey = await tx.query<{
+                id: number;
+                slug: string;
+                import_hash: string;
+                cms_edited: boolean;
+                workflow_status: string;
+                published: boolean;
+                revision_version: number;
+              }>(
+                `SELECT id, slug, import_hash, cms_edited, workflow_status, published, revision_version
+                 FROM public.roar_editorial_articles
+                 WHERE tenant_id = $1 AND company_id = $2
+                   AND stream = $3 AND bulletin_date = $4::date AND ordinal = $5
+                 LIMIT 1 FOR UPDATE`,
+                [scope.tenantId, scope.companyId, item.stream, item.bulletin_date, item.ordinal]
+              );
+              if (byKey.rows[0]) return byKey.rows[0];
+            }
+            const bySlug = await tx.query<{
+              id: number;
+              slug: string;
+              import_hash: string;
+              cms_edited: boolean;
+              workflow_status: string;
+              published: boolean;
+              revision_version: number;
+            }>(
+              `SELECT id, slug, import_hash, cms_edited, workflow_status, published, revision_version
+               FROM public.roar_editorial_articles
+               WHERE slug = $1 AND tenant_id = $2 AND company_id = $3
+               LIMIT 1 FOR UPDATE`,
+              [item.slug, scope.tenantId, scope.companyId]
+            );
+            return bySlug.rows[0] || null;
+          };
+
+          let existing = await findExisting();
+          if (!existing) {
+            // Concurrent-safe insert: ON CONFLICT DO NOTHING falls back to locked re-read.
+            const ins = await tx.query<{ id: number; slug: string }>(
+              `INSERT INTO public.roar_editorial_articles (
+                tenant_id, company_id, slug, stream, series, category, tags_json,
+                title_vi, title_en, excerpt_vi, excerpt_en, content_vi, content_en,
+                author, read_minutes, image_key, gallery_json, chart_type,
+                source_url, source_label, bulletin_date, ordinal, contract_month, contract_year,
+                price_value, price_currency, price_unit, import_hash, revision_version,
+                workflow_status, cms_edited, published, updated_at
+              ) VALUES (
+                $1,$2,$3,$4,$5,$6,$7::jsonb,
+                $8,$9,$10,$11,$12,$13,
+                $14,$15,$16,$17::jsonb,$18,
+                $19,$20,$21::date,$22,$23,$24,
+                $25,$26,$27,$28,1,
+                'draft',FALSE,FALSE,NOW()
+              )
+              ON CONFLICT DO NOTHING
+              RETURNING id, slug`,
+              [
+                scope.tenantId,
+                scope.companyId,
+                item.slug,
+                item.stream,
+                item.series,
+                item.category,
+                JSON.stringify(item.tags),
+                item.title_vi,
+                item.title_en,
+                item.excerpt_vi,
+                item.excerpt_en,
+                item.content_vi,
+                item.content_en,
+                item.author,
+                item.read_minutes,
+                item.image_key,
+                JSON.stringify(item.gallery),
+                item.chart_type,
+                item.source_url,
+                item.source_label,
+                item.bulletin_date,
+                item.ordinal,
+                item.contract_month,
+                item.contract_year,
+                item.price_value,
+                item.price_currency,
+                item.price_unit,
+                item.import_hash,
+              ]
+            );
+            if (ins.rows[0]) {
+              return {
+                slug: ins.rows[0].slug,
+                id: Number(ins.rows[0].id),
+                action: 'inserted_draft',
+                workflow_status: 'draft',
+                revision_version: 1,
+              };
+            }
+            existing = await findExisting();
+            if (!existing) {
+              throw new Error(`Concurrent editorial import conflict could not resolve ${item.slug}`);
+            }
+          }
+
+          if (existing.import_hash === item.import_hash) {
+            return {
+              slug: existing.slug,
+              id: Number(existing.id),
+              action: 'unchanged',
+              workflow_status: existing.workflow_status,
+              revision_version: Number(existing.revision_version || 1),
+            };
+          }
+
+          if ((existing.published || existing.workflow_status === 'published') && !item.confirmRevision) {
+            return {
+              slug: existing.slug,
+              id: Number(existing.id),
+              action: 'requires_revision_confirmation',
+              workflow_status: existing.workflow_status,
+              revision_version: Number(existing.revision_version || 1),
+            };
+          }
+
+          if (existing.cms_edited && !item.overwriteCmsEdited) {
+            return {
+              slug: existing.slug,
+              id: Number(existing.id),
+              action: 'skipped_cms_edited',
+              workflow_status: existing.workflow_status,
+              revision_version: Number(existing.revision_version || 1),
+            };
+          }
+
+          const nextRev = Number(existing.revision_version || 1) + 1;
+          await tx.query(
+            `UPDATE public.roar_editorial_articles SET
+              series = $1, category = $2, tags_json = $3::jsonb,
+              title_vi = $4, title_en = $5, excerpt_vi = $6, excerpt_en = $7,
+              content_vi = $8, content_en = $9, author = $10, read_minutes = $11,
+              image_key = $12, gallery_json = $13::jsonb, chart_type = $14,
+              source_url = $15, source_label = $16,
+              contract_month = $17, contract_year = $18,
+              price_value = $19, price_currency = $20, price_unit = $21,
+              import_hash = $22, revision_version = $23, updated_at = NOW()
+             WHERE id = $24 AND tenant_id = $25 AND company_id = $26`,
+            [
+              item.series,
+              item.category,
+              JSON.stringify(item.tags),
+              item.title_vi,
+              item.title_en,
+              item.excerpt_vi,
+              item.excerpt_en,
+              item.content_vi,
+              item.content_en,
+              item.author,
+              item.read_minutes,
+              item.image_key,
+              JSON.stringify(item.gallery),
+              item.chart_type,
+              item.source_url,
+              item.source_label,
+              item.contract_month,
+              item.contract_year,
+              item.price_value,
+              item.price_currency,
+              item.price_unit,
+              item.import_hash,
+              nextRev,
+              existing.id,
+              scope.tenantId,
+              scope.companyId,
+            ]
+          );
+
+          return {
+            slug: existing.slug,
+            id: Number(existing.id),
+            action: 'updated',
+            workflow_status: existing.workflow_status,
+            revision_version: nextRev,
+          };
+        });
+      },
+
+      async transitionWorkflow(
+        id: number,
+        targetStatus: 'draft' | 'qc_pending' | 'published' | 'archived',
+        actorEmail: string,
+        qcNote: string,
+        scope: TenantScope = DEFAULT_TENANT_SCOPE
+      ) {
+        return runInTx(async (tx) => {
+          const curRes = await tx.query<{
+            id: number;
+            slug: string;
+            workflow_status: string;
+            published: boolean;
+            qc_note: string;
+            qc_checked_by: string;
+          }>(
+            `SELECT id, slug, workflow_status, published, qc_note, qc_checked_by
+             FROM public.roar_editorial_articles
+             WHERE id = $1 AND tenant_id = $2 AND company_id = $3
+             LIMIT 1 FOR UPDATE`,
+            [id, scope.tenantId, scope.companyId]
+          );
+          const existing = curRes.rows[0];
+          if (!existing) return { notFound: true as const };
+
+          const nextPublished = targetStatus === 'published';
+          const qcBy =
+            targetStatus === 'published' || targetStatus === 'qc_pending'
+              ? actorEmail
+              : existing.qc_checked_by;
+          await tx.query(
+            `UPDATE public.roar_editorial_articles SET
+              workflow_status = $1,
+              published = $2,
+              published_at = CASE WHEN $2 THEN COALESCE(published_at, NOW()) ELSE published_at END,
+              qc_note = $3,
+              qc_checked_by = $4,
+              cms_edited = TRUE,
+              updated_at = NOW()
+             WHERE id = $5 AND tenant_id = $6 AND company_id = $7`,
+            [
+              targetStatus,
+              nextPublished,
+              qcNote || existing.qc_note || '',
+              qcBy || '',
+              id,
+              scope.tenantId,
+              scope.companyId,
+            ]
+          );
+          return {
+            notFound: false as const,
+            previousStatus: existing.workflow_status,
+            workflow_status: targetStatus,
+            published: nextPublished ? 1 : 0,
+            slug: existing.slug,
+          };
+        });
+      },
+    },
   };
 }

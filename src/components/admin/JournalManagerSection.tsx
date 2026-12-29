@@ -35,6 +35,13 @@ import {
 import { getArticleEnrichment, type JournalFigure } from '../../lib/journalEnrichments';
 import { useStore } from '../../context/StoreContext';
 import { useI18n } from '../../i18n/I18nContext';
+import {
+  buildCanonicalEditorialSlug,
+  parsePastedMarkdownOrWordText,
+  resolveArticleStream,
+  type EditorialStream,
+  type EditorialWorkflowStatus,
+} from '../../../shared/editorialStreams';
 import { MediaPickerModal, type MediaAssetRecord } from './MediaPickerModal';
 import { BrewingHandbookManagerSection } from './BrewingHandbookManagerSection';
 
@@ -42,6 +49,22 @@ export interface JournalAdminArticle {
   id: number;
   slug: string;
   category: string;
+  stream?: EditorialStream;
+  series?: string;
+  workflow_status?: EditorialWorkflowStatus;
+  source_url?: string;
+  source_label?: string;
+  bulletin_date?: string;
+  ordinal?: number;
+  contract_month?: number | null;
+  contract_year?: number | null;
+  price_value?: number | null;
+  price_currency?: string;
+  price_unit?: string;
+  revision_version?: number;
+  qc_note?: string;
+  qc_checked_by?: string;
+  updated_at?: string;
   tags: string[];
   title_vi: string;
   title_en: string;
@@ -73,7 +96,44 @@ const JOURNAL_CATEGORIES = [
   'Coffee varieties',
   'Brewing techniques',
   'Coffee origins',
+  'market-news',
+  'roar-journey',
 ];
+
+const STREAM_LABELS: Record<EditorialStream, { vi: string; en: string }> = {
+  journal: { vi: 'Journal (B001–B080)', en: 'Journal (B001–B080)' },
+  roar_journey: { vi: 'ROAR Journey (CJ000–CJ150)', en: 'ROAR Journey (CJ000–CJ150)' },
+  market_news: { vi: 'Bản tin Thị trường', en: 'Market Bulletin' },
+};
+
+const WORKFLOW_LABELS: Record<EditorialWorkflowStatus, { vi: string; en: string; cls: string }> = {
+  draft: {
+    vi: 'Bản nháp',
+    en: 'Draft',
+    cls: 'bg-amber-100 dark:bg-amber-900/45 text-amber-800 dark:text-amber-300',
+  },
+  qc_pending: {
+    vi: 'Chờ QC',
+    en: 'QC Pending',
+    cls: 'bg-sky-100 dark:bg-sky-900/45 text-sky-800 dark:text-sky-300',
+  },
+  published: {
+    vi: 'Đã xuất bản',
+    en: 'Published',
+    cls: 'bg-emerald-100 dark:bg-emerald-900/50 text-emerald-800 dark:text-emerald-300',
+  },
+  archived: {
+    vi: 'Đã lưu trữ',
+    en: 'Archived',
+    cls: 'bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300',
+  },
+};
+
+function resolveWorkflowStatus(a: Pick<JournalAdminArticle, 'workflow_status' | 'published'>): EditorialWorkflowStatus {
+  const wf = String(a.workflow_status || '').toLowerCase();
+  if (wf === 'draft' || wf === 'qc_pending' || wf === 'published' || wf === 'archived') return wf;
+  return a.published ? 'published' : 'draft';
+}
 
 const CHART_OPTIONS: Array<{ value: '' | 'none' | JournalChartType; labelVi: string; labelEn: string }> = [
   { value: '', labelVi: 'Tự động theo mã bài (Mặc định)', labelEn: 'Auto by Article Code (Default)' },
@@ -124,7 +184,15 @@ export const JournalManagerSection: React.FC<JournalManagerSectionProps> = ({
   onOpenPagesManager,
 }) => {
   const { lang, t } = useI18n();
-  const { apiFetch, showToast } = useStore();
+  const { apiFetch, showToast, user } = useStore();
+
+  // Explicit publish_posts check (never auto-grants to content_editor or unassigned admin)
+  const canPublish = Boolean(
+    user &&
+      user.role === 'admin' &&
+      (user.adminRole === 'super_admin' ||
+        (Array.isArray(user.adminPermissions) && user.adminPermissions.includes('publish_posts')))
+  );
 
   const [contentHub, setContentHub] = useState<'journal' | 'handbook'>('journal');
   const [handbookCount, setHandbookCount] = useState<number>(25);
@@ -132,6 +200,24 @@ export const JournalManagerSection: React.FC<JournalManagerSectionProps> = ({
   const [mode, setMode] = useState<'list' | 'edit'>('list');
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editorTab, setEditorTab] = useState<'content' | 'gallery' | 'preview'>('content');
+
+  // Paste Markdown / Word import panel
+  const [showImportPanel, setShowImportPanel] = useState(false);
+  const [pasteRawText, setPasteRawText] = useState('');
+  const [importStream, setImportStream] = useState<EditorialStream>('market_news');
+  const [importBulletinDate, setImportBulletinDate] = useState('');
+  const [importOrdinal, setImportOrdinal] = useState<number>(1);
+  const [importContractMonth, setImportContractMonth] = useState<string>('');
+  const [importContractYear, setImportContractYear] = useState<string>('');
+  const [importPriceValue, setImportPriceValue] = useState<string>('');
+  const [importPriceCurrency, setImportPriceCurrency] = useState('USD');
+  const [importPriceUnit, setImportPriceUnit] = useState('USD/MT');
+  const [importSourceUrl, setImportSourceUrl] = useState('');
+  const [importSourceLabel, setImportSourceLabel] = useState('');
+  const [importConfirmRevision, setImportConfirmRevision] = useState(false);
+  const [importOverwriteCms, setImportOverwriteCms] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const [importResultMsg, setImportResultMsg] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -149,7 +235,8 @@ export const JournalManagerSection: React.FC<JournalManagerSectionProps> = ({
   }, [apiFetch]);
 
   // List filters
-  const [statusFilter, setStatusFilter] = useState<'all' | 'published' | 'draft'>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | EditorialWorkflowStatus>('all');
+  const [streamFilter, setStreamFilter] = useState<'all' | EditorialStream>('all');
   const [catFilter, setCatFilter] = useState('all');
   const [pillarFilter, setPillarFilter] = useState('all');
   const [sortBy, setSortBy] = useState<'code' | 'newest' | 'title'>('code');
@@ -161,6 +248,8 @@ export const JournalManagerSection: React.FC<JournalManagerSectionProps> = ({
   const [titleVi, setTitleVi] = useState('');
   const [slug, setSlug] = useState('');
   const [slugTouched, setSlugTouched] = useState(false);
+  const [stream, setStream] = useState<EditorialStream>('journal');
+  const [series, setSeries] = useState('');
   const [excerptVi, setExcerptVi] = useState('');
   const [contentVi, setContentVi] = useState('');
   const [showEnFields, setShowEnFields] = useState(false);
@@ -174,8 +263,22 @@ export const JournalManagerSection: React.FC<JournalManagerSectionProps> = ({
   const [imageKey, setImageKey] = useState('hero_roar_coffee');
   const [galleryFigures, setGalleryFigures] = useState<JournalFigure[]>([]);
   const [chartType, setChartType] = useState<string>('');
-  const [published, setPublished] = useState(true);
+  const [sourceUrl, setSourceUrl] = useState('');
+  const [sourceLabel, setSourceLabel] = useState('');
+  const [bulletinDate, setBulletinDate] = useState('');
+  const [ordinal, setOrdinal] = useState<number>(0);
+  const [contractMonth, setContractMonth] = useState<string>('');
+  const [contractYear, setContractYear] = useState<string>('');
+  const [priceValue, setPriceValue] = useState<string>('');
+  const [priceCurrency, setPriceCurrency] = useState('USD');
+  const [priceUnit, setPriceUnit] = useState('USD/MT');
+  const [qcNote, setQcNote] = useState('');
+  const [qcCheckedBy, setQcCheckedBy] = useState('');
+  const [revisionVersion, setRevisionVersion] = useState<number>(1);
+  const [workflowStatus, setWorkflowStatus] = useState<EditorialWorkflowStatus>('draft');
+  const [published, setPublished] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [transitioning, setTransitioning] = useState(false);
 
   // Media picker state
   const [pickerTarget, setPickerTarget] = useState<PickerTarget | null>(null);
@@ -185,8 +288,10 @@ export const JournalManagerSection: React.FC<JournalManagerSectionProps> = ({
   const filteredArticles = useMemo(() => {
     const q = search.trim().toLowerCase();
     const list = articles.filter((a) => {
-      if (statusFilter === 'published' && !a.published) return false;
-      if (statusFilter === 'draft' && a.published) return false;
+      const wf = resolveWorkflowStatus(a);
+      const artStream = resolveArticleStream({ stream: a.stream, series: a.series });
+      if (statusFilter !== 'all' && wf !== statusFilter) return false;
+      if (streamFilter !== 'all' && artStream !== streamFilter) return false;
       if (catFilter !== 'all' && a.category !== catFilter) return false;
       const node = getNodeBySlug(a.slug);
       if (pillarFilter !== 'all') {
@@ -202,7 +307,8 @@ export const JournalManagerSection: React.FC<JournalManagerSectionProps> = ({
           Boolean(codeMatch) ||
           a.title_vi.toLowerCase().includes(q) ||
           a.title_en.toLowerCase().includes(q) ||
-          a.slug.toLowerCase().includes(q)
+          a.slug.toLowerCase().includes(q) ||
+          String(a.bulletin_date || '').includes(q)
         );
       }
       return true;
@@ -220,51 +326,70 @@ export const JournalManagerSection: React.FC<JournalManagerSectionProps> = ({
       }
       return b.id - a.id;
     });
-  }, [articles, statusFilter, catFilter, pillarFilter, sortBy, search]);
+  }, [articles, statusFilter, streamFilter, catFilter, pillarFilter, sortBy, search]);
 
   const activeNodeMeta = useMemo(() => getNodeBySlug(slug), [slug]);
+  const parsedPaste = useMemo(() => parsePastedMarkdownOrWordText(pasteRawText), [pasteRawText]);
 
-  const openCreateEditor = () => {
+  const openCreateEditor = (defaultStream: EditorialStream = 'journal') => {
     setEditingId(null);
     setTitleVi('');
     setSlug('');
     setSlugTouched(false);
+    setStream(defaultStream);
+    setSeries(defaultStream === 'market_news' ? 'market-news' : defaultStream === 'roar_journey' ? 'roar-journey' : '');
     setExcerptVi('');
     setContentVi('');
     setTitleEn('');
     setExcerptEn('');
     setContentEn('');
     setShowEnFields(false);
-    setCategory('Coffee knowledge');
+    setCategory(defaultStream === 'market_news' ? 'market-news' : 'Coffee knowledge');
     setAuthor('Ban Biên Tập ROAR COFFEE');
     setReadMinutes(5);
     setTagsText('');
     setImageKey('hero_roar_coffee');
     setGalleryFigures([]);
     setChartType('');
-    setPublished(true);
+    setSourceUrl('');
+    setSourceLabel('');
+    setBulletinDate(defaultStream === 'market_news' ? new Date().toISOString().slice(0, 10) : '');
+    setOrdinal(defaultStream === 'market_news' ? 1 : 0);
+    setContractMonth('');
+    setContractYear('');
+    setPriceValue('');
+    setPriceCurrency('USD');
+    setPriceUnit('USD/MT');
+    setQcNote('');
+    setQcCheckedBy('');
+    setRevisionVersion(1);
+    setWorkflowStatus('draft');
+    setPublished(false);
     setEditorTab('content');
     setMode('edit');
   };
 
   const openEditEditor = (a: JournalAdminArticle) => {
+    const artStream = resolveArticleStream({ stream: a.stream, series: a.series });
+    const wf = resolveWorkflowStatus(a);
     setEditingId(a.id);
     setTitleVi(a.title_vi || '');
     setSlug(a.slug || '');
     setSlugTouched(true);
+    setStream(artStream);
+    setSeries(a.series || '');
     setExcerptVi(a.excerpt_vi || '');
     setContentVi(a.content_vi || '');
     setTitleEn(a.title_en || '');
     setExcerptEn(a.excerpt_en || '');
     setContentEn(a.content_en || '');
     setShowEnFields(false);
-    setCategory(a.category || 'Coffee knowledge');
+    setCategory(a.category || (artStream === 'market_news' ? 'market-news' : 'Coffee knowledge'));
     setAuthor(a.author || 'Ban Biên Tập ROAR COFFEE');
     setReadMinutes(Number(a.read_minutes || 5));
     setTagsText(Array.isArray(a.tags) ? a.tags.join(', ') : '');
     setImageKey(a.image_key || 'hero_roar_coffee');
 
-    // Load custom gallery if already saved, else pre-populate from B001-B050 enrichment so admin can edit/replace every single image!
     if (Array.isArray(a.gallery) && a.gallery.length > 0) {
       setGalleryFigures(a.gallery.map((g) => ({ ...g })));
     } else {
@@ -278,7 +403,20 @@ export const JournalManagerSection: React.FC<JournalManagerSectionProps> = ({
     }
 
     setChartType(a.chart_type || '');
-    setPublished(Boolean(a.published));
+    setSourceUrl(a.source_url || '');
+    setSourceLabel(a.source_label || '');
+    setBulletinDate(a.bulletin_date || '');
+    setOrdinal(Number(a.ordinal || 0));
+    setContractMonth(a.contract_month == null ? '' : String(a.contract_month));
+    setContractYear(a.contract_year == null ? '' : String(a.contract_year));
+    setPriceValue(a.price_value == null ? '' : String(a.price_value));
+    setPriceCurrency(a.price_currency || 'USD');
+    setPriceUnit(a.price_unit || '');
+    setQcNote(a.qc_note || '');
+    setQcCheckedBy(a.qc_checked_by || '');
+    setRevisionVersion(Number(a.revision_version || 1));
+    setWorkflowStatus(wf);
+    setPublished(wf === 'published');
     setEditorTab('content');
     setMode('edit');
   };
@@ -368,7 +506,7 @@ export const JournalManagerSection: React.FC<JournalManagerSectionProps> = ({
     showToast(t('Đã khôi phục bộ ảnh minh họa mặc định (nhấn Lưu để áp dụng)', 'Restored default figures (click Save to apply)'));
   };
 
-  const handleSavePost = async (publishState: boolean) => {
+  const handleSavePost = async () => {
     if (!titleVi.trim()) {
       showToast(t('Vui lòng nhập tiêu đề bài viết.', 'Article title is required.'));
       return;
@@ -387,8 +525,21 @@ export const JournalManagerSection: React.FC<JournalManagerSectionProps> = ({
           captionEn: g.captionEn.trim() || g.captionVi.trim(),
         }));
 
-      const payload = {
-        slug: slug.trim() || toSafeSlugClient(titleVi),
+      const canonicalSlug =
+        slug.trim() ||
+        buildCanonicalEditorialSlug({
+          stream,
+          bulletinDate,
+          ordinal,
+          title: titleVi,
+        });
+
+      const payload: Record<string, unknown> = {
+        slug: canonicalSlug,
+        stream,
+        series:
+          series.trim() ||
+          (stream === 'market_news' ? 'market-news' : stream === 'roar_journey' ? 'roar-journey' : ''),
         category,
         tags,
         title_vi: titleVi.trim(),
@@ -402,8 +553,22 @@ export const JournalManagerSection: React.FC<JournalManagerSectionProps> = ({
         image_key: imageKey,
         gallery: cleanGallery,
         chart_type: chartType,
-        published: publishState,
+        source_url: sourceUrl.trim(),
+        source_label: sourceLabel.trim(),
+        bulletin_date: bulletinDate,
+        ordinal: Number(ordinal || 0),
+        contract_month: contractMonth ? Number(contractMonth) : null,
+        contract_year: contractYear ? Number(contractYear) : null,
+        price_value: priceValue ? Number(priceValue) : null,
+        price_currency: priceCurrency.trim() || 'USD',
+        price_unit: priceUnit.trim(),
+        qc_note: qcNote.trim(),
       };
+      // New articles always start in draft (published=false); workflow transitions happen via /workflow
+      if (!editingId) {
+        payload.workflow_status = 'draft';
+        payload.published = false;
+      }
 
       const url = editingId ? `/api/admin/journal/${editingId}` : '/api/admin/journal';
       const method = editingId ? 'PATCH' : 'POST';
@@ -412,34 +577,153 @@ export const JournalManagerSection: React.FC<JournalManagerSectionProps> = ({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       });
+      const d = await res.json().catch(() => ({}));
       if (!res.ok) {
-        const d = await res.json().catch(() => ({}));
         showToast(d.error || t('Không thể lưu bài viết.', 'Unable to save post.'));
         return;
       }
       showToast(
-        publishState
-          ? editingId
-            ? t('Đã cập nhật bài viết & toàn bộ hình ảnh', 'Updated article & all images')
-            : t('Đã đăng bài viết mới', 'Published new post')
-          : t('Đã lưu bản nháp bài viết', 'Saved post as draft')
+        editingId
+          ? t('Đã lưu thay đổi bài viết', 'Saved article changes')
+          : t('Đã tạo bản nháp mới — sẵn sàng gửi QC', 'Created draft — ready for QC')
       );
       await onRefresh();
-      setMode('list');
+      if (!editingId && d.id) {
+        setEditingId(Number(d.id));
+        setSlug(String(d.slug || canonicalSlug));
+        setWorkflowStatus('draft');
+        setPublished(false);
+      }
     } finally {
       setSaving(false);
     }
   };
 
-  const handleTogglePublish = async (a: JournalAdminArticle) => {
-    const res = await apiFetch(`/api/admin/journal/${a.id}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ published: !a.published }),
-    });
-    if (res.ok) {
-      showToast(a.published ? t('Đã chuyển về bản nháp', 'Moved to draft') : t('Đã xuất bản bài viết', 'Published post'));
+  const handleWorkflowTransition = async (
+    targetId: number,
+    targetStatus: EditorialWorkflowStatus,
+    note?: string
+  ) => {
+    setTransitioning(true);
+    try {
+      const res = await apiFetch(`/api/admin/journal/${targetId}/workflow`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ targetStatus, qc_note: note ?? qcNote }),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast(d.error || t('Không thể chuyển trạng thái bài viết.', 'Unable to transition article status.'));
+        return;
+      }
+      const nextWf = (d.workflow_status || targetStatus) as EditorialWorkflowStatus;
+      if (editingId === targetId) {
+        setWorkflowStatus(nextWf);
+        setPublished(nextWf === 'published');
+      }
+      showToast(
+        `${t('Đã chuyển sang:', 'Moved to:')} ${lang === 'vi' ? WORKFLOW_LABELS[nextWf].vi : WORKFLOW_LABELS[nextWf].en}`
+      );
       await onRefresh();
+    } finally {
+      setTransitioning(false);
+    }
+  };
+
+  const handleImportPasted = async () => {
+    if (!parsedPaste.titleVi || !parsedPaste.contentVi) {
+      showToast(
+        t('Vui lòng dán nội dung có dòng tiêu đề và phần thân bài viết.', 'Please paste content with a title and body.')
+      );
+      return;
+    }
+    setImporting(true);
+    setImportResultMsg('');
+    try {
+      const effDate = importBulletinDate || parsedPaste.bulletinDate || '';
+      const effSourceUrl = importSourceUrl.trim() || parsedPaste.sourceUrl;
+      const effSourceLabel = importSourceLabel.trim() || parsedPaste.sourceLabel;
+      const res = await apiFetch('/api/admin/journal/import', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          confirmRevision: importConfirmRevision,
+          overwriteCmsEdited: importOverwriteCms,
+          articles: [
+            {
+              stream: importStream,
+              series:
+                importStream === 'market_news'
+                  ? 'market-news'
+                  : importStream === 'roar_journey'
+                    ? 'roar-journey'
+                    : '',
+              category: importStream === 'market_news' ? 'market-news' : 'Coffee knowledge',
+              title_vi: parsedPaste.titleVi,
+              excerpt_vi: parsedPaste.excerptVi,
+              content_vi: parsedPaste.contentVi,
+              bulletin_date: effDate,
+              ordinal: Number(importOrdinal || 0),
+              contract_month: importContractMonth ? Number(importContractMonth) : null,
+              contract_year: importContractYear ? Number(importContractYear) : null,
+              price_value: importPriceValue ? Number(importPriceValue) : null,
+              price_currency: importPriceCurrency.trim() || 'USD',
+              price_unit: importPriceUnit.trim(),
+              source_url: effSourceUrl,
+              source_label: effSourceLabel,
+            },
+          ],
+        }),
+      });
+      const d = await res.json().catch(() => ({}));
+      const firstAction = d?.items?.[0]?.action || '';
+      if (res.status === 409 && firstAction === 'requires_revision_confirmation') {
+        const msg = t(
+          'Bài bản tin đã xuất bản và có nội dung thay đổi. Hãy tick "Xác nhận tạo bản chỉnh sửa (revision)" để cập nhật.',
+          'This published bulletin changed. Check "Confirm revision" to update it.'
+        );
+        setImportResultMsg(msg);
+        showToast(msg);
+        return;
+      }
+      if (!res.ok) {
+        const msg = d.error || t('Nhập bản nháp thất bại.', 'Import failed.');
+        setImportResultMsg(msg);
+        showToast(msg);
+        return;
+      }
+      const msg =
+        firstAction === 'skipped_unchanged' || firstAction === 'unchanged'
+          ? t('Nội dung trùng khớp hoàn toàn — giữ nguyên bản ghi hiện có (không tạo trùng).', 'Identical content — kept existing record (no duplicate).')
+          : firstAction === 'skipped_cms_edited'
+            ? t('Bài đã được biên tập trong CMS — tick "Ghi đè bài đã sửa" nếu muốn cập nhật.', 'Article was edited in CMS — check "Overwrite CMS edited" to update.')
+            : firstAction === 'updated'
+              ? t('Đã cập nhật bản chỉnh sửa mới cho bài viết.', 'Updated article revision.')
+              : t('Đã nhập bản nháp mới (trạng thái Draft — chờ kiểm duyệt QC).', 'Imported new Draft — awaiting QC review.');
+      setImportResultMsg(msg);
+      showToast(msg);
+      await onRefresh();
+    } finally {
+      setImporting(false);
+    }
+  };
+
+  const handleTogglePublish = async (a: JournalAdminArticle) => {
+    const cur = resolveWorkflowStatus(a);
+    if (cur === 'published') {
+      if (!canPublish) {
+        showToast(t('Cần quyền publish_posts để gỡ xuất bản.', 'publish_posts permission required to unpublish.'));
+        return;
+      }
+      await handleWorkflowTransition(a.id, 'draft');
+    } else if (cur === 'qc_pending') {
+      if (!canPublish) {
+        showToast(t('Cần quyền publish_posts để xuất bản.', 'publish_posts permission required to publish.'));
+        return;
+      }
+      await handleWorkflowTransition(a.id, 'published');
+    } else {
+      await handleWorkflowTransition(a.id, 'qc_pending');
     }
   };
 
@@ -605,7 +889,7 @@ export const JournalManagerSection: React.FC<JournalManagerSectionProps> = ({
               </span>
               {editingId && published && (
                 <Link
-                  to={`/journal/${slug}`}
+                  to={stream === 'market_news' ? `/ban-tin-thi-truong/${slug}` : `/journal/${slug}`}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-1 text-[#00552B] dark:text-[#6EE7A8] font-semibold hover:underline ml-2"
@@ -688,7 +972,9 @@ export const JournalManagerSection: React.FC<JournalManagerSectionProps> = ({
                       {t('Đường dẫn tĩnh (Slug SEO)', 'Permalink Slug')}
                     </label>
                     <div className="flex items-center border border-slate-200 dark:border-[#2C4238] rounded-lg overflow-hidden bg-slate-50 dark:bg-[#1D2D26]">
-                      <span className="px-3 py-2 text-slate-500 dark:text-slate-400 font-mono border-r border-slate-200 dark:border-[#2C4238]">/journal/</span>
+                      <span className="px-3 py-2 text-slate-500 dark:text-slate-400 font-mono border-r border-slate-200 dark:border-[#2C4238]">
+                        {stream === 'market_news' ? '/ban-tin-thi-truong/' : '/journal/'}
+                      </span>
                       <input
                         type="text"
                         value={slug}
@@ -1036,19 +1322,36 @@ export const JournalManagerSection: React.FC<JournalManagerSectionProps> = ({
             {/* Right Publish & Cover Image Sidebar */}
             <div className="lg:col-span-4 space-y-4 text-xs">
               <div className="bg-white dark:bg-[#16221D] p-5 rounded-xl border border-slate-200 dark:border-[#2C4238] space-y-3.5">
-                <h4 className="text-sm font-bold text-slate-900 dark:text-slate-50 border-b border-slate-100 dark:border-[#23352D] pb-2.5">
-                  {t('Xuất bản & Phân loại', 'Publish & Taxonomy')}
-                </h4>
+                <div className="flex items-center justify-between border-b border-slate-100 dark:border-[#23352D] pb-2.5">
+                  <h4 className="text-sm font-bold text-slate-900 dark:text-slate-50">
+                    {t('Luồng biên tập & Xuất bản', 'Editorial Workflow & Publish')}
+                  </h4>
+                  <span className={`px-2 py-0.5 rounded font-semibold text-[11px] ${WORKFLOW_LABELS[workflowStatus].cls}`}>
+                    {lang === 'vi' ? WORKFLOW_LABELS[workflowStatus].vi : WORKFLOW_LABELS[workflowStatus].en}
+                  </span>
+                </div>
 
                 <div>
-                  <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">{t('Trạng thái bài viết', 'Post Status')}</label>
+                  <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">
+                    {t('Luồng nội dung (Editorial Stream)', 'Editorial Stream')}
+                  </label>
                   <select
-                    value={published ? '1' : '0'}
-                    onChange={(e) => setPublished(e.target.value === '1')}
+                    value={stream}
+                    onChange={(e) => {
+                      const next = e.target.value as EditorialStream;
+                      setStream(next);
+                      if (next === 'market_news') {
+                        setSeries('market-news');
+                        setCategory('market-news');
+                      } else if (next === 'roar_journey') {
+                        setSeries('roar-journey');
+                      }
+                    }}
                     className="w-full border border-slate-200 dark:border-[#2C4238] rounded-lg px-3 py-2 dark:bg-[#23362E] dark:text-slate-50"
                   >
-                    <option value="1">{t('Đã xuất bản (Công khai)', 'Published (Live)')}</option>
-                    <option value="0">{t('Bản nháp (Ẩn khỏi trang web)', 'Draft (Hidden)')}</option>
+                    <option value="journal">{t('Journal (B001–B080)', 'Journal (B001–B080)')}</option>
+                    <option value="roar_journey">{t('ROAR Journey (CJ000–CJ150)', 'ROAR Journey (CJ000–CJ150)')}</option>
+                    <option value="market_news">{t('Bản tin Thị trường (market_news)', 'Market Bulletin (market_news)')}</option>
                   </select>
                 </div>
 
@@ -1066,6 +1369,116 @@ export const JournalManagerSection: React.FC<JournalManagerSectionProps> = ({
                     ))}
                   </select>
                 </div>
+
+                <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-[#23352D]">
+                  <p className="font-semibold text-slate-700 dark:text-slate-200">
+                    {t('Nguồn tham chiếu', 'Source Reference')}
+                  </p>
+                  <input
+                    type="text"
+                    value={sourceLabel}
+                    onChange={(e) => setSourceLabel(e.target.value)}
+                    placeholder={t('Tên nguồn (VD: ICE Europe, VICOFA)', 'Source label (e.g. ICE Europe)')}
+                    className="w-full border border-slate-200 dark:border-[#2C4238] rounded-lg px-2.5 py-1.5 dark:bg-[#23362E] dark:text-slate-50"
+                  />
+                  <input
+                    type="url"
+                    value={sourceUrl}
+                    onChange={(e) => setSourceUrl(e.target.value)}
+                    placeholder="https://..."
+                    className="w-full border border-slate-200 dark:border-[#2C4238] rounded-lg px-2.5 py-1.5 font-mono text-[11px] dark:bg-[#23362E] dark:text-slate-50"
+                  />
+                </div>
+
+                {stream === 'market_news' && (
+                  <div className="space-y-2.5 pt-2 border-t border-slate-100 dark:border-[#23352D]">
+                    <p className="font-semibold text-[#00552B] dark:text-[#6EE7A8]">
+                      {t('Dữ liệu Bản tin Thị trường', 'Market Bulletin Metadata')}
+                    </p>
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <label className="block text-[11px] text-slate-500 mb-0.5">{t('Ngày quan sát', 'Observation Date')}</label>
+                        <input
+                          type="date"
+                          value={bulletinDate}
+                          onChange={(e) => setBulletinDate(e.target.value)}
+                          className="w-full border border-slate-200 dark:border-[#2C4238] rounded-lg px-2 py-1.5 font-mono text-[11px] dark:bg-[#23362E] dark:text-slate-50"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] text-slate-500 mb-0.5">{t('Số thứ tự trong ngày', 'Daily Ordinal')}</label>
+                        <input
+                          type="number"
+                          min={0}
+                          max={99}
+                          value={ordinal}
+                          onChange={(e) => setOrdinal(Number(e.target.value))}
+                          className="w-full border border-slate-200 dark:border-[#2C4238] rounded-lg px-2 py-1.5 font-mono text-[11px] dark:bg-[#23362E] dark:text-slate-50"
+                        />
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <label className="block text-[11px] text-slate-500 mb-0.5">{t('Tháng kỳ hạn', 'Contract Month')}</label>
+                        <input
+                          type="number"
+                          min={1}
+                          max={12}
+                          value={contractMonth}
+                          onChange={(e) => setContractMonth(e.target.value)}
+                          placeholder="1–12"
+                          className="w-full border border-slate-200 dark:border-[#2C4238] rounded-lg px-2 py-1.5 font-mono text-[11px] dark:bg-[#23362E] dark:text-slate-50"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] text-slate-500 mb-0.5">{t('Năm kỳ hạn', 'Contract Year')}</label>
+                        <input
+                          type="number"
+                          min={2020}
+                          max={2099}
+                          value={contractYear}
+                          onChange={(e) => setContractYear(e.target.value)}
+                          placeholder="2026"
+                          className="w-full border border-slate-200 dark:border-[#2C4238] rounded-lg px-2 py-1.5 font-mono text-[11px] dark:bg-[#23362E] dark:text-slate-50"
+                        />
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-3 gap-2">
+                      <div className="col-span-1">
+                        <label className="block text-[11px] text-slate-500 mb-0.5">{t('Giá', 'Price')}</label>
+                        <input
+                          type="number"
+                          step="0.01"
+                          min={0}
+                          value={priceValue}
+                          onChange={(e) => setPriceValue(e.target.value)}
+                          placeholder="4500"
+                          className="w-full border border-slate-200 dark:border-[#2C4238] rounded-lg px-2 py-1.5 font-mono text-[11px] dark:bg-[#23362E] dark:text-slate-50"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] text-slate-500 mb-0.5">{t('Tiền tệ', 'Currency')}</label>
+                        <input
+                          type="text"
+                          value={priceCurrency}
+                          onChange={(e) => setPriceCurrency(e.target.value.toUpperCase())}
+                          placeholder="USD"
+                          className="w-full border border-slate-200 dark:border-[#2C4238] rounded-lg px-2 py-1.5 font-mono text-[11px] dark:bg-[#23362E] dark:text-slate-50"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] text-slate-500 mb-0.5">{t('Đơn vị', 'Unit')}</label>
+                        <input
+                          type="text"
+                          value={priceUnit}
+                          onChange={(e) => setPriceUnit(e.target.value)}
+                          placeholder="USD/MT"
+                          className="w-full border border-slate-200 dark:border-[#2C4238] rounded-lg px-2 py-1.5 font-mono text-[11px] dark:bg-[#23362E] dark:text-slate-50"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                )}
 
                 <div>
                   <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1 inline-flex items-center gap-1">
@@ -1121,11 +1534,30 @@ export const JournalManagerSection: React.FC<JournalManagerSectionProps> = ({
                   />
                 </div>
 
+                <div className="pt-2 border-t border-slate-100 dark:border-[#23352D] space-y-2">
+                  <label className="block font-semibold text-slate-700 dark:text-slate-200">
+                    {t('Ghi chú QC nội bộ', 'Internal QC Note')}
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={qcNote}
+                    onChange={(e) => setQcNote(e.target.value)}
+                    placeholder={t('Ghi chú kiểm chứng số liệu / nguồn...', 'Fact-check / source note...')}
+                    className="w-full border border-slate-200 dark:border-[#2C4238] rounded-lg px-2.5 py-1.5 dark:bg-[#23362E] dark:text-slate-50"
+                  />
+                  {editingId && (
+                    <p className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
+                      Rev v{revisionVersion}
+                      {qcCheckedBy ? ` · QC: ${qcCheckedBy}` : ''}
+                    </p>
+                  )}
+                </div>
+
                 <div className="pt-2 flex flex-col gap-2">
                   <button
                     type="button"
                     disabled={saving}
-                    onClick={() => handleSavePost(published)}
+                    onClick={handleSavePost}
                     className="w-full py-2.5 bg-[#00552B] hover:bg-[#003D25] text-white font-semibold rounded-lg cursor-pointer disabled:opacity-50 inline-flex items-center justify-center gap-1.5"
                   >
                     <Check className="w-4 h-4" />
@@ -1133,21 +1565,83 @@ export const JournalManagerSection: React.FC<JournalManagerSectionProps> = ({
                       {saving
                         ? t('Đang lưu...', 'Saving...')
                         : editingId
-                          ? t('Lưu thay đổi bài viết & ảnh', 'Save Post & Images')
-                          : published
-                            ? t('Đăng bài viết ngay', 'Publish Post')
-                            : t('Lưu bản nháp', 'Save Draft')}
+                          ? t('Lưu thay đổi (giữ trạng thái)', 'Save Changes')
+                          : t('Lưu bản nháp mới (Draft)', 'Save New Draft')}
                     </span>
                   </button>
-                  {published && (
-                    <button
-                      type="button"
-                      disabled={saving}
-                      onClick={() => handleSavePost(false)}
-                      className="w-full py-2 bg-slate-100 dark:bg-[#22342C] hover:bg-slate-200 dark:hover:bg-[#2D453A] text-slate-700 dark:text-slate-200 font-semibold rounded-lg cursor-pointer"
-                    >
-                      {t('Lưu dưới dạng Bản nháp', 'Save as Draft')}
-                    </button>
+
+                  {editingId && (
+                    <div className="grid grid-cols-1 gap-1.5 pt-1 border-t border-slate-100 dark:border-[#23352D]">
+                      {workflowStatus === 'draft' && (
+                        <button
+                          type="button"
+                          disabled={transitioning}
+                          onClick={() => handleWorkflowTransition(editingId, 'qc_pending')}
+                          className="w-full py-2 bg-sky-700 hover:bg-sky-800 text-white font-semibold rounded-lg cursor-pointer disabled:opacity-50"
+                        >
+                          {t('Gửi kiểm duyệt QC (Draft → QC)', 'Submit for QC (Draft → QC)')}
+                        </button>
+                      )}
+                      {workflowStatus === 'qc_pending' && (
+                        <>
+                          <button
+                            type="button"
+                            disabled={transitioning || !canPublish}
+                            onClick={() => handleWorkflowTransition(editingId, 'published')}
+                            title={
+                              canPublish
+                                ? undefined
+                                : t('Cần quyền publish_posts để xuất bản', 'publish_posts permission required')
+                            }
+                            className="w-full py-2 bg-emerald-700 hover:bg-emerald-800 text-white font-semibold rounded-lg cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+                          >
+                            {canPublish
+                              ? t('Xuất bản chính thức (QC → Published)', 'Publish Live (QC → Published)')
+                              : t('Xuất bản (cần quyền publish_posts)', 'Publish (requires publish_posts)')}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={transitioning}
+                            onClick={() => handleWorkflowTransition(editingId, 'draft')}
+                            className="w-full py-1.5 bg-slate-100 dark:bg-[#22342C] hover:bg-slate-200 text-slate-700 dark:text-slate-200 font-semibold rounded-lg cursor-pointer"
+                          >
+                            {t('Trả về bản nháp', 'Return to Draft')}
+                          </button>
+                        </>
+                      )}
+                      {workflowStatus === 'published' && (
+                        <button
+                          type="button"
+                          disabled={transitioning || !canPublish}
+                          onClick={() => handleWorkflowTransition(editingId, 'draft')}
+                          className="w-full py-2 bg-amber-600 hover:bg-amber-700 text-white font-semibold rounded-lg cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+                        >
+                          {canPublish
+                            ? t('Gỡ xuất bản (Published → Draft)', 'Unpublish (Published → Draft)')
+                            : t('Gỡ xuất bản (cần quyền publish_posts)', 'Unpublish (requires publish_posts)')}
+                        </button>
+                      )}
+                      {workflowStatus === 'archived' && (
+                        <button
+                          type="button"
+                          disabled={transitioning}
+                          onClick={() => handleWorkflowTransition(editingId, 'draft')}
+                          className="w-full py-2 bg-slate-100 dark:bg-[#22342C] hover:bg-slate-200 text-slate-700 dark:text-slate-200 font-semibold rounded-lg cursor-pointer"
+                        >
+                          {t('Khôi phục về bản nháp', 'Restore to Draft')}
+                        </button>
+                      )}
+                      {workflowStatus !== 'archived' && (workflowStatus !== 'published' || canPublish) && (
+                        <button
+                          type="button"
+                          disabled={transitioning}
+                          onClick={() => handleWorkflowTransition(editingId, 'archived')}
+                          className="w-full py-1.5 border border-slate-200 dark:border-[#2C4238] text-slate-600 dark:text-slate-300 font-semibold rounded-lg hover:bg-slate-50 dark:hover:bg-[#1D2D26] cursor-pointer"
+                        >
+                          {t('Lưu trữ bài viết', 'Archive')}
+                        </button>
+                      )}
+                    </div>
                   )}
                 </div>
               </div>
@@ -1200,8 +1694,10 @@ export const JournalManagerSection: React.FC<JournalManagerSectionProps> = ({
             <div className="flex items-center gap-1.5 text-xs overflow-x-auto pb-0.5 sm:pb-0 no-scrollbar">
               {[
                 { id: 'all', label: `${t('Tất cả', 'All')} (${articles.length})` },
-                { id: 'published', label: `${t('Xuất bản', 'Published')} (${articles.filter((a) => a.published).length})` },
-                { id: 'draft', label: `${t('Nháp', 'Drafts')} (${articles.filter((a) => !a.published).length})` },
+                { id: 'draft', label: `${t('Nháp', 'Draft')} (${articles.filter((a) => resolveWorkflowStatus(a) === 'draft').length})` },
+                { id: 'qc_pending', label: `${t('Chờ QC', 'QC')} (${articles.filter((a) => resolveWorkflowStatus(a) === 'qc_pending').length})` },
+                { id: 'published', label: `${t('Xuất bản', 'Published')} (${articles.filter((a) => resolveWorkflowStatus(a) === 'published').length})` },
+                { id: 'archived', label: `${t('Lưu trữ', 'Archived')} (${articles.filter((a) => resolveWorkflowStatus(a) === 'archived').length})` },
               ].map((st) => (
                 <button
                   key={st.id}
@@ -1216,20 +1712,27 @@ export const JournalManagerSection: React.FC<JournalManagerSectionProps> = ({
               ))}
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <div className="relative flex-1 sm:flex-none">
                 <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  placeholder={t('Tìm mã B001–B050, tiêu đề...', 'Search B001–B050, title...')}
+                  placeholder={t('Tìm mã B001–B080, tiêu đề...', 'Search B001–B080, title...')}
                   className="pl-8 pr-3 py-1.5 text-xs border border-slate-200 dark:border-[#2C4238] rounded-lg w-full sm:w-56 dark:bg-[#23362E] dark:text-slate-50"
                 />
               </div>
               <button
                 type="button"
-                onClick={openCreateEditor}
+                onClick={() => setShowImportPanel((v) => !v)}
+                className="px-3 py-1.5 sm:py-2 border border-[#00552B] text-[#00552B] dark:text-[#6EE7A8] text-xs font-semibold rounded-lg whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                {t('Dán Markdown / Word', 'Paste Markdown / Word')}
+              </button>
+              <button
+                type="button"
+                onClick={() => openCreateEditor(streamFilter === 'all' ? 'journal' : streamFilter)}
                 className="px-3 py-1.5 sm:px-3.5 sm:py-2 bg-[#00552B] hover:bg-[#003D25] text-white text-xs font-semibold rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
@@ -1239,6 +1742,17 @@ export const JournalManagerSection: React.FC<JournalManagerSectionProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-2 text-xs pt-2 border-t border-slate-100 dark:border-[#23352D]">
+            <select
+              value={streamFilter}
+              onChange={(e) => setStreamFilter(e.target.value as any)}
+              className="border border-slate-200 dark:border-[#2C4238] rounded-lg px-2.5 py-1.5 bg-white dark:bg-[#23362E] text-slate-700 dark:text-slate-200 font-semibold"
+            >
+              <option value="all">{t('Mọi luồng nội dung', 'All Editorial Streams')}</option>
+              <option value="journal">{t('Journal (B001–B080)', 'Journal (B001–B080)')}</option>
+              <option value="roar_journey">{t('ROAR Journey (CJ000–CJ150)', 'ROAR Journey (CJ000–CJ150)')}</option>
+              <option value="market_news">{t('Bản tin Thị trường', 'Market Bulletin')}</option>
+            </select>
+
             <select
               value={pillarFilter}
               onChange={(e) => setPillarFilter(e.target.value)}
@@ -1271,15 +1785,173 @@ export const JournalManagerSection: React.FC<JournalManagerSectionProps> = ({
               onChange={(e) => setSortBy(e.target.value as any)}
               className="border border-slate-200 dark:border-[#2C4238] rounded-lg px-2.5 py-1.5 bg-white dark:bg-[#23362E] text-slate-700 dark:text-slate-200"
             >
-              <option value="code">{t('Sắp xếp: Mã bài B001 → B050', 'Sort: Code B001 → B050')}</option>
+              <option value="code">{t('Sắp xếp: Mã bài B001 → B080', 'Sort: Code B001 → B080')}</option>
               <option value="newest">{t('Sắp xếp: Mới nhất', 'Sort: Newest')}</option>
               <option value="title">{t('Sắp xếp: Tiêu đề A–Z', 'Sort: Title A–Z')}</option>
             </select>
 
             <span className="text-[11px] text-slate-500 dark:text-slate-400 ml-auto hidden sm:inline">
-              {t('Mẹo: Nhấp vào ảnh bìa từng bài để thay ảnh nhanh chỉ với 1 chạm.', 'Tip: Click any thumbnail to quick-swap the cover image in one click.')}
+              {canPublish
+                ? t('Quyền: Biên tập + Xuất bản', 'Role: Editor + Publisher')
+                : t('Quyền: Nháp & QC (cần publish_posts để xuất bản)', 'Role: Draft & QC (publish_posts required to publish)')}
             </span>
           </div>
+
+          {showImportPanel && (
+            <div className="mt-3 p-4 rounded-xl border border-[#00552B]/25 bg-[#F8F5EF]/60 dark:bg-[#1D2D26] space-y-3 text-xs">
+              <div className="flex items-center justify-between">
+                <h4 className="font-bold text-slate-900 dark:text-slate-50">
+                  {t('Nhập nhanh Markdown / Văn bản Word (luôn lưu ở trạng thái Draft)', 'Quick Paste Markdown / Word (always imported as Draft)')}
+                </h4>
+                <button
+                  type="button"
+                  onClick={() => setShowImportPanel(false)}
+                  className="text-slate-500 hover:text-slate-800 cursor-pointer"
+                >
+                  {t('Đóng', 'Close')}
+                </button>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                <div>
+                  <label className="block text-[11px] text-slate-500 mb-0.5">{t('Luồng bài', 'Stream')}</label>
+                  <select
+                    value={importStream}
+                    onChange={(e) => setImportStream(e.target.value as EditorialStream)}
+                    className="w-full border border-slate-200 dark:border-[#2C4238] rounded-lg px-2 py-1.5 bg-white dark:bg-[#23362E]"
+                  >
+                    <option value="market_news">{t('Bản tin Thị trường', 'Market Bulletin')}</option>
+                    <option value="roar_journey">ROAR Journey</option>
+                    <option value="journal">Journal</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] text-slate-500 mb-0.5">{t('Ngày bản tin', 'Observation Date')}</label>
+                  <input
+                    type="date"
+                    value={importBulletinDate}
+                    onChange={(e) => setImportBulletinDate(e.target.value)}
+                    className="w-full border border-slate-200 dark:border-[#2C4238] rounded-lg px-2 py-1.5 bg-white dark:bg-[#23362E] font-mono text-[11px]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] text-slate-500 mb-0.5">{t('Số thứ tự/ngày', 'Daily Ordinal')}</label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={99}
+                    value={importOrdinal}
+                    onChange={(e) => setImportOrdinal(Number(e.target.value))}
+                    className="w-full border border-slate-200 dark:border-[#2C4238] rounded-lg px-2 py-1.5 bg-white dark:bg-[#23362E] font-mono text-[11px]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] text-slate-500 mb-0.5">{t('Kỳ hạn (T/N)', 'Contract (M/Y)')}</label>
+                  <div className="flex gap-1">
+                    <input
+                      type="number"
+                      min={1}
+                      max={12}
+                      placeholder="M"
+                      value={importContractMonth}
+                      onChange={(e) => setImportContractMonth(e.target.value)}
+                      className="w-1/2 border border-slate-200 dark:border-[#2C4238] rounded-lg px-1.5 py-1.5 bg-white dark:bg-[#23362E] font-mono text-[11px]"
+                    />
+                    <input
+                      type="number"
+                      min={2020}
+                      max={2099}
+                      placeholder="YYYY"
+                      value={importContractYear}
+                      onChange={(e) => setImportContractYear(e.target.value)}
+                      className="w-1/2 border border-slate-200 dark:border-[#2C4238] rounded-lg px-1.5 py-1.5 bg-white dark:bg-[#23362E] font-mono text-[11px]"
+                    />
+                  </div>
+                </div>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-5 gap-2">
+                <input
+                  type="number"
+                  step="0.01"
+                  placeholder={t('Giá (VD: 4520)', 'Price (e.g. 4520)')}
+                  value={importPriceValue}
+                  onChange={(e) => setImportPriceValue(e.target.value)}
+                  className="border border-slate-200 dark:border-[#2C4238] rounded-lg px-2.5 py-1.5 bg-white dark:bg-[#23362E] font-mono text-[11px]"
+                />
+                <input
+                  type="text"
+                  placeholder="USD"
+                  value={importPriceCurrency}
+                  onChange={(e) => setImportPriceCurrency(e.target.value.toUpperCase())}
+                  className="border border-slate-200 dark:border-[#2C4238] rounded-lg px-2.5 py-1.5 bg-white dark:bg-[#23362E] font-mono text-[11px]"
+                />
+                <input
+                  type="text"
+                  placeholder="USD/MT"
+                  value={importPriceUnit}
+                  onChange={(e) => setImportPriceUnit(e.target.value)}
+                  className="border border-slate-200 dark:border-[#2C4238] rounded-lg px-2.5 py-1.5 bg-white dark:bg-[#23362E] font-mono text-[11px]"
+                />
+                <input
+                  type="text"
+                  placeholder={t('Tên nguồn', 'Source label')}
+                  value={importSourceLabel}
+                  onChange={(e) => setImportSourceLabel(e.target.value)}
+                  className="border border-slate-200 dark:border-[#2C4238] rounded-lg px-2.5 py-1.5 bg-white dark:bg-[#23362E]"
+                />
+                <input
+                  type="url"
+                  placeholder="https://source..."
+                  value={importSourceUrl}
+                  onChange={(e) => setImportSourceUrl(e.target.value)}
+                  className="border border-slate-200 dark:border-[#2C4238] rounded-lg px-2.5 py-1.5 bg-white dark:bg-[#23362E] font-mono text-[11px]"
+                />
+              </div>
+              <textarea
+                rows={6}
+                value={pasteRawText}
+                onChange={(e) => setPasteRawText(e.target.value)}
+                placeholder={t(
+                  'Dòng đầu làm tiêu đề bài viết.\nNguồn: ICE Europe https://...\nNgày: 2026-12-28\nNội dung Markdown hoặc dán từ Word...',
+                  'First line becomes the title.\nSource: ICE Europe https://...\nDate: 2026-12-28\nMarkdown or pasted Word body...'
+                )}
+                className="w-full border border-slate-200 dark:border-[#2C4238] rounded-lg p-3 bg-white dark:bg-[#16221D] font-mono text-[12px]"
+              />
+              {parsedPaste.titleVi && (
+                <p className="text-[11px] text-slate-600 dark:text-slate-300">
+                  {t('Nhận diện tiêu đề:', 'Detected title:')} <strong>{parsedPaste.titleVi}</strong>
+                </p>
+              )}
+              <div className="flex flex-wrap items-center gap-4 text-[11px]">
+                <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={importConfirmRevision}
+                    onChange={(e) => setImportConfirmRevision(e.target.checked)}
+                  />
+                  <span>{t('Xác nhận tạo bản chỉnh sửa nếu bài đã xuất bản', 'Confirm revision if already published')}</span>
+                </label>
+                <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={importOverwriteCms}
+                    onChange={(e) => setImportOverwriteCms(e.target.checked)}
+                  />
+                  <span>{t('Ghi đè bài đã tùy chỉnh CMS', 'Overwrite CMS-edited article')}</span>
+                </label>
+                <button
+                  type="button"
+                  disabled={importing}
+                  onClick={handleImportPasted}
+                  className="ml-auto px-4 py-2 bg-[#00552B] hover:bg-[#003D25] text-white font-semibold rounded-lg cursor-pointer disabled:opacity-50"
+                >
+                  {importing ? t('Đang nhập...', 'Importing...') : t('Nhập thành Bản nháp (Draft)', 'Import as Draft')}
+                </button>
+              </div>
+              {importResultMsg && (
+                <p className="text-[11px] font-medium text-[#00552B] dark:text-[#6EE7A8]">{importResultMsg}</p>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Posts List: Compact Mobile Cards + Desktop Table */}
@@ -1336,10 +2008,12 @@ export const JournalManagerSection: React.FC<JournalManagerSectionProps> = ({
                             type="button"
                             onClick={() => handleTogglePublish(a)}
                             className={`px-2 py-0.5 rounded font-semibold text-[11px] cursor-pointer ${
-                              a.published ? 'bg-emerald-100 dark:bg-emerald-900/50 text-emerald-800 dark:text-emerald-300' : 'bg-amber-100 dark:bg-amber-900/45 text-amber-800 dark:text-amber-300'
+                              WORKFLOW_LABELS[resolveWorkflowStatus(a)].cls
                             }`}
                           >
-                            {a.published ? t('Đã xuất bản', 'Published') : t('Bản nháp', 'Draft')}
+                            {lang === 'vi'
+                              ? WORKFLOW_LABELS[resolveWorkflowStatus(a)].vi
+                              : WORKFLOW_LABELS[resolveWorkflowStatus(a)].en}
                           </button>
                           <div className="flex items-center gap-1">
                             <button
@@ -1428,19 +2102,28 @@ export const JournalManagerSection: React.FC<JournalManagerSectionProps> = ({
                                 >
                                   {lang === 'en' ? a.title_en : a.title_vi}
                                 </button>
-                                <p className="text-[11px] font-mono text-slate-400 truncate max-w-sm">/journal/{a.slug}</p>
+                                <p className="text-[11px] font-mono text-slate-400 truncate max-w-sm">
+                                  {resolveArticleStream({ stream: a.stream, series: a.series }) === 'market_news'
+                                    ? `/ban-tin-thi-truong/${a.slug}`
+                                    : `/journal/${a.slug}`}
+                                </p>
                               </div>
                             </div>
                           </td>
                           <td className="p-3 whitespace-nowrap">
                             <div className="font-medium text-slate-700 dark:text-slate-200">{localizeJournalCategory(a.category, lang)}</div>
                             <div className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums mt-0.5">
-                              {t(`1 bìa + ${effectiveFigureCount} ảnh minh họa`, `1 cover + ${effectiveFigureCount} figures`)}
+                              {lang === 'vi'
+                                ? STREAM_LABELS[resolveArticleStream({ stream: a.stream, series: a.series })].vi
+                                : STREAM_LABELS[resolveArticleStream({ stream: a.stream, series: a.series })].en}
+                              {' · '}
+                              {t(`${effectiveFigureCount} ảnh`, `${effectiveFigureCount} figs`)}
                             </div>
                           </td>
                           <td className="p-3 text-slate-600 dark:text-slate-300 whitespace-nowrap">
                             <div>{a.author}</div>
                             <div className="text-[11px] text-slate-400 tabular-nums">
+                              {a.bulletin_date ? `${a.bulletin_date} · ` : ''}
                               {a.read_minutes} {t('phút đọc', 'min read')}
                             </div>
                           </td>
@@ -1449,12 +2132,12 @@ export const JournalManagerSection: React.FC<JournalManagerSectionProps> = ({
                               type="button"
                               onClick={() => handleTogglePublish(a)}
                               className={`px-2.5 py-1 rounded-md font-semibold cursor-pointer ${
-                                a.published
-                                  ? 'bg-emerald-100 dark:bg-emerald-900/50 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-200'
-                                  : 'bg-amber-100 dark:bg-amber-900/45 text-amber-800 dark:text-amber-300 hover:bg-amber-200'
+                                WORKFLOW_LABELS[resolveWorkflowStatus(a)].cls
                               }`}
                             >
-                              {a.published ? t('Đã xuất bản', 'Published') : t('Bản nháp', 'Draft')}
+                              {lang === 'vi'
+                                ? WORKFLOW_LABELS[resolveWorkflowStatus(a)].vi
+                                : WORKFLOW_LABELS[resolveWorkflowStatus(a)].en}
                             </button>
                           </td>
                           <td className="p-3 text-right whitespace-nowrap">
@@ -1495,7 +2178,11 @@ export const JournalManagerSection: React.FC<JournalManagerSectionProps> = ({
                                 </button>
                                 {a.published === 1 && (
                                   <Link
-                                    to={`/journal/${a.slug}`}
+                                    to={
+                                      resolveArticleStream({ stream: a.stream, series: a.series }) === 'market_news'
+                                        ? `/ban-tin-thi-truong/${a.slug}`
+                                        : `/journal/${a.slug}`
+                                    }
                                     className="p-1.5 border border-slate-200 dark:border-[#2C4238] rounded-md hover:bg-slate-100 dark:hover:bg-[#253930] dark:bg-[#22342C] text-slate-600 dark:text-slate-300 inline-flex items-center"
                                     title={t('Xem bài viết', 'View Post')}
                                   >

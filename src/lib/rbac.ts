@@ -2,6 +2,7 @@ export type AdminPermission =
   | 'overview'
   | 'pages'
   | 'posts'
+  | 'publish_posts'
   | 'media'
   | 'products'
   | 'orders'
@@ -24,6 +25,7 @@ export const ALL_ADMIN_PERMISSIONS: AdminPermission[] = [
   'overview',
   'pages',
   'posts',
+  'publish_posts',
   'media',
   'products',
   'orders',
@@ -104,7 +106,8 @@ export const ADMIN_PERMISSION_META: Array<{
 }> = [
   { key: 'overview', labelVi: 'Tổng quan Dashboard', labelEn: 'Dashboard Overview', groupVi: 'Bảng tin', groupEn: 'Workspace' },
   { key: 'pages', labelVi: 'Chỉnh sửa Trang con', labelEn: 'Storefront Subpages', groupVi: 'Nội dung', groupEn: 'Content' },
-  { key: 'posts', labelVi: 'Bài viết & Tạp chí', labelEn: 'Journal Posts', groupVi: 'Nội dung', groupEn: 'Content' },
+  { key: 'posts', labelVi: 'Bài viết & Tạp chí (Nháp / QC)', labelEn: 'Journal Posts (Draft / QC)', groupVi: 'Nội dung', groupEn: 'Content' },
+  { key: 'publish_posts', labelVi: 'Xuất bản & Gỡ bài viết', labelEn: 'Publish & Unpublish Posts', groupVi: 'Nội dung', groupEn: 'Content' },
   { key: 'media', labelVi: 'Thư viện Hình ảnh', labelEn: 'Media Library', groupVi: 'Nội dung', groupEn: 'Content' },
   { key: 'products', labelVi: 'Quản lý Sản phẩm', labelEn: 'Products Catalog', groupVi: 'Cửa hàng', groupEn: 'Store' },
   { key: 'orders', labelVi: 'Duyệt & Xử lý Đơn hàng', labelEn: 'Order Fulfillment', groupVi: 'Cửa hàng', groupEn: 'Store' },
