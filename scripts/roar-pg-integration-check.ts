@@ -21,13 +21,16 @@ const MIGRATION_FILES = [
   'supabase/migrations/001_roar_production_schema.sql',
   'supabase/migrations/002_roar_prompt13_hardening.sql',
   'supabase/migrations/003_roar_prompt14_remediation.sql',
+  'supabase/migrations/004_roar_market_bulletin.sql',
 ];
 const ROLLBACK_003 = 'supabase/migrations/003_roar_prompt14_rollback.sql';
+const ROLLBACK_004 = 'supabase/migrations/004_roar_market_bulletin_rollback.sql';
 
 const EXPECTED_MIGRATIONS: ReadonlyArray<{ id: string; version: string }> = [
   { id: '001_roar_production_schema', version: '202612240001' },
   { id: '002_roar_prompt13_hardening', version: '202612250002' },
   { id: '003_roar_prompt14_remediation', version: '202612260003' },
+  { id: '004_roar_market_bulletin', version: '202612280004' },
 ];
 
 const EXPECTED_RLS_TABLES = [
@@ -37,6 +40,8 @@ const EXPECTED_RLS_TABLES = [
   'roar_payment_ledger',
   'roar_email_outbox',
   'roar_rate_limits',
+  'roar_editorial_articles',
+  'roar_editorial_media',
 ] as const;
 
 const SERIAL_TABLES = [
@@ -51,6 +56,8 @@ const SERIAL_TABLES = [
   'roar_points_ledger',
   'roar_email_events',
   'roar_audit_logs',
+  'roar_editorial_articles',
+  'roar_editorial_media',
 ] as const;
 
 function isSafeTestTarget(connStr: string): { safe: boolean; reason?: string } {
@@ -145,19 +152,27 @@ async function main(): Promise<void> {
   const root = process.cwd();
 
   try {
-    // 1. Clean migration chain: 001 -> 002 -> 003
-    for (const rel of MIGRATION_FILES) {
+    // 1. Clean migration chain: 001 -> 002 -> 003 -> 004
+    // Also verify existing 001-003 rows survive upgrading into 004.
+    for (const rel of MIGRATION_FILES.slice(0, 3)) {
       const sql = fs.readFileSync(path.join(root, rel), 'utf8');
       await pool.query(sql);
       checks.push({ name: `apply:${path.basename(rel)}`, passed: true });
     }
+    const coreBefore004 = await pool.query<{ c: number }>(
+      `SELECT COUNT(*)::int AS c FROM public.roar_schema_migrations`
+    );
+    const sql004 = fs.readFileSync(path.join(root, MIGRATION_FILES[3]), 'utf8');
+    await pool.query(sql004);
+    checks.push({ name: `apply:${path.basename(MIGRATION_FILES[3])}`, passed: true });
 
-    // 2. Repeated idempotent execution of 003
+    // 2. Repeated idempotent execution of 003 and 004
     const sql003 = fs.readFileSync(path.join(root, MIGRATION_FILES[2]), 'utf8');
     await pool.query(sql003);
-    checks.push({ name: 'repeat_idempotent:003', passed: true });
+    await pool.query(sql004);
+    checks.push({ name: 'repeat_idempotent:003_and_004', passed: true });
 
-    // 3. Migration ledger check: validate BOTH id (TEXT) and version (BIGINT)
+    // 3. Migration ledger check: validate BOTH id (TEXT) and version (BIGINT) for 001..004
     const migRows = await pool.query<{ id: string; version: string }>(
       `SELECT id, version::text AS version FROM public.roar_schema_migrations ORDER BY version ASC`
     );
@@ -165,8 +180,8 @@ async function main(): Promise<void> {
       (exp) => !migRows.rows.some((r) => r.id === exp.id && r.version === exp.version)
     );
     checks.push({
-      name: 'migration_ledger_all_three_verified',
-      passed: missingMigs.length === 0,
+      name: 'migration_ledger_all_four_verified',
+      passed: missingMigs.length === 0 && migRows.rows.length >= (coreBefore004.rows[0]?.c ?? 0) + 1,
       detail: `found=${migRows.rows.map((r) => `${r.id}:${r.version}`).join(',')}${missingMigs.length ? ` missing=${missingMigs.map((m) => m.id).join(',')}` : ''}`,
     });
 
@@ -307,6 +322,151 @@ async function main(): Promise<void> {
     await pool.query(rollbackSql);
     await pool.query(sql003);
     checks.push({ name: 'rollback_and_reapply:003', passed: true });
+
+    // 10. Editorial 004: column-privacy allowlist on public view, published-only isolation,
+    //     base-table privilege revocation, multi-observation JSONB roundtrip, and (stream, date, ordinal) uniqueness.
+    const pubSlug = `pgci-pub-${runId}`;
+    const draftSlug = `pgci-draft-${runId}`;
+    const obsPayload = JSON.stringify([
+      {
+        instrument_type: 'robusta_futures',
+        label: 'London Robusta Test',
+        contract_month: 3,
+        contract_year: 2027,
+        observation_date: '2026-12-28',
+        session_status: 'closed',
+        currency: 'USD',
+        unit: 'MT',
+        price_value: 4500,
+        price_min: null,
+        price_max: null,
+        price_change: 15,
+        price_change_pct: 0.33,
+        source_label: 'Synthetic CI',
+        source_url: 'https://example.invalid/source',
+        data_cutoff_at: '2026-12-28T17:00:00Z',
+      },
+    ]);
+    try {
+      await pool.query(
+        `INSERT INTO public.roar_editorial_articles (
+           slug, stream, category, title_vi, title_en, bulletin_date, ordinal,
+           market_observations_json, qc_note, qc_checked_by, import_hash,
+           workflow_status, published, published_at
+         ) VALUES
+           ($1, 'market_news', 'market-news', 'CI Published', 'CI Published EN', '2026-12-28', 901, $3::jsonb, 'INTERNAL_SECRET_QC', 'internal@roar', 'hash_pub', 'published', TRUE, NOW()),
+           ($2, 'market_news', 'market-news', 'CI Draft', 'CI Draft EN', '2026-12-28', 902, '[]'::jsonb, 'INTERNAL_DRAFT_QC', 'draft@roar', 'hash_draft', 'draft', FALSE, NULL)`,
+        [pubSlug, draftSlug, obsPayload]
+      );
+
+      // Verify (stream, bulletin_date, ordinal) uniqueness blocks duplicate ordinal
+      let dupOrdinalBlocked = false;
+      try {
+        await pool.query(
+          `INSERT INTO public.roar_editorial_articles (slug, stream, category, title_vi, title_en, bulletin_date, ordinal)
+           VALUES ($1, 'market_news', 'market-news', 'Dup', 'Dup EN', '2026-12-28', 901)`,
+          [`pgci-dup-${runId}`]
+        );
+      } catch (err) {
+        dupOrdinalBlocked = (err as { code?: string }).code === '23505';
+      }
+      checks.push({ name: 'editorial_unique_stream_date_ordinal', passed: dupOrdinalBlocked });
+
+      // Verify non-array market_observations_json is rejected by CHECK constraint
+      let badObsBlocked = false;
+      try {
+        await pool.query(
+          `INSERT INTO public.roar_editorial_articles (slug, stream, category, title_vi, title_en, market_observations_json)
+           VALUES ($1, 'market_news', 'market-news', 'Bad Obs', 'Bad Obs EN', '{"not":"array"}'::jsonb)`,
+          [`pgci-badobs-${runId}`]
+        );
+      } catch (err) {
+        badObsBlocked = (err as { code?: string }).code === '23514';
+      }
+      checks.push({ name: 'editorial_observations_must_be_array', passed: badObsBlocked });
+
+      // Verify public view columns NEVER contain private/internal columns
+      const viewCols = await pool.query<{ column_name: string }>(
+        `SELECT column_name FROM information_schema.columns
+         WHERE table_schema = 'public' AND table_name = 'roar_editorial_articles_public'`
+      );
+      const colNames = new Set(viewCols.rows.map((r) => r.column_name));
+      const forbiddenCols = ['qc_note', 'qc_checked_by', 'import_hash', 'cms_edited', 'tenant_id', 'company_id', 'created_at'];
+      const leakedCols = forbiddenCols.filter((c) => colNames.has(c));
+      checks.push({
+        name: 'editorial_public_view_excludes_private_columns',
+        passed: leakedCols.length === 0 && colNames.has('market_observations_json'),
+        detail: `leaked=${leakedCols.join(',') || 'none'} colCount=${colNames.size}`,
+      });
+
+      // Verify restricted anon-equivalent role CANNOT select base table or media table directly,
+      // and sees ONLY published rows through public.roar_editorial_articles_public
+      await runInRollbackTx(pool, async (client) => {
+        await client.query(`
+          DO $$
+          BEGIN
+            IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'roar_ci_anon_probe') THEN
+              CREATE ROLE roar_ci_anon_probe NOLOGIN NOBYPASSRLS;
+            END IF;
+          END $$;
+        `);
+        await client.query(`GRANT USAGE ON SCHEMA public TO roar_ci_anon_probe`);
+        await client.query(`GRANT SELECT ON public.roar_editorial_articles_public TO roar_ci_anon_probe`);
+        await client.query(`SET LOCAL ROLE roar_ci_anon_probe`);
+
+        let baseTableDenied = false;
+        try {
+          await client.query(`SELECT qc_note FROM public.roar_editorial_articles LIMIT 1`);
+        } catch (err) {
+          baseTableDenied = (err as { code?: string }).code === '42501';
+        }
+        let mediaTableDenied = false;
+        try {
+          await client.query(`SELECT storage_path FROM public.roar_editorial_media LIMIT 1`);
+        } catch (err) {
+          mediaTableDenied = (err as { code?: string }).code === '42501';
+        }
+        const pubViewRows = await client.query<{ slug: string; obs_len: number }>(
+          `SELECT slug, jsonb_array_length(market_observations_json) AS obs_len
+           FROM public.roar_editorial_articles_public
+           WHERE slug = ANY($1::text[])`,
+          [[pubSlug, draftSlug]]
+        );
+        await client.query('RESET ROLE');
+        checks.push({
+          name: 'editorial_base_tables_denied_to_anon',
+          passed: baseTableDenied && mediaTableDenied,
+          detail: `articlesDenied=${baseTableDenied} mediaDenied=${mediaTableDenied}`,
+        });
+        checks.push({
+          name: 'editorial_public_view_published_only',
+          passed:
+            pubViewRows.rows.length === 1 &&
+            pubViewRows.rows[0]?.slug === pubSlug &&
+            pubViewRows.rows[0]?.obs_len === 1,
+          detail: `visibleSlugs=${pubViewRows.rows.map((r) => r.slug).join(',')}`,
+        });
+      });
+
+      // Verify non-destructive rollback 004 drops public view without deleting rows, then re-apply 004
+      const rollback004Sql = fs.readFileSync(path.join(root, ROLLBACK_004), 'utf8');
+      await pool.query(rollback004Sql);
+      const keptRows = await pool.query<{ c: number }>(
+        `SELECT COUNT(*)::int AS c FROM public.roar_editorial_articles WHERE slug = ANY($1::text[])`,
+        [[pubSlug, draftSlug]]
+      );
+      await pool.query(sql004);
+      checks.push({
+        name: 'rollback_and_reapply:004_preserves_rows',
+        passed: keptRows.rows[0]?.c === 2,
+        detail: `preservedRows=${keptRows.rows[0]?.c ?? 0}`,
+      });
+    } finally {
+      await pool.query(
+        `DELETE FROM public.roar_editorial_articles WHERE slug = ANY($1::text[])`,
+        [[pubSlug, draftSlug, `pgci-dup-${runId}`, `pgci-badobs-${runId}`]]
+      );
+    }
 
     const failed = checks.filter((c) => !c.passed);
     console.log(

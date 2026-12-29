@@ -23,7 +23,17 @@ import {
   isMarketNewsArticle,
   isPublishedArticleRecord,
   isSafeHttpReferenceUrl,
+  normalizeMarketObservations,
+  type MarketInstrumentType,
 } from '../../shared/editorialStreams';
+
+const INSTRUMENT_LABELS: Record<MarketInstrumentType, { vi: string; en: string }> = {
+  arabica_futures: { vi: 'Arabica Kỳ hạn', en: 'Arabica Futures' },
+  robusta_futures: { vi: 'Robusta Kỳ hạn', en: 'Robusta Futures' },
+  vietnam_domestic: { vi: 'Nội địa Việt Nam', en: 'Vietnam Domestic' },
+  culi: { vi: 'Culi', en: 'Culi / Peaberry' },
+  other: { vi: 'Tham chiếu khác', en: 'Other Reference' },
+};
 
 function formatPublishedDate(raw: string | undefined, isEn: boolean): string {
   if (!raw) return isEn ? 'Editorial Release' : 'Bản tin ROAR';
@@ -531,6 +541,9 @@ export const MarketBulletinDetailPage: React.FC = () => {
   const safeSourceUrl = isSafeHttpReferenceUrl(article.source_url);
   const priceLabel = formatMarketPrice(article);
   const contractLabel = formatContractPeriod(article, isEn);
+  const observations = normalizeMarketObservations(
+    article.market_observations ?? article.market_observations_json
+  );
   const gallery: Array<{ imageKey?: string; image_key?: string; url?: string; captionVi?: string; caption_vi?: string; captionEn?: string; caption_en?: string }> =
     Array.isArray(article.gallery) ? article.gallery : [];
 
@@ -602,6 +615,101 @@ export const MarketBulletinDetailPage: React.FC = () => {
               </div>
             )}
           </dl>
+        )}
+
+        {observations.length > 0 && (
+          <section className="rounded-2xl border border-[#003D25]/15 bg-white overflow-hidden">
+            <div className="px-4 py-3 border-b border-[#003D25]/10 bg-[#F6F3EC]">
+              <h2 className="text-xs sm:text-sm font-bold text-[#003D25]">
+                {t('Bảng ghi nhận thị trường chi tiết', 'Verified Market Observations')}
+              </h2>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="border-b border-[#003D25]/10 text-[11px] text-[#17211B]/60">
+                    <th className="py-2.5 px-3 font-semibold">{t('Chỉ tiêu', 'Instrument')}</th>
+                    <th className="py-2.5 px-3 font-semibold">{t('Kỳ hạn / Phiên', 'Contract / Session')}</th>
+                    <th className="py-2.5 px-3 font-semibold">{t('Ngày quan sát', 'Obs. Date')}</th>
+                    <th className="py-2.5 px-3 font-semibold text-right">{t('Giá / Khoảng giá', 'Price / Range')}</th>
+                    <th className="py-2.5 px-3 font-semibold text-right">{t('Biến động', 'Change')}</th>
+                    <th className="py-2.5 px-3 font-semibold">{t('Nguồn & Cutoff', 'Source & Cutoff')}</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#003D25]/8">
+                  {observations.map((obs, idx) => {
+                    const instLabel = INSTRUMENT_LABELS[obs.instrument_type] || INSTRUMENT_LABELS.other;
+                    const priceText =
+                      obs.price_min !== null && obs.price_max !== null
+                        ? `${obs.price_min.toLocaleString('en-US', { maximumFractionDigits: 2 })}–${obs.price_max.toLocaleString('en-US', { maximumFractionDigits: 2 })}`
+                        : obs.price_value !== null
+                          ? obs.price_value.toLocaleString('en-US', { maximumFractionDigits: 2 })
+                          : '—';
+                    const unitText = `${obs.currency}${obs.unit ? `/${obs.unit}` : ''}`.trim();
+                    const contractText =
+                      obs.contract_month && obs.contract_year
+                        ? `${String(obs.contract_month).padStart(2, '0')}/${obs.contract_year}`
+                        : obs.contract_year
+                          ? String(obs.contract_year)
+                          : '—';
+                    const changeText =
+                      obs.price_change !== null
+                        ? `${obs.price_change > 0 ? '+' : ''}${obs.price_change.toLocaleString('en-US', { maximumFractionDigits: 2 })}${obs.price_change_pct !== null ? ` (${obs.price_change_pct > 0 ? '+' : ''}${obs.price_change_pct}%)` : ''}`
+                        : obs.price_change_pct !== null
+                          ? `${obs.price_change_pct > 0 ? '+' : ''}${obs.price_change_pct}%`
+                          : '—';
+                    return (
+                      <tr key={obs.id || `${obs.instrument_type}-${idx}`}>
+                        <td className="py-2.5 px-3 font-medium text-[#17211B]">
+                          <div>{obs.label || (isEn ? instLabel.en : instLabel.vi)}</div>
+                          <div className="text-[10px] text-[#17211B]/55">
+                            {isEn ? instLabel.en : instLabel.vi}
+                          </div>
+                        </td>
+                        <td className="py-2.5 px-3 font-mono text-[#003D25]">
+                          <div>{contractText}</div>
+                          {obs.session_status && (
+                            <div className="text-[10px] font-sans text-[#17211B]/60">{obs.session_status}</div>
+                          )}
+                        </td>
+                        <td className="py-2.5 px-3 font-mono text-[#17211B]/80">
+                          {obs.observation_date || '—'}
+                        </td>
+                        <td className="py-2.5 px-3 font-mono font-bold text-right text-[#003D25]">
+                          <div>{priceText}</div>
+                          {priceText !== '—' && unitText && (
+                            <div className="text-[10px] font-normal text-[#17211B]/60">{unitText}</div>
+                          )}
+                        </td>
+                        <td className="py-2.5 px-3 font-mono text-right text-[#17211B]/80">
+                          {changeText}
+                        </td>
+                        <td className="py-2.5 px-3 text-[11px] text-[#17211B]/75">
+                          {obs.source_url ? (
+                            <a
+                              href={obs.source_url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="font-semibold text-[#003D25] hover:underline"
+                            >
+                              {obs.source_label || obs.source_url}
+                            </a>
+                          ) : (
+                            <span>{obs.source_label || '—'}</span>
+                          )}
+                          {obs.data_cutoff_at && (
+                            <div className="font-mono text-[10px] text-[#17211B]/55">
+                              {obs.data_cutoff_at}
+                            </div>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </section>
         )}
 
         <p className="text-xs sm:text-sm text-[#17211B]/60">

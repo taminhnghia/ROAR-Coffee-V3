@@ -571,22 +571,13 @@ async function buildRouteMeta(reqPath: string): Promise<RouteMeta> {
       // Trusted durable PostgreSQL lookup first — NEVER requires redeploy for newly published bulletins.
       // When PG is configured and returns no row (draft/unpublished/wrong stream), DO NOT fall back to stale snapshot.
       try {
-        const clauses = [
-          'slug = $1',
-          'published = TRUE',
-          "workflow_status = 'published'",
-        ];
-        const params: unknown[] = [slug];
-        if (isBulletin) {
-          clauses.push("stream = 'market_news'");
-        }
         const pgRes = await pgExecutor.query<SnapshotArticle>(
-          `SELECT slug, stream, series, workflow_status, published, title_vi, title_en, excerpt_vi, excerpt_en,
+          `SELECT slug, stream, series, title_vi, title_en, excerpt_vi, excerpt_en,
                   author, published_at, updated_at, bulletin_date, image_key, category
-           FROM public.roar_editorial_articles
-           WHERE ${clauses.join(' AND ')}
+           FROM public.roar_editorial_articles_public
+           WHERE ${isBulletin ? "slug = $1 AND stream = 'market_news'" : 'slug = $1'}
            LIMIT 1`,
-          params
+          [slug]
         );
         article = pgRes.rows[0] || null;
       } catch {

@@ -63,12 +63,20 @@
       "destination": "/api/og?path=/en/ban-tin-thi-truong/:slug"
     },
     {
+      "source": "/api/journal/media/:key",
+      "destination": "/api/production?domain=journal&action=media&key=:key"
+    },
+    {
       "source": "/api/journal",
       "destination": "/api/production?domain=journal&action=list"
     },
     {
       "source": "/api/journal/:slug",
       "destination": "/api/production?domain=journal&action=detail&slug=:slug"
+    },
+    {
+      "source": "/api/admin/journal/media",
+      "destination": "/api/production?domain=journal&action=media-upload"
     },
     {
       "source": "/api/admin/journal/import",

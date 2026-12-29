@@ -10,20 +10,25 @@
 ## Step 1 — Database & Migrations (Supabase PostgreSQL)
 1. Create a Supabase project (Singapore/Tokyo region recommended).
 2. Open **SQL Editor** and run migrations **in strict order**:
-   1. `supabase/migrations/001_roar_production_schema.sql`
-   2. `supabase/migrations/002_roar_prompt13_hardening.sql`
-   3. `supabase/migrations/003_roar_prompt14_remediation.sql`
-3. Verify ledger: `SELECT id, version, applied_at FROM public.roar_schema_migrations ORDER BY version;`
-4. Confirm RLS is enabled on operational tables (`roar_orders`, `roar_payments`, `roar_payment_ledger`, `roar_email_outbox`, `roar_rate_limits`, `roar_customers`).
-5. Copy the pooled Postgres connection string into Vercel `SUPABASE_DB_URL` and set `PGSSL_REJECT_UNAUTHORIZED=true`, `ROAR_PRIMARY_DB=postgresql`.
+   1. `supabase/migrations/001_roar_production_schema.sql` (core)
+   2. `supabase/migrations/002_roar_prompt13_hardening.sql` (core)
+   3. `supabase/migrations/003_roar_prompt14_remediation.sql` (core)
+   4. `supabase/migrations/004_roar_market_bulletin.sql` (editorial & Market Bulletin — adds `market_observations_json`, `roar_editorial_media`, RLS, revokes direct base-table `SELECT` from `PUBLIC`/`anon`/`authenticated`, and creates `security_barrier` view `public.roar_editorial_articles_public`)
+3. Verify ledger: `SELECT id, version, applied_at FROM public.roar_schema_migrations ORDER BY version;` (expect all 4 rows for full editorial + core readiness; core readiness tracks `001 → 002 → 003` independently from editorial `004`).
+4. Confirm RLS is enabled on operational tables (`roar_orders`, `roar_payments`, `roar_payment_ledger`, `roar_email_outbox`, `roar_rate_limits`, `roar_customers`, `roar_editorial_articles`, `roar_editorial_media`).
+5. Confirm `anon` cannot directly `SELECT` base editorial tables:
+   `SELECT has_table_privilege('anon', 'public.roar_editorial_articles', 'SELECT') AS base_select, has_table_privilege('anon', 'public.roar_editorial_articles_public', 'SELECT') AS view_select;` (expect `false`, `true`).
+6. Copy the pooled Postgres connection string into Vercel `SUPABASE_DB_URL` and set `PGSSL_REJECT_UNAUTHORIZED=true`, `ROAR_PRIMARY_DB=postgresql`.
 
 ## Step 2 — Private Storage (Supabase)
-1. Create bucket **`roar-production`** and keep visibility **PRIVATE**.
-2. Set Vercel env: `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_STORAGE_BUCKET=roar-production`.
+1. Create bucket **`roar-production`** and keep visibility **PRIVATE** (never enable Public).
+2. Editorial cover images uploaded via `POST /api/admin/journal/media` are stored under the `editorial/<stream>/<YYYY-MM>/<uuid>.<ext>` prefix and served strictly through `/api/journal/media/:key` (drafts/unpublished return `404` `no-store` to public callers; published images stream with `Cache-Control: public, max-age=300, must-revalidate` and `X-Content-Type-Options: nosniff`).
+3. Set Vercel env: `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_STORAGE_BUCKET=roar-production`.
 
 ## Step 3 — Firebase Authentication (Keep Existing)
 1. Confirm `roarcoffee.vn` is listed under **Authentication → Settings → Authorized Domains**.
 2. Set Vercel env: `VITE_FIREBASE_PROJECT_ID`, `ROAR_FIREBASE_ADMIN_EMAILS=roarcoffee.vn@gmail.com`.
+3. Optional server-side editorial RBAC (deny-by-default; no client exposure): `ROAR_EDITORIAL_EDITORS` (comma-separated emails allowed to draft/import/upload covers/QC) and `ROAR_EDITORIAL_PUBLISHERS` (comma-separated emails explicitly allowed to publish/unpublish via `publish_posts`).
 
 ## Step 4 — payOS Payment Gateway
 1. Retrieve `PAYOS_CLIENT_ID`, `PAYOS_API_KEY`, and `PAYOS_CHECKSUM_KEY` from `https://my.payos.vn`.
@@ -67,4 +72,5 @@ Only after Steps 1–10 are **Verified** in the 12-Step Production Configuration
 
 ## Emergency Rollback
 - **Stop new real payments immediately** (while keeping recovery webhooks alive for already-issued links): set `PAYMENT_ENABLED=false` (and `COMMERCIAL_TRANSACTIONS_ENABLED=false`) and redeploy.
-- **Database schema rollback (non-destructive first):** run `supabase/migrations/003_roar_prompt14_rollback.sql`.
+- **Database schema rollback (non-destructive first):** run `supabase/migrations/004_roar_market_bulletin_rollback.sql` (editorial view/privilege rollback without deleting rows) and/or `supabase/migrations/003_roar_prompt14_rollback.sql`.
+- **Daily Editorial Workflow:** see `ROAR_DAILY_EDITORIAL_OPERATIONS.md` for TIM & Mr. Dot operating steps (two independent streams: `/ban-tin-thi-truong` and `/journal`; Facebook `https://www.facebook.com/RoArCoffee.vn/`; no automated Meta publishing).

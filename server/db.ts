@@ -337,6 +337,7 @@ export function initDatabase(): void {
       price_value REAL,
       price_currency TEXT NOT NULL DEFAULT '',
       price_unit TEXT NOT NULL DEFAULT '',
+      market_observations_json TEXT NOT NULL DEFAULT '[]',
       revision_version INTEGER NOT NULL DEFAULT 1,
       workflow_status TEXT NOT NULL DEFAULT 'published',
       source_url TEXT NOT NULL DEFAULT '',
@@ -3474,6 +3475,9 @@ function seedInitialData(): void {
   }
   if (!journalCols.includes('revision_version')) {
     db.exec('ALTER TABLE journal_articles ADD COLUMN revision_version INTEGER NOT NULL DEFAULT 1');
+  }
+  if (!journalCols.includes('market_observations_json')) {
+    db.exec("ALTER TABLE journal_articles ADD COLUMN market_observations_json TEXT NOT NULL DEFAULT '[]'");
   }
   db.exec(`
     CREATE UNIQUE INDEX IF NOT EXISTS uq_journal_stream_date_ordinal

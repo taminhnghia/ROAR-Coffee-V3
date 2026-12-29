@@ -229,6 +229,32 @@ export interface ProductionServiceCard {
   envVars: Array<{ name: string; configured: boolean; maskedHint: string }>;
 }
 
+export type EditorialReadinessState =
+  | 'CONFIGURED'
+  | 'NOT CONFIGURED'
+  | 'VERIFIED'
+  | 'NOT VERIFIED'
+  | 'BLOCKED';
+
+export interface EditorialReadinessEntry {
+  key:
+    | 'db_connection'
+    | 'migrations_001_004'
+    | 'editorial_table_security'
+    | 'storage_bucket'
+    | 'auth'
+    | 'editorial_rbac'
+    | 'public_read'
+    | 'durable_write'
+    | 'media_delivery'
+    | 'backup_restore';
+  labelVi: string;
+  labelEn: string;
+  state: EditorialReadinessState;
+  detailVi: string;
+  envNames: string[];
+}
+
 export interface ProductionStatusReport {
   generatedAt: string;
   environment: string;
@@ -244,6 +270,7 @@ export interface ProductionStatusReport {
   productionActivationLocked: boolean;
   blockingReasons: string[];
   verificationChecks: IndependentVerificationCheck[];
+  editorialReadiness: EditorialReadinessEntry[];
   services: ProductionServiceCard[];
   gates: EvaluatedGateState[];
   passedGateCount: number;
@@ -297,6 +324,11 @@ export interface GateEvaluationContext {
   pgConnected?: boolean;
   pgSchemaMigrated?: boolean;
   dbTransactionVerified?: boolean;
+  editorialSchemaMigrated?: boolean;
+  editorialTableReady?: boolean;
+  editorialPublicViewReady?: boolean;
+  editorialMediaTableReady?: boolean;
+  editorialColumnPrivacyVerified?: boolean;
   firebaseVerified?: boolean;
   storageVerified?: boolean;
   payosVerified?: boolean;
@@ -779,6 +811,157 @@ export function evaluateProductionStatus(ctx: GateEvaluationContext = {}): Produ
     },
   ];
 
+  const hasEditorialEditors = isNonPlaceholder(env.ROAR_EDITORIAL_EDITORS);
+  const hasEditorialPublishers = isNonPlaceholder(env.ROAR_EDITORIAL_PUBLISHERS);
+  const hasAdminEmails = isNonPlaceholder(env.ROAR_FIREBASE_ADMIN_EMAILS);
+  const editorialSchemaMigrated = Boolean(ctx.editorialSchemaMigrated);
+  const editorialTableReady = Boolean(ctx.editorialTableReady);
+  const editorialPublicViewReady = Boolean(ctx.editorialPublicViewReady);
+  const editorialMediaTableReady = Boolean(ctx.editorialMediaTableReady);
+  const editorialColumnPrivacyVerified = Boolean(ctx.editorialColumnPrivacyVerified);
+  const storageConfigured = hasSupabaseUrl && hasSupabaseService && hasStorageBucket;
+
+  const editorialReadiness: EditorialReadinessEntry[] = [
+    {
+      key: 'db_connection',
+      labelVi: 'Kết nối PostgreSQL',
+      labelEn: 'PostgreSQL Connection',
+      state: pgConnected ? 'VERIFIED' : hasSupabaseDbUrl ? 'CONFIGURED' : 'NOT CONFIGURED',
+      detailVi: pgConnected
+        ? 'Đã kết nối SQL xác thực thành công.'
+        : hasSupabaseDbUrl
+          ? 'Đã có biến kết nối; cần chạy Probe để xác minh thực tế.'
+          : 'Chưa cấu hình SUPABASE_DB_URL.',
+      envNames: ['SUPABASE_DB_URL', 'ROAR_PRIMARY_DB'],
+    },
+    {
+      key: 'migrations_001_004',
+      labelVi: 'Migration 001 → 004 (Bao gồm Bản tin)',
+      labelEn: 'Migrations 001 → 004 (incl. Bulletin)',
+      state:
+        pgConnected && editorialSchemaMigrated
+          ? 'VERIFIED'
+          : pgConnected && pgSchemaMigrated && !editorialSchemaMigrated
+            ? 'BLOCKED'
+            : hasSupabaseDbUrl
+              ? 'NOT VERIFIED'
+              : 'NOT CONFIGURED',
+      detailVi: editorialSchemaMigrated
+        ? 'Đủ cả 4 migration 001 -> 002 -> 003 -> 004 trong roar_schema_migrations.'
+        : pgConnected && pgSchemaMigrated
+          ? 'CSDL lõi (001-003) đã có nhưng còn thiếu migration 004_roar_market_bulletin.'
+          : 'Chưa xác minh chuỗi migration 001 -> 002 -> 003 -> 004.',
+      envNames: ['SUPABASE_DB_URL'],
+    },
+    {
+      key: 'editorial_table_security',
+      labelVi: 'Bảng bài viết, RLS & Public View bảo mật cột',
+      labelEn: 'Editorial Table, RLS & Column-Safe View',
+      state: editorialColumnPrivacyVerified
+        ? 'VERIFIED'
+        : editorialTableReady && !editorialPublicViewReady
+          ? 'BLOCKED'
+          : editorialSchemaMigrated
+            ? 'NOT VERIFIED'
+            : 'NOT CONFIGURED',
+      detailVi: editorialColumnPrivacyVerified
+        ? 'Bảng gốc đã khóa RLS + thu hồi SELECT trực tiếp; view công khai chỉ lộ cột an toàn.'
+        : 'Cần migration 004 bản bảo mật (thu hồi quyền bảng gốc và tạo roar_editorial_articles_public).',
+      envNames: ['SUPABASE_DB_URL'],
+    },
+    {
+      key: 'storage_bucket',
+      labelVi: 'Private Storage Bucket (ảnh bìa editorial/)',
+      labelEn: 'Private Storage Bucket (editorial/)',
+      state: storageVerified ? 'VERIFIED' : storageConfigured ? 'CONFIGURED' : 'NOT CONFIGURED',
+      detailVi: storageVerified
+        ? 'Bucket private đã xác minh; ảnh bản nháp không lộ công khai.'
+        : storageConfigured
+          ? 'Đã cấu hình biến Storage; cần chạy Probe xác nhận bucket là PRIVATE.'
+          : 'Chưa cấu hình SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY / SUPABASE_STORAGE_BUCKET.',
+      envNames: ['SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY', 'SUPABASE_STORAGE_BUCKET'],
+    },
+    {
+      key: 'auth',
+      labelVi: 'Xác thực Firebase Auth (RS256)',
+      labelEn: 'Firebase Auth (RS256)',
+      state: ctx.firebaseVerified || parseStrictBooleanEnv(env.ROAR_AUTH_VERIFIED)
+        ? 'VERIFIED'
+        : hasFirebaseProject
+          ? 'CONFIGURED'
+          : 'NOT CONFIGURED',
+      detailVi: hasFirebaseProject
+        ? 'Giữ nguyên Firebase Auth; cần hoàn tất kiểm thử RS256 thực tế.'
+        : 'Chưa cấu hình VITE_FIREBASE_PROJECT_ID.',
+      envNames: ['VITE_FIREBASE_PROJECT_ID', 'ROAR_AUTH_VERIFIED'],
+    },
+    {
+      key: 'editorial_rbac',
+      labelVi: 'Phân quyền biên tập & xuất bản (RBAC)',
+      labelEn: 'Editorial & Publisher RBAC',
+      state:
+        hasAdminEmails && hasEditorialPublishers
+          ? 'CONFIGURED'
+          : hasAdminEmails || hasEditorialEditors
+            ? 'NOT VERIFIED'
+            : 'NOT CONFIGURED',
+      detailVi: hasEditorialPublishers
+        ? 'Đã cấu hình danh sách editor/publisher riêng trên server (deny-by-default).'
+        : 'Chưa đặt ROAR_EDITORIAL_PUBLISHERS (hiện chỉ Super Admin mới có quyền xuất bản).',
+      envNames: ['ROAR_FIREBASE_ADMIN_EMAILS', 'ROAR_EDITORIAL_EDITORS', 'ROAR_EDITORIAL_PUBLISHERS'],
+    },
+    {
+      key: 'public_read',
+      labelVi: 'Đọc công khai bản tin đã xuất bản',
+      labelEn: 'Public Published Read Path',
+      state: editorialColumnPrivacyVerified && pgConnected ? 'VERIFIED' : hasSupabaseDbUrl ? 'NOT VERIFIED' : 'NOT CONFIGURED',
+      detailVi: editorialColumnPrivacyVerified && pgConnected
+        ? 'API & OG chỉ trả các bài published = true AND workflow_status = published.'
+        : 'Chờ hoàn tất migration 004 & xác minh kết nối PostgreSQL.',
+      envNames: ['SUPABASE_DB_URL'],
+    },
+    {
+      key: 'durable_write',
+      labelVi: 'Ghi bền vững CMS (không phụ thuộc redeploy)',
+      labelEn: 'Durable CMS Write Path',
+      state: pgConnected && editorialSchemaMigrated && dbTxVerified
+        ? 'VERIFIED'
+        : pgConnected && !editorialSchemaMigrated
+          ? 'BLOCKED'
+          : hasSupabaseDbUrl
+            ? 'NOT VERIFIED'
+            : 'NOT CONFIGURED',
+      detailVi: pgConnected && editorialSchemaMigrated && dbTxVerified
+        ? 'Đã sẵn sàng lưu bản nháp, QC, xuất bản và gỡ bài trực tiếp trên PostgreSQL.'
+        : 'Chặn ghi ephemeral trên Vercel khi chưa đủ PG + migration 004.',
+      envNames: ['SUPABASE_DB_URL', 'ROAR_PRIMARY_DB'],
+    },
+    {
+      key: 'media_delivery',
+      labelVi: 'Phân phối ảnh bìa & thu hồi khi gỡ bài',
+      labelEn: 'Media Delivery & Unpublish Revocation',
+      state: storageVerified && editorialMediaTableReady
+        ? 'VERIFIED'
+        : storageConfigured && editorialSchemaMigrated
+          ? 'NOT VERIFIED'
+          : 'NOT CONFIGURED',
+      detailVi: storageVerified && editorialMediaTableReady
+        ? 'Route /api/journal/media/:key chỉ stream ảnh bài đã xuất bản (Cache 300s) và chặn ảnh nháp.'
+        : 'Yêu cầu bucket private + bảng roar_editorial_media (migration 004).',
+      envNames: ['SUPABASE_STORAGE_BUCKET', 'SUPABASE_DB_URL'],
+    },
+    {
+      key: 'backup_restore',
+      labelVi: 'Sao lưu & diễn tập khôi phục CSDL',
+      labelEn: 'Database Backup & Restore Drill',
+      state: backupVerified ? 'VERIFIED' : 'NOT VERIFIED',
+      detailVi: backupVerified
+        ? 'Đã xác nhận diễn tập sao lưu & khôi phục.'
+        : 'Chưa xác nhận diễn tập khôi phục dữ liệu (ROAR_BACKUP_RESTORE_VERIFIED=false).',
+      envNames: ['ROAR_BACKUP_RESTORE_VERIFIED'],
+    },
+  ];
+
   return {
     generatedAt: new Date().toISOString(),
     environment: String(env.VERCEL_ENV || env.NODE_ENV || 'development'),
@@ -794,6 +977,7 @@ export function evaluateProductionStatus(ctx: GateEvaluationContext = {}): Produ
     productionActivationLocked: !realPaymentAllowed,
     blockingReasons,
     verificationChecks,
+    editorialReadiness,
     services,
     gates,
     passedGateCount,

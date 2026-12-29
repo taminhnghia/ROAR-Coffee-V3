@@ -23,9 +23,13 @@ import { PayOsAdapter, signPayOsPayload } from '../server/payment/paymentAdapter
 import { verifySvixWebhookSignature } from '../server/email/emailService.ts';
 import { detectAutoReplyLoop, sanitizeEmailHtml, validateEmailAttachment } from '../server/email/emailSanitizer.ts';
 import {
+  deleteFromSupabaseStorage,
+  downloadFromSupabaseStorage,
   getPgExecutor,
   isSupabasePostgresConfigured,
+  isSupabaseStorageConfigured,
   probeSupabaseStorage,
+  readSupabaseConfig,
   uploadToSupabaseStorage,
   verifyPostgresReadiness,
 } from '../server/supabasePostgres.ts';
@@ -47,6 +51,7 @@ import {
   normalizeContractMonth,
   normalizeContractYear,
   normalizeEditorialStream,
+  normalizeMarketObservations,
   normalizeOrdinal,
   normalizePriceValue,
 } from '../shared/editorialStreams.ts';
@@ -237,6 +242,11 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
       pgConnected: readiness?.pgConnected ?? false,
       pgSchemaMigrated: readiness?.schemaMigrated ?? false,
       dbTransactionVerified: readiness?.transactionVerified ?? false,
+      editorialSchemaMigrated: readiness?.editorialSchemaMigrated ?? false,
+      editorialTableReady: readiness?.editorialTableReady ?? false,
+      editorialPublicViewReady: readiness?.editorialPublicViewReady ?? false,
+      editorialMediaTableReady: readiness?.editorialMediaTableReady ?? false,
+      editorialColumnPrivacyVerified: readiness?.editorialColumnPrivacyVerified ?? false,
       // Security & owner sign-off are NEVER hardcoded true
     });
     if (!caller || caller.role !== 'admin') {
@@ -271,6 +281,11 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
       pgConnected: dbReadiness.pgConnected,
       pgSchemaMigrated: dbReadiness.schemaMigrated,
       dbTransactionVerified: dbReadiness.transactionVerified,
+      editorialSchemaMigrated: dbReadiness.editorialSchemaMigrated,
+      editorialTableReady: dbReadiness.editorialTableReady,
+      editorialPublicViewReady: dbReadiness.editorialPublicViewReady,
+      editorialMediaTableReady: dbReadiness.editorialMediaTableReady,
+      editorialColumnPrivacyVerified: dbReadiness.editorialColumnPrivacyVerified,
       storageVerified: storageProbe.verified,
     });
     return sendJson(res, 200, {
@@ -1590,6 +1605,7 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
       price_value: row.price_value == null ? null : Number(row.price_value),
       price_currency: String(row.price_currency || 'USD'),
       price_unit: String(row.price_unit || ''),
+      market_observations: normalizeMarketObservations(row.market_observations_json),
       revision_version: Number(row.revision_version || 1),
       published: row.published ? 1 : 0,
       published_at: row.published_at ? String(row.published_at) : '',
@@ -1618,10 +1634,36 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
       }
     };
 
+    const ALLOWED_EDITORIAL_IMAGE_MIMES: Record<string, string> = {
+      'image/jpeg': 'jpg',
+      'image/png': 'png',
+      'image/webp': 'webp',
+      'image/avif': 'avif',
+    };
+
+    const detectImageMagicMime = (buf: Buffer): string | null => {
+      if (buf.length < 12) return null;
+      if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return 'image/jpeg';
+      if (buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) return 'image/png';
+      if (
+        buf.subarray(0, 4).toString('ascii') === 'RIFF' &&
+        buf.subarray(8, 12).toString('ascii') === 'WEBP'
+      ) {
+        return 'image/webp';
+      }
+      if (buf.subarray(4, 8).toString('ascii') === 'ftyp') {
+        const brand = buf.subarray(8, 12).toString('ascii').toLowerCase();
+        if (brand === 'avif' || brand === 'avis' || brand === 'mif1') return 'image/avif';
+      }
+      return null;
+    };
+
     const rawAction = action || (() => {
       if (path === '/sitemap-market.xml') return 'sitemap';
+      if (path.startsWith('/api/journal/media/')) return 'media';
       if (path === '/api/journal') return 'list';
       if (path.startsWith('/api/journal/')) return 'detail';
+      if (path === '/api/admin/journal/media') return 'media-upload';
       if (path === '/api/admin/journal/import') return 'import';
       if (/^\/api\/admin\/journal\/\d+\/workflow$/.test(path)) return 'workflow';
       if (/^\/api\/admin\/journal\/\d+$/.test(path)) return 'admin-item';
@@ -1709,12 +1751,173 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
       return;
     }
 
+    // 12c-bis. Gated editorial media delivery GET /api/journal/media/:key
+    // Serves bytes ONLY when linked/referenced by a published article OR requested by authorized editor/admin.
+    // Revokes public delivery immediately upon unpublish (short TTL + must-revalidate; 404/no-store for drafts).
+    if (rawAction === 'media') {
+      if (req.method !== 'GET' && req.method !== 'HEAD') {
+        return sendJson(res, 405, { ok: false, error: 'Method not allowed' });
+      }
+      const keyParam = String(
+        parsedUrl.searchParams.get('key') ||
+          decodeURIComponent(path.replace(/^\/api\/journal\/media\//, '').split('/')[0] || '')
+      ).trim();
+      if (!/^[a-zA-Z0-9_-]{8,80}$/.test(keyParam)) {
+        res.statusCode = 404;
+        res.setHeader('Cache-Control', 'no-store');
+        res.end();
+        return;
+      }
+      if (!isSupabaseStorageConfigured()) {
+        return sendJson(res, 503, { ok: false, error: 'Private editorial storage is not configured' });
+      }
+      const media = await repos.editorial.getMediaWithArticleState(keyParam);
+      if (!media) {
+        res.statusCode = 404;
+        res.setHeader('Cache-Control', 'no-store');
+        res.end();
+        return;
+      }
+      const linkedPublished =
+        media.article_published === true &&
+        String(media.article_workflow_status || '').toLowerCase() === 'published';
+      const isPubliclyVisible =
+        linkedPublished || (await repos.editorial.isMediaReferencedByPublishedArticle(keyParam));
+
+      if (!isPubliclyVisible) {
+        const auth = await resolveEditorialAuth();
+        if (
+          !auth.ok ||
+          auth.caller.tenantId !== media.tenant_id ||
+          auth.caller.companyId !== media.company_id
+        ) {
+          res.statusCode = 404;
+          res.setHeader('Cache-Control', 'no-store');
+          res.end();
+          return;
+        }
+      }
+
+      const dl = await downloadFromSupabaseStorage({ objectPath: media.storage_path });
+      if (!dl.ok || !dl.body) {
+        res.statusCode = 404;
+        res.setHeader('Cache-Control', 'no-store');
+        res.end();
+        return;
+      }
+      res.statusCode = 200;
+      res.setHeader('Content-Type', ALLOWED_EDITORIAL_IMAGE_MIMES[media.mime_type] ? media.mime_type : 'application/octet-stream');
+      res.setHeader('Content-Length', String(dl.body.byteLength));
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader(
+        'Cache-Control',
+        isPubliclyVisible ? 'public, max-age=300, must-revalidate' : 'private, no-store'
+      );
+      res.end(req.method === 'HEAD' ? undefined : dl.body);
+      return;
+    }
+
     // All admin journal endpoints require verified Firebase admin auth + editorial allowlist
     const auth = await resolveEditorialAuth();
     if (!auth.ok) {
       return sendJson(res, auth.status, { ok: false, error: auth.error });
     }
     const scope = { tenantId: auth.caller.tenantId, companyId: auth.caller.companyId };
+
+    // 12c-ter. Private editorial media upload POST /api/admin/journal/media
+    // Accepts JSON { filename, mimeType, base64Data, stream?, articleId? }, validates magic bytes & <=5MB cap,
+    // uploads to existing private SUPABASE_STORAGE_BUCKET under editorial/ prefix (never public bucket!).
+    if (rawAction === 'media-upload') {
+      if (req.method !== 'POST') return sendJson(res, 405, { ok: false, error: 'Method not allowed' });
+      if (!isSupabaseStorageConfigured()) {
+        return sendJson(res, 503, {
+          ok: false,
+          error: 'Private Supabase Storage is not configured (SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, SUPABASE_STORAGE_BUCKET).',
+        });
+      }
+      const rawBody = await readExactRawBody(req, 8 * 1024 * 1024);
+      let b: Record<string, unknown> | null = null;
+      try {
+        const parsed = JSON.parse(rawBody || '{}');
+        b = parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+          ? (parsed as Record<string, unknown>)
+          : null;
+      } catch {
+        b = null;
+      }
+      if (!b) return sendJson(res, 400, { ok: false, error: 'Invalid JSON body' });
+
+      const declaredMime = String(b.mimeType || '').trim().toLowerCase();
+      if (!ALLOWED_EDITORIAL_IMAGE_MIMES[declaredMime]) {
+        return sendJson(res, 415, {
+          ok: false,
+          error: 'Unsupported image MIME type. Allowed: image/jpeg, image/png, image/webp, image/avif.',
+        });
+      }
+      const rawB64 = String(b.base64Data || '').replace(/^data:[^;]+;base64,/, '').trim();
+      if (!rawB64) {
+        return sendJson(res, 400, { ok: false, error: 'base64Data is required' });
+      }
+      const bytes = Buffer.from(rawB64, 'base64');
+      const MAX_BYTES = 5 * 1024 * 1024;
+      if (bytes.byteLength === 0 || bytes.byteLength > MAX_BYTES) {
+        return sendJson(res, 413, { ok: false, error: 'Image size must be between 1 byte and 5 MB' });
+      }
+      const detectedMime = detectImageMagicMime(bytes);
+      if (!detectedMime || detectedMime !== declaredMime) {
+        return sendJson(res, 400, {
+          ok: false,
+          error: 'File content signature does not match declared image MIME type',
+        });
+      }
+
+      const ext = ALLOWED_EDITORIAL_IMAGE_MIMES[declaredMime];
+      const streamSeg = normalizeEditorialStream(b.stream ?? 'market_news');
+      const ym = new Date().toISOString().slice(0, 7);
+      const objectKey = `ed_${crypto.randomUUID().replace(/-/g, '')}`;
+      const storagePath = `editorial/${streamSeg}/${ym}/${objectKey}.${ext}`;
+      const articleId =
+        b.articleId !== undefined && Number.isInteger(Number(b.articleId)) && Number(b.articleId) > 0
+          ? Number(b.articleId)
+          : null;
+
+      const cfg = readSupabaseConfig();
+      const uploaded = await uploadToSupabaseStorage({
+        objectPath: storagePath,
+        body: bytes,
+        contentType: declaredMime,
+      });
+      if (!uploaded.ok) {
+        return sendJson(res, 502, { ok: false, error: 'Failed to store image in private editorial storage' });
+      }
+
+      try {
+        await repos.editorial.createMediaRecord(
+          {
+            objectKey,
+            storageBucket: cfg.storageBucket,
+            storagePath,
+            mimeType: declaredMime,
+            byteSize: bytes.byteLength,
+            originalName: String(b.filename || `${objectKey}.${ext}`),
+            articleId,
+            uploadedBy: auth.caller.email,
+          },
+          scope
+        );
+      } catch {
+        await deleteFromSupabaseStorage({ objectPath: storagePath }).catch(() => {});
+        return sendJson(res, 500, { ok: false, error: 'Failed to persist editorial media metadata' });
+      }
+
+      return sendJson(res, 201, {
+        ok: true,
+        key: objectKey,
+        url: `/api/journal/media/${objectKey}`,
+        mimeType: declaredMime,
+        byteSize: bytes.byteLength,
+      });
+    }
 
     // 12d. Admin list / create GET|POST /api/admin/journal
     if (rawAction === 'admin-list') {
@@ -1757,21 +1960,23 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
         const tags = Array.isArray(b.tags)
           ? b.tags.map((s) => String(s).trim()).filter(Boolean).slice(0, 20)
           : [];
+        const safeImageKey = sanitizeCoverRef(b.image_key);
+        const marketObservations = normalizeMarketObservations(b.market_observations);
         const ins = await executor.query<{ id: number; slug: string }>(
           `INSERT INTO public.roar_editorial_articles (
             tenant_id, company_id, slug, stream, series, category, tags_json,
             title_vi, title_en, excerpt_vi, excerpt_en, content_vi, content_en,
             author, read_minutes, image_key, gallery_json, chart_type,
             source_url, source_label, bulletin_date, ordinal, contract_month, contract_year,
-            price_value, price_currency, price_unit, workflow_status, qc_note,
+            price_value, price_currency, price_unit, market_observations_json, workflow_status, qc_note,
             cms_edited, published, published_at, updated_at
           ) VALUES (
             $1,$2,$3,$4,$5,$6,$7::jsonb,
             $8,$9,$10,$11,$12,$13,
             $14,$15,$16,$17::jsonb,$18,
             $19,$20,$21::date,$22,$23,$24,
-            $25,$26,$27,$28,$29,
-            TRUE,$30,CASE WHEN $30 THEN NOW() ELSE NULL END,NOW()
+            $25,$26,$27,$28::jsonb,$29,$30,
+            TRUE,$31,CASE WHEN $31 THEN NOW() ELSE NULL END,NOW()
           )
           RETURNING id, slug`,
           [
@@ -1790,7 +1995,7 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
             String(b.content_en || b.content_vi || ''),
             String(b.author || 'Ban Biên Tập ROAR COFFEE').trim().slice(0, 120),
             Math.max(1, Math.min(60, Number(b.read_minutes || 4) || 4)),
-            sanitizeCoverRef(b.image_key),
+            safeImageKey,
             JSON.stringify(sanitizeGalleryList(b.gallery)),
             String(b.chart_type || '').trim().slice(0, 60),
             isSafeHttpReferenceUrl(b.source_url),
@@ -1802,11 +2007,16 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
             normalizePriceValue(b.price_value),
             String(b.price_currency || 'USD').trim().toUpperCase().slice(0, 10) || 'USD',
             String(b.price_unit || '').trim().slice(0, 40),
+            JSON.stringify(marketObservations),
             requestedWorkflow,
             String(b.qc_note || '').trim().slice(0, 500),
             isPublished,
           ]
         );
+        const mediaMatch = safeImageKey.match(/^\/api\/journal\/media\/([a-zA-Z0-9_-]{8,80})$/);
+        if (mediaMatch) {
+          await repos.editorial.linkMediaToArticle(mediaMatch[1], Number(ins.rows[0].id), scope).catch(() => {});
+        }
         return sendJson(res, 201, {
           ok: true,
           id: Number(ins.rows[0].id),
@@ -1862,6 +2072,7 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
         const priceValue = normalizePriceValue(raw.price_value);
         const priceCurrency = String(raw.price_currency || 'USD').trim().toUpperCase().slice(0, 10) || 'USD';
         const priceUnit = String(raw.price_unit || '').trim().slice(0, 40);
+        const marketObservations = normalizeMarketObservations(raw.market_observations);
         const slug = buildCanonicalEditorialSlug({
           stream,
           bulletinDate,
@@ -1905,6 +2116,7 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
           price_value: priceValue,
           price_currency: priceCurrency,
           price_unit: priceUnit,
+          market_observations: marketObservations,
         });
         const importHash = crypto.createHash('sha256').update(payloadForHash).digest('hex');
 
@@ -1935,6 +2147,7 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
             price_value: priceValue,
             price_currency: priceCurrency,
             price_unit: priceUnit,
+            market_observations: marketObservations,
             import_hash: importHash,
             overwriteCmsEdited,
             confirmRevision,
@@ -2124,6 +2337,11 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
           : null;
       const nextOrdinal = b.ordinal !== undefined ? normalizeOrdinal(b.ordinal) : Number(existing.ordinal || 0);
 
+      const nextMarketObservations =
+        b.market_observations !== undefined
+          ? normalizeMarketObservations(b.market_observations)
+          : normalizeMarketObservations(existing.market_observations_json);
+
       await executor.query(
         `UPDATE public.roar_editorial_articles SET
           slug = $1, stream = $2, series = $3, category = $4, tags_json = $5::jsonb,
@@ -2133,10 +2351,11 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
           source_url = $17, source_label = $18,
           bulletin_date = $19::date, ordinal = $20, contract_month = $21, contract_year = $22,
           price_value = $23, price_currency = $24, price_unit = $25,
-          workflow_status = $26, published = $27,
-          published_at = CASE WHEN $27 THEN COALESCE(published_at, NOW()) ELSE published_at END,
-          qc_note = $28, cms_edited = TRUE, updated_at = NOW()
-         WHERE id = $29 AND tenant_id = $30 AND company_id = $31`,
+          market_observations_json = $26::jsonb,
+          workflow_status = $27, published = $28,
+          published_at = CASE WHEN $28 THEN COALESCE(published_at, NOW()) ELSE published_at END,
+          qc_note = $29, cms_edited = TRUE, updated_at = NOW()
+         WHERE id = $30 AND tenant_id = $31 AND company_id = $32`,
         [
           nextSlug,
           nextStream,
@@ -2169,6 +2388,7 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
           b.price_value !== undefined ? normalizePriceValue(b.price_value) : existing.price_value,
           b.price_currency !== undefined ? String(b.price_currency || 'USD').trim().toUpperCase().slice(0, 10) : String(existing.price_currency || 'USD'),
           b.price_unit !== undefined ? String(b.price_unit || '').trim().slice(0, 40) : String(existing.price_unit || ''),
+          JSON.stringify(nextMarketObservations),
           nextWorkflow,
           nextPublished,
           b.qc_note !== undefined ? String(b.qc_note || '').trim().slice(0, 500) : String(existing.qc_note || ''),
@@ -2177,6 +2397,12 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
           scope.companyId,
         ]
       );
+      const patchedImageKey =
+        b.image_key !== undefined ? sanitizeCoverRef(b.image_key) : String(existing.image_key || '');
+      const patchMediaMatch = patchedImageKey.match(/^\/api\/journal\/media\/([a-zA-Z0-9_-]{8,80})$/);
+      if (patchMediaMatch) {
+        await repos.editorial.linkMediaToArticle(patchMediaMatch[1], id, scope).catch(() => {});
+      }
       return sendJson(res, 200, { ok: true, workflow_status: nextWorkflow, published: nextPublished ? 1 : 0 });
     }
   }

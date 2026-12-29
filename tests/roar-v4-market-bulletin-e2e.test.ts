@@ -297,7 +297,7 @@ test('MB06 PostgreSQL editorial migration 004, Vercel API 503 fail-closed & tran
           stream: String(params[3]),
           bulletin_date: params[20] ? String(params[20]) : null,
           ordinal: Number(params[21]),
-          import_hash: String(params[27]),
+          import_hash: String(params[28]),
           cms_edited: false,
           workflow_status: 'draft',
           published: false,
@@ -319,11 +319,11 @@ test('MB06 PostgreSQL editorial migration 004, Vercel API 503 fail-closed & tran
         }
         return { rows: [], rowCount: hit ? 1 : 0 };
       }
-      if (sql.includes('import_hash = $22, revision_version = $23')) {
-        const hit = rows.find((r) => r.id === Number(params[23]));
+      if (sql.includes('import_hash = $23, revision_version = $24')) {
+        const hit = rows.find((r) => r.id === Number(params[24]));
         if (hit) {
-          hit.import_hash = String(params[21]);
-          hit.revision_version = Number(params[22]);
+          hit.import_hash = String(params[22]);
+          hit.revision_version = Number(params[23]);
         }
         return { rows: [], rowCount: hit ? 1 : 0 };
       }

@@ -28,6 +28,7 @@ import {
   normalizeContractYear,
   normalizeEditorialStream,
   normalizeOrdinal,
+  normalizeMarketObservations,
   normalizePriceValue,
   resolveArticleStream,
 } from './shared/editorialStreams.ts';
@@ -5913,6 +5914,7 @@ function mapJournalRow(a: any) {
     price_value: a.price_value == null || a.price_value === '' ? null : Number(a.price_value),
     price_currency: String(a.price_currency || 'USD'),
     price_unit: String(a.price_unit || ''),
+    market_observations: normalizeMarketObservations(a.market_observations_json),
     revision_version: Number(a.revision_version || 1),
     updated_at: String(a.updated_at || ''),
   };
@@ -9169,10 +9171,10 @@ app.post('/api/admin/journal', requirePermission('posts'), (req: AuthedRequest, 
         slug, category, stream, series, tags_json, title_vi, title_en, excerpt_vi, excerpt_en,
         content_vi, content_en, author, read_minutes, image_key, gallery_json, chart_type,
         source_url, source_label, bulletin_date, ordinal, contract_month, contract_year,
-        price_value, price_currency, price_unit, revision_version,
+        price_value, price_currency, price_unit, market_observations_json, revision_version,
         workflow_status, qc_note, cms_edited, published, updated_at
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, 1, ?, datetime('now'))
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, 1, ?, datetime('now'))
     `)
     .run(
       slug,
@@ -9200,6 +9202,7 @@ app.post('/api/admin/journal', requirePermission('posts'), (req: AuthedRequest, 
       normalizePriceValue(b.price_value),
       String(b.price_currency || 'USD').trim().toUpperCase().slice(0, 10) || 'USD',
       String(b.price_unit || '').trim().slice(0, 40),
+      JSON.stringify(normalizeMarketObservations(b.market_observations)),
       workflowStatus,
       String(b.qc_note || '').trim().slice(0, 500),
       isPublished ? 1 : 0
@@ -9259,6 +9262,7 @@ app.post('/api/admin/journal/import', requirePermission('posts'), (req: AuthedRe
       const priceValue = normalizePriceValue(raw.price_value);
       const priceCurrency = String(raw.price_currency || 'USD').trim().toUpperCase().slice(0, 10) || 'USD';
       const priceUnit = String(raw.price_unit || '').trim().slice(0, 40);
+      const marketObservations = normalizeMarketObservations(raw.market_observations);
       const slug = buildCanonicalEditorialSlug({
         stream,
         bulletinDate,
@@ -9304,6 +9308,7 @@ app.post('/api/admin/journal/import', requirePermission('posts'), (req: AuthedRe
         price_value: priceValue,
         price_currency: priceCurrency,
         price_unit: priceUnit,
+        market_observations: marketObservations,
       });
       const importHash = crypto.createHash('sha256').update(payloadForHash).digest('hex');
 
@@ -9337,9 +9342,9 @@ app.post('/api/admin/journal/import', requirePermission('posts'), (req: AuthedRe
                 slug, category, stream, series, tags_json, title_vi, title_en, excerpt_vi, excerpt_en,
                 content_vi, content_en, author, read_minutes, image_key, gallery_json, chart_type,
                 source_url, source_label, bulletin_date, ordinal, contract_month, contract_year,
-                price_value, price_currency, price_unit, import_hash, revision_version,
+                price_value, price_currency, price_unit, market_observations_json, import_hash, revision_version,
                 workflow_status, cms_edited, published, updated_at
-              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 'draft', 0, 0, datetime('now'))`
+              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 'draft', 0, 0, datetime('now'))`
             )
             .run(
               slug,
@@ -9367,6 +9372,7 @@ app.post('/api/admin/journal/import', requirePermission('posts'), (req: AuthedRe
               priceValue,
               priceCurrency,
               priceUnit,
+              JSON.stringify(marketObservations),
               importHash
             );
           inserted += 1;
@@ -9431,6 +9437,7 @@ app.post('/api/admin/journal/import', requirePermission('posts'), (req: AuthedRe
             read_minutes = ?, image_key = ?, gallery_json = ?, chart_type = ?,
             source_url = ?, source_label = ?,
             contract_month = ?, contract_year = ?, price_value = ?, price_currency = ?, price_unit = ?,
+            market_observations_json = ?,
             import_hash = ?, revision_version = ?, updated_at = datetime('now')
            WHERE id = ?`
         ).run(
@@ -9456,6 +9463,7 @@ app.post('/api/admin/journal/import', requirePermission('posts'), (req: AuthedRe
           priceValue,
           priceCurrency,
           priceUnit,
+          JSON.stringify(marketObservations),
           importHash,
           nextRev,
           existing.id
@@ -9623,6 +9631,10 @@ app.patch('/api/admin/journal/:id', requirePermission('posts'), (req: AuthedRequ
       : String(existing.price_currency || 'USD');
   const nextPriceUnit =
     b.price_unit !== undefined ? String(b.price_unit || '').trim().slice(0, 40) : String(existing.price_unit || '');
+  const nextMarketObservationsJson =
+    b.market_observations !== undefined
+      ? JSON.stringify(normalizeMarketObservations(b.market_observations))
+      : String(existing.market_observations_json || '[]');
 
   db.prepare(`
     UPDATE journal_articles SET
@@ -9633,6 +9645,7 @@ app.patch('/api/admin/journal/:id', requirePermission('posts'), (req: AuthedRequ
       source_url = ?, source_label = ?,
       bulletin_date = ?, ordinal = ?, contract_month = ?, contract_year = ?,
       price_value = ?, price_currency = ?, price_unit = ?,
+      market_observations_json = ?,
       workflow_status = ?, qc_note = ?,
       cms_edited = 1, published = ?, updated_at = datetime('now')
     WHERE id = ?
@@ -9664,6 +9677,7 @@ app.patch('/api/admin/journal/:id', requirePermission('posts'), (req: AuthedRequ
     nextPriceValue,
     nextPriceCurrency,
     nextPriceUnit,
+    nextMarketObservationsJson,
     nextWorkflow,
     nextQcNote,
     nextPublished,

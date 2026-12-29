@@ -58,3 +58,20 @@
 - **Snapshot Integrity:** `public/roar-snapshot.json` verified pretty-printed (`29,802` lines) with **0 record loss** vs `data/roar_coffee.db` (`96/96` products, `80/80` Journal B001–B080, `50/50` handbook, `12/12` CMS pages).
 - **Live Dev Server Checks (`127.0.0.1:3000`):** `/api/health` 200, `/api/production/status` 200 (all 4 commercial flags `false`), `/api/journal?stream=market_news` `{"articles":[]}`, `/api/journal?stream=journal` `80` articles, `/sitemap-market.xml` 200, `/api/admin/journal/import` 401, `/ban-tin-thi-truong` 200.
 - **Not Verified in Container (Honest Limitations):** No `.git` metadata (no new commit SHA generated locally), no Playwright/Chromium installed (automated browser screenshots NOT executed), no live PostgreSQL (`004_roar_market_bulletin.sql` NOT executed on production), no Vercel deploy, no real article published, commercial activation remains locked.
+
+## 6. Prompt 18 — Final Production Setup Preparation Evidence (RC8)
+
+- **Baseline CI Cited:** Run `52444858613` — SUCCESS (both jobs passed).
+- **Local Verification Results (2026-12-29):**
+  - `db:ci-fixture` (isolated `ROAR_DATA_DIR`, `ROAR_CI_SYNTHETIC_FIXTURE=true`): `ok: true` (`219` tables, `97` products, `syntheticOnly: true`).
+  - `db:validate`: `ok: true` (`0` FK violations, `0` duplicate SKUs).
+  - `db:reconcile`: `ok: true` (`0` negative stock/wallet/points, `0` orphan items).
+  - `pg:validate`: `ok: true` (`001`, `002`, `003`, `004` all present with transaction wrappers, ledger inserts, and `0` ordering errors; `livePostgresExecuted: false`).
+  - `npm test`: **85/85 PASS**, **0 fail**, **0 skipped** (includes `tests/roar-v4-prompt18-readiness.test.ts` and updated `MB06` mock parameter alignment).
+  - `security:scan`: `ok: true`, **`0` findings across `972` files**.
+  - `npm run lint` (`tsc --noEmit`): **PASS (`0` errors)**.
+  - `npm run build` (`vite build`): **PASS (`13.88s`, PWA `498` entries)**.
+  - `npm run smoke:vercel`: `ok: true` (**12/12 `api/**/*.ts`**, sole lockfile `bun.lock`, `distVerified: true`, `commercialTransactionsAllowed: false`).
+- **Live Dev Server Checks (`127.0.0.1:3000`):** `/api/health` 200 (`db: "connected"`, `activeProducts: 81`), `/api/production/status` 200 (`commercialTransactionsAllowed: false`, `productionReady: false`, `productionActivationLocked: true`, `requiredGatePassedCount: 0/12`), `/api/journal?stream=market_news` 200 (`{"articles":[]}`), `/api/journal?stream=journal` 200, `/sitemap-market.xml` 200, `/ban-tin-thi-truong` 200, unauthenticated `POST /api/admin/journal/import` 401. Note: local Express returns `404` for `POST /api/admin/journal/media` because private Supabase Storage media upload/delivery is implemented inside Vercel `api/production.ts`.
+- **Not Verified in Container (Honest Limitations):** No `.git` metadata (cannot create commits or cite a new SHA), no `psql`/`docker`/`TEST_PG_URL` (live PostgreSQL 16 execution of `004` runs in GitHub Actions only), no Playwright/Chromium installed (automated browser tests skipped honestly), migration `004` NOT executed on production, no Vercel deploy, no real article published, all 4 commercial flags remain `false`.
+

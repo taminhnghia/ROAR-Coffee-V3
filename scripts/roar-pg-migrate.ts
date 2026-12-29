@@ -170,12 +170,14 @@ export const MIGRATION_CHAIN_FILES = [
   'supabase/migrations/001_roar_production_schema.sql',
   'supabase/migrations/002_roar_prompt13_hardening.sql',
   'supabase/migrations/003_roar_prompt14_remediation.sql',
+  'supabase/migrations/004_roar_market_bulletin.sql',
 ];
 
 export const ROLLBACK_CHAIN_FILES = [
   'supabase/migrations/001_roar_production_rollback.sql',
   'supabase/migrations/002_roar_prompt13_rollback.sql',
   'supabase/migrations/003_roar_prompt14_rollback.sql',
+  'supabase/migrations/004_roar_market_bulletin_rollback.sql',
 ];
 
 export interface MigrationAuditReport {

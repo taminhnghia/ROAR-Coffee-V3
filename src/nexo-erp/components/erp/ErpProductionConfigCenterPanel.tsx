@@ -9,7 +9,11 @@ import {
   ShieldCheck,
   XCircle,
 } from 'lucide-react';
-import type { ProductionServiceStatus, ProductionStatusReport } from '../../../lib/productionGates';
+import type {
+  EditorialReadinessState,
+  ProductionServiceStatus,
+  ProductionStatusReport,
+} from '../../../lib/productionGates';
 
 const STATUS_BADGE: Record<ProductionServiceStatus, { label: string; cls: string }> = {
   verified: { label: 'Verified', cls: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-200' },
@@ -17,6 +21,14 @@ const STATUS_BADGE: Record<ProductionServiceStatus, { label: string; cls: string
   missing_configuration: { label: 'Not Configured', cls: 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-200' },
   failed: { label: 'Failed', cls: 'bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-200' },
   disabled: { label: 'Disabled', cls: 'bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300' },
+};
+
+const EDITORIAL_STATE_BADGE: Record<EditorialReadinessState, { cls: string }> = {
+  VERIFIED: { cls: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-200' },
+  CONFIGURED: { cls: 'bg-sky-100 text-sky-800 dark:bg-sky-950/60 dark:text-sky-200' },
+  'NOT CONFIGURED': { cls: 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-200' },
+  'NOT VERIFIED': { cls: 'bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-200' },
+  BLOCKED: { cls: 'bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-200' },
 };
 
 interface WizardStepDef {
@@ -38,10 +50,10 @@ const WIZARD_STEPS: readonly WizardStepDef[] = [
     dashboardUrl: 'https://supabase.com/dashboard',
     envNames: ['SUPABASE_URL', 'SUPABASE_ANON_KEY', 'SUPABASE_SERVICE_ROLE_KEY', 'SUPABASE_DB_URL', 'ROAR_PRIMARY_DB', 'PGSSL_REJECT_UNAUTHORIZED'],
     copyValues: [
-      { label: 'Migration Order', value: '001 -> 002 -> 003' },
+      { label: 'Migration Order', value: '001 -> 002 -> 003 -> 004' },
       { label: 'Primary DB Mode', value: 'postgresql' },
     ],
-    ownerActionVi: 'Tạo project Supabase PostgreSQL, chạy lần lượt migration 001, 002 & 003 trong SQL Editor, cấu hình SUPABASE_DB_URL và ROAR_PRIMARY_DB=postgresql trên Vercel.',
+    ownerActionVi: 'Tạo project Supabase PostgreSQL, chạy lần lượt migration 001, 002, 003 (CSDL lõi) và 004_roar_market_bulletin.sql (Editorial, khóa bảng gốc + public view roar_editorial_articles_public), rồi cấu hình SUPABASE_DB_URL và ROAR_PRIMARY_DB=postgresql trên Vercel.',
     checkKeys: ['pg_connected', 'pg_schema_migrated', 'db_tx_verified'],
   },
   {
@@ -52,8 +64,9 @@ const WIZARD_STEPS: readonly WizardStepDef[] = [
     envNames: ['SUPABASE_STORAGE_BUCKET', 'SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY'],
     copyValues: [
       { label: 'Storage Bucket (private)', value: 'roar-production' },
+      { label: 'Editorial Media Prefix', value: 'editorial/' },
     ],
-    ownerActionVi: 'Tạo bucket roar-production và giữ chế độ PRIVATE (tuyệt đối không bật Public) để lưu tệp đính kèm email inbound và tài liệu nội bộ.',
+    ownerActionVi: 'Tạo bucket roar-production và giữ chế độ PRIVATE (tuyệt đối không bật Public) để lưu tệp đính kèm email inbound, tài liệu nội bộ và ảnh bìa biên tập dưới tiền tố editorial/.',
     checkKeys: ['storage_verified'],
   },
   {
@@ -61,12 +74,12 @@ const WIZARD_STEPS: readonly WizardStepDef[] = [
     title: 'Firebase Authentication',
     dashboardLabel: 'Firebase Console',
     dashboardUrl: 'https://console.firebase.google.com',
-    envNames: ['VITE_FIREBASE_PROJECT_ID', 'ROAR_FIREBASE_ADMIN_EMAILS', 'ROAR_AUTH_VERIFIED'],
+    envNames: ['VITE_FIREBASE_PROJECT_ID', 'ROAR_FIREBASE_ADMIN_EMAILS', 'ROAR_EDITORIAL_EDITORS', 'ROAR_EDITORIAL_PUBLISHERS', 'ROAR_AUTH_VERIFIED'],
     copyValues: [
       { label: 'Authorized Domain', value: 'roarcoffee.vn' },
       { label: 'Admin Email List', value: 'roarcoffee.vn@gmail.com' },
     ],
-    ownerActionVi: 'Giữ nguyên Firebase Auth hiện có, kiểm tra Authorized Domain roarcoffee.vn và xác minh token RS256 + liên kết Firebase UID.',
+    ownerActionVi: 'Giữ nguyên Firebase Auth hiện có, kiểm tra Authorized Domain roarcoffee.vn, xác minh token RS256 + liên kết Firebase UID và cấu hình riêng danh sách biên tập/xuất bản (ROAR_EDITORIAL_EDITORS, ROAR_EDITORIAL_PUBLISHERS) nếu cần.',
     checkKeys: ['env_configured'],
   },
   {
@@ -459,6 +472,52 @@ export const ErpProductionConfigCenterPanel: React.FC = () => {
               </table>
             </div>
           </div>
+
+          {report.editorialReadiness && report.editorialReadiness.length > 0 && (
+            <div className="rounded-lg border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h4 className="text-xs font-bold text-slate-900 dark:text-white">
+                    Sẵn sàng Editorial &amp; Bản tin Thị trường (Migration 004 · Tách biệt cổng thương mại)
+                  </h4>
+                  <p className="text-[11px] text-slate-500">
+                    Hiển thị trạng thái cấu hình/xác minh thực tế — tuyệt đối không lộ khóa bí mật. Không tự động mở khóa giao dịch thương mại.
+                  </p>
+                </div>
+                <span className="rounded bg-slate-100 px-2 py-0.5 font-mono text-[10px] font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                  {report.editorialReadiness.filter((e) => e.state === 'VERIFIED').length}/{report.editorialReadiness.length} VERIFIED
+                </span>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-slate-200 text-[11px] text-slate-500 dark:border-slate-800">
+                      <th className="py-2 pr-3 font-semibold">Hạng mục Editorial</th>
+                      <th className="py-2 pr-3 font-semibold">Trạng thái</th>
+                      <th className="py-2 pr-3 font-semibold">Biến môi trường</th>
+                      <th className="py-2 font-semibold">Ghi chú xác minh</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                    {report.editorialReadiness.map((item) => (
+                      <tr key={item.key}>
+                        <td className="py-2 pr-3 font-medium text-slate-900 dark:text-white">{item.labelVi}</td>
+                        <td className="py-2 pr-3">
+                          <span className={`inline-block rounded px-2 py-0.5 text-[10px] font-semibold ${EDITORIAL_STATE_BADGE[item.state].cls}`}>
+                            {item.state}
+                          </span>
+                        </td>
+                        <td className="py-2 pr-3 font-mono text-[10px] text-slate-500">
+                          {item.envNames.join(', ')}
+                        </td>
+                        <td className="py-2 text-[11px] text-slate-500">{item.detailVi}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
 
           <div className="rounded-lg border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
             <h4 className="mb-2 text-xs font-bold text-slate-900 dark:text-white">

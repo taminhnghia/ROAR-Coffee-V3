@@ -141,7 +141,7 @@ export const PUBLIC_SNAPSHOT_FIELD_ALLOWLIST: Record<string, readonly string[]> 
     'content_vi', 'content_en', 'author', 'read_minutes', 'image_key', 'gallery_json',
     'chart_type', 'source_url', 'source_label', 'bulletin_date', 'ordinal',
     'contract_month', 'contract_year', 'price_value', 'price_currency', 'price_unit',
-    'revision_version', 'published', 'published_at', 'updated_at',
+    'market_observations_json', 'revision_version', 'published', 'published_at', 'updated_at',
   ],
   brewing_handbook_articles: [
     'id', 'slug', 'topic', 'topic_vi', 'topic_en', 'title_vi', 'title_en',

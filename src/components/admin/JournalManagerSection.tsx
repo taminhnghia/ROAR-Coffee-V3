@@ -37,10 +37,13 @@ import { useStore } from '../../context/StoreContext';
 import { useI18n } from '../../i18n/I18nContext';
 import {
   buildCanonicalEditorialSlug,
+  normalizeMarketObservations,
   parsePastedMarkdownOrWordText,
   resolveArticleStream,
   type EditorialStream,
   type EditorialWorkflowStatus,
+  type MarketInstrumentType,
+  type MarketObservation,
 } from '../../../shared/editorialStreams';
 import { MediaPickerModal, type MediaAssetRecord } from './MediaPickerModal';
 import { BrewingHandbookManagerSection } from './BrewingHandbookManagerSection';
@@ -61,6 +64,8 @@ export interface JournalAdminArticle {
   price_value?: number | null;
   price_currency?: string;
   price_unit?: string;
+  market_observations?: MarketObservation[];
+  market_observations_json?: string;
   revision_version?: number;
   qc_note?: string;
   qc_checked_by?: string;
@@ -272,6 +277,9 @@ export const JournalManagerSection: React.FC<JournalManagerSectionProps> = ({
   const [priceValue, setPriceValue] = useState<string>('');
   const [priceCurrency, setPriceCurrency] = useState('USD');
   const [priceUnit, setPriceUnit] = useState('USD/MT');
+  const [marketObservations, setMarketObservations] = useState<MarketObservation[]>([]);
+  const [uploadingCover, setUploadingCover] = useState(false);
+  const coverUploadInputRef = useRef<HTMLInputElement | null>(null);
   const [qcNote, setQcNote] = useState('');
   const [qcCheckedBy, setQcCheckedBy] = useState('');
   const [revisionVersion, setRevisionVersion] = useState<number>(1);
@@ -360,6 +368,7 @@ export const JournalManagerSection: React.FC<JournalManagerSectionProps> = ({
     setPriceValue('');
     setPriceCurrency('USD');
     setPriceUnit('USD/MT');
+    setMarketObservations([]);
     setQcNote('');
     setQcCheckedBy('');
     setRevisionVersion(1);
@@ -412,6 +421,7 @@ export const JournalManagerSection: React.FC<JournalManagerSectionProps> = ({
     setPriceValue(a.price_value == null ? '' : String(a.price_value));
     setPriceCurrency(a.price_currency || 'USD');
     setPriceUnit(a.price_unit || '');
+    setMarketObservations(normalizeMarketObservations(a.market_observations ?? a.market_observations_json));
     setQcNote(a.qc_note || '');
     setQcCheckedBy(a.qc_checked_by || '');
     setRevisionVersion(Number(a.revision_version || 1));
@@ -562,6 +572,7 @@ export const JournalManagerSection: React.FC<JournalManagerSectionProps> = ({
         price_value: priceValue ? Number(priceValue) : null,
         price_currency: priceCurrency.trim() || 'USD',
         price_unit: priceUnit.trim(),
+        market_observations: marketObservations,
         qc_note: qcNote.trim(),
       };
       // New articles always start in draft (published=false); workflow transitions happen via /workflow
@@ -1477,6 +1488,193 @@ export const JournalManagerSection: React.FC<JournalManagerSectionProps> = ({
                         />
                       </div>
                     </div>
+
+                    {/* Multi-observation structured entries (Arabica, Robusta, Vietnam domestic, Culi) */}
+                    <div className="pt-2 border-t border-slate-200 dark:border-[#2C4238] space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-semibold text-slate-700 dark:text-slate-200">
+                          {t(`Chỉ tiêu giá độc lập (${marketObservations.length})`, `Independent Observations (${marketObservations.length})`)}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setMarketObservations((prev) => [
+                              ...prev,
+                              {
+                                instrument_type: 'robusta_futures',
+                                label: '',
+                                contract_month: null,
+                                contract_year: null,
+                                observation_date: bulletinDate || '',
+                                session_status: '',
+                                currency: 'USD',
+                                unit: 'MT',
+                                price_value: null,
+                                price_min: null,
+                                price_max: null,
+                                price_change: null,
+                                price_change_pct: null,
+                                source_label: '',
+                                source_url: '',
+                                data_cutoff_at: '',
+                              },
+                            ])
+                          }
+                          className="inline-flex items-center gap-1 rounded border border-[#00552B]/30 px-2 py-0.5 text-[10px] font-semibold text-[#00552B] dark:text-emerald-300 cursor-pointer"
+                        >
+                          <Plus className="w-3 h-3" /> {t('Thêm chỉ tiêu', 'Add')}
+                        </button>
+                      </div>
+                      {marketObservations.map((obs, idx) => (
+                        <div key={obs.id || idx} className="rounded-lg border border-slate-200 dark:border-[#2C4238] bg-white dark:bg-[#16221D] p-2 space-y-1.5 text-[11px]">
+                          <div className="flex items-center gap-1.5">
+                            <select
+                              value={obs.instrument_type}
+                              onChange={(e) => {
+                                const val = e.target.value as MarketInstrumentType;
+                                setMarketObservations((prev) =>
+                                  prev.map((row, i) => (i === idx ? { ...row, instrument_type: val } : row))
+                                );
+                              }}
+                              className="flex-1 border border-slate-200 dark:border-[#2C4238] rounded px-1.5 py-1 text-[11px] dark:bg-[#23362E]"
+                            >
+                              <option value="arabica_futures">Arabica Futures</option>
+                              <option value="robusta_futures">Robusta Futures</option>
+                              <option value="vietnam_domestic">Vietnam Domestic</option>
+                              <option value="culi">Culi</option>
+                              <option value="other">Other</option>
+                            </select>
+                            <button
+                              type="button"
+                              onClick={() => setMarketObservations((prev) => prev.filter((_, i) => i !== idx))}
+                              className="p-1 text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded cursor-pointer"
+                              aria-label="Remove observation"
+                            >
+                              <Trash2 className="w-3 h-3" />
+                            </button>
+                          </div>
+                          <input
+                            type="text"
+                            value={obs.label}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setMarketObservations((prev) =>
+                                prev.map((row, i) => (i === idx ? { ...row, label: val } : row))
+                              );
+                            }}
+                            placeholder={t('Nhãn (VD: London Robusta Mar 2027)', 'Label (e.g. London Robusta Mar 2027)')}
+                            className="w-full border border-slate-200 dark:border-[#2C4238] rounded px-2 py-1 text-[11px] dark:bg-[#23362E]"
+                          />
+                          <div className="grid grid-cols-3 gap-1">
+                            <input
+                              type="number"
+                              min={1}
+                              max={12}
+                              value={obs.contract_month ?? ''}
+                              onChange={(e) => {
+                                const val = e.target.value ? Number(e.target.value) : null;
+                                setMarketObservations((prev) =>
+                                  prev.map((row, i) => (i === idx ? { ...row, contract_month: val } : row))
+                                );
+                              }}
+                              placeholder="MM"
+                              className="border border-slate-200 dark:border-[#2C4238] rounded px-1.5 py-1 font-mono text-[10px] dark:bg-[#23362E]"
+                            />
+                            <input
+                              type="number"
+                              min={2000}
+                              max={2100}
+                              value={obs.contract_year ?? ''}
+                              onChange={(e) => {
+                                const val = e.target.value ? Number(e.target.value) : null;
+                                setMarketObservations((prev) =>
+                                  prev.map((row, i) => (i === idx ? { ...row, contract_year: val } : row))
+                                );
+                              }}
+                              placeholder="YYYY"
+                              className="border border-slate-200 dark:border-[#2C4238] rounded px-1.5 py-1 font-mono text-[10px] dark:bg-[#23362E]"
+                            />
+                            <input
+                              type="date"
+                              value={obs.observation_date}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                setMarketObservations((prev) =>
+                                  prev.map((row, i) => (i === idx ? { ...row, observation_date: val } : row))
+                                );
+                              }}
+                              className="border border-slate-200 dark:border-[#2C4238] rounded px-1 py-1 font-mono text-[10px] dark:bg-[#23362E]"
+                            />
+                          </div>
+                          <div className="grid grid-cols-3 gap-1">
+                            <input
+                              type="number"
+                              step="any"
+                              value={obs.price_value ?? ''}
+                              onChange={(e) => {
+                                const val = e.target.value === '' ? null : Number(e.target.value);
+                                setMarketObservations((prev) =>
+                                  prev.map((row, i) => (i === idx ? { ...row, price_value: val } : row))
+                                );
+                              }}
+                              placeholder={t('Giá', 'Price')}
+                              className="border border-slate-200 dark:border-[#2C4238] rounded px-1.5 py-1 font-mono text-[10px] dark:bg-[#23362E]"
+                            />
+                            <input
+                              type="number"
+                              step="any"
+                              value={obs.price_change ?? ''}
+                              onChange={(e) => {
+                                const val = e.target.value === '' ? null : Number(e.target.value);
+                                setMarketObservations((prev) =>
+                                  prev.map((row, i) => (i === idx ? { ...row, price_change: val } : row))
+                                );
+                              }}
+                              placeholder={t('+/-', 'Chg')}
+                              className="border border-slate-200 dark:border-[#2C4238] rounded px-1.5 py-1 font-mono text-[10px] dark:bg-[#23362E]"
+                            />
+                            <input
+                              type="text"
+                              value={obs.unit}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                setMarketObservations((prev) =>
+                                  prev.map((row, i) => (i === idx ? { ...row, unit: val } : row))
+                                );
+                              }}
+                              placeholder="MT / kg"
+                              className="border border-slate-200 dark:border-[#2C4238] rounded px-1.5 py-1 font-mono text-[10px] dark:bg-[#23362E]"
+                            />
+                          </div>
+                          <div className="grid grid-cols-2 gap-1">
+                            <input
+                              type="text"
+                              value={obs.source_label}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                setMarketObservations((prev) =>
+                                  prev.map((row, i) => (i === idx ? { ...row, source_label: val } : row))
+                                );
+                              }}
+                              placeholder={t('Nguồn xác minh', 'Source label')}
+                              className="border border-slate-200 dark:border-[#2C4238] rounded px-1.5 py-1 text-[10px] dark:bg-[#23362E]"
+                            />
+                            <input
+                              type="text"
+                              value={obs.data_cutoff_at}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                setMarketObservations((prev) =>
+                                  prev.map((row, i) => (i === idx ? { ...row, data_cutoff_at: val } : row))
+                                );
+                              }}
+                              placeholder="Cutoff ISO"
+                              className="border border-slate-200 dark:border-[#2C4238] rounded px-1.5 py-1 font-mono text-[10px] dark:bg-[#23362E]"
+                            />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
                   </div>
                 )}
 
@@ -1659,14 +1857,81 @@ export const JournalManagerSection: React.FC<JournalManagerSectionProps> = ({
                     className="w-full h-full object-cover"
                   />
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setPickerTarget({ kind: 'cover' })}
-                  className="w-full py-2 px-3 border border-slate-200 dark:border-[#2C4238] hover:border-[#00552B] hover:bg-slate-50 dark:hover:bg-[#1E2E27] dark:bg-[#1D2D26] rounded-lg font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
-                >
-                  <ImagePlus className="w-4 h-4 text-[#00552B] dark:text-[#6EE7A8]" />
-                  <span>{t('Thay / Tải ảnh bìa mới', 'Replace / Upload Cover')}</span>
-                </button>
+                <input
+                  ref={coverUploadInputRef}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp,image/avif"
+                  className="hidden"
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = '';
+                    if (!file) return;
+                    if (file.size > 5 * 1024 * 1024) {
+                      showToast(t('Ảnh tối đa 5 MB.', 'Maximum image size is 5 MB.'));
+                      return;
+                    }
+                    setUploadingCover(true);
+                    try {
+                      const dataUrl = await new Promise<string>((resolve, reject) => {
+                        const reader = new FileReader();
+                        reader.onload = () => resolve(String(reader.result || ''));
+                        reader.onerror = () => reject(new Error('read_error'));
+                        reader.readAsDataURL(file);
+                      });
+                      const res = await apiFetch('/api/admin/journal/media', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                          filename: file.name,
+                          mimeType: file.type,
+                          base64Data: dataUrl,
+                          stream,
+                          articleId: editingId ?? undefined,
+                        }),
+                      });
+                      const d = await res.json().catch(() => ({}));
+                      if (!res.ok || !d.url) {
+                        showToast(
+                          d.error ||
+                            t(
+                              'Không thể tải lên kho ảnh private (cần Supabase Storage).',
+                              'Private editorial storage upload unavailable.'
+                            )
+                        );
+                        return;
+                      }
+                      setImageKey(String(d.url));
+                      showToast(t('Đã tải ảnh bìa vào kho private.', 'Cover uploaded to private storage.'));
+                    } catch {
+                      showToast(t('Lỗi đọc tệp ảnh.', 'Failed to read image file.'));
+                    } finally {
+                      setUploadingCover(false);
+                    }
+                  }}
+                />
+                <div className="grid grid-cols-1 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setPickerTarget({ kind: 'cover' })}
+                    className="w-full py-2 px-3 border border-slate-200 dark:border-[#2C4238] hover:border-[#00552B] hover:bg-slate-50 dark:hover:bg-[#1E2E27] dark:bg-[#1D2D26] rounded-lg font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <ImagePlus className="w-4 h-4 text-[#00552B] dark:text-[#6EE7A8]" />
+                    <span>{t('Chọn ảnh bìa từ kho Media', 'Choose Cover from Media Library')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={uploadingCover}
+                    onClick={() => coverUploadInputRef.current?.click()}
+                    className="w-full py-2 px-3 border border-[#00552B]/30 bg-[#00552B]/5 hover:bg-[#00552B]/10 text-[#00552B] dark:text-emerald-300 rounded-lg font-semibold inline-flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                  >
+                    <Camera className="w-4 h-4" />
+                    <span>
+                      {uploadingCover
+                        ? t('Đang tải lên kho private...', 'Uploading to private storage...')
+                        : t('Tải ảnh bìa mới (Private Storage)', 'Upload Cover (Private Storage)')}
+                    </span>
+                  </button>
+                </div>
               </div>
             </div>
           </div>

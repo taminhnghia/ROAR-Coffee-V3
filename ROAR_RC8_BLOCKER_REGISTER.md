@@ -1,14 +1,14 @@
 # ROAR DOS 4.0 — RC8 Blocker Register (`4.0.0-rc.8-production-verified-candidate`)
 
-**Date:** 2026-12-28  
+**Date:** 2026-12-29  
 **Production Ready:** **`false`**  
 **Commercial Activation Flags:** All 4 **`false`** (`COMMERCIAL_TRANSACTIONS_ENABLED`, `PAYMENT_ENABLED`, `EMAIL_ENABLED`, `EMAIL_INBOUND_ENABLED`)
 
 | ID | Category | Severity | Status | Description & Required Owner Action |
 |---|---|---|---|---|
-| `RC8-BLK-01` | CI / GitHub Actions | Release Blocker | **NOT VERIFIED** | Push `4.0.0-rc.8-production-verified-candidate` to GitHub and verify both `verify` and `postgres-integration` (PG 16) jobs pass on a fresh run (superseding `51938822728`). Record actual run ID and commit SHA. |
-| `RC8-BLK-02` | Database | Release Blocker | **NOT VERIFIED** | Provision Supabase PostgreSQL, execute migrations `001 → 002 → 003` in strict order, set `SUPABASE_DB_URL`, `PGSSL_REJECT_UNAUTHORIZED=true`, `ROAR_PRIMARY_DB=postgresql`, and pass `POST /api/production/probe` (`schemaMigrated: true` now requires all 3 migrations). |
-| `RC8-BLK-03` | Storage | Release Blocker | **NOT VERIFIED** | Create Supabase Storage bucket `roar-production` kept strictly **PRIVATE** and verify via `POST /api/production/probe`. |
+| `RC8-BLK-01` | CI / GitHub Actions | Release Blocker | **NOT VERIFIED** | Cited prior run `52444858613` passed 2/2 jobs; push Prompt 18 prep updates (`004` + column-privacy PG checks) to GitHub and verify both `verify` and `postgres-integration` (PG 16) jobs pass. Record new run ID and commit SHA. |
+| `RC8-BLK-02` | Database | Release Blocker | **NOT VERIFIED** | Provision Supabase PostgreSQL, execute core migrations `001 → 002 → 003` plus editorial migration `004_roar_market_bulletin.sql` (adds `market_observations_json`, `roar_editorial_media`, RLS, revokes direct base-table `SELECT` from `PUBLIC`/`anon`/`authenticated`, creates `security_barrier` view `public.roar_editorial_articles_public`), set `SUPABASE_DB_URL`, `PGSSL_REJECT_UNAUTHORIZED=true`, `ROAR_PRIMARY_DB=postgresql`, and pass `POST /api/production/probe`. |
+| `RC8-BLK-03` | Storage | Release Blocker | **NOT VERIFIED** | Create Supabase Storage bucket `roar-production` kept strictly **PRIVATE** (including `editorial/` prefix for draft/published cover images served via `/api/journal/media/:key`) and verify via `POST /api/production/probe`. |
 | `RC8-BLK-04` | Authentication | Release Blocker | **NOT VERIFIED** | Confirm `roarcoffee.vn` in Firebase Authorized Domains and pass live RS256 token verification (`ROAR_AUTH_VERIFIED=true`). |
 | `RC8-BLK-05` | Payment (payOS) | Release Blocker | **NOT VERIFIED** | Configure `PAYOS_CLIENT_ID`, `PAYOS_API_KEY`, `PAYOS_CHECKSUM_KEY` server-side only, register `/api/payment/webhook`, verify duplicate guard + `POST /api/payment/reconcile` (`{ paymentId }`) + `409 provider_status_unrecognized` lock. |
 | `RC8-BLK-06` | Email & DNS (Resend) | Release Blocker | **NOT VERIFIED** | Configure SPF/DKIM/DMARC on `mail.roarcoffee.vn` and MX on `inbox.roarcoffee.vn` (do **not** alter root MX), configure `RESEND_API_KEY`, `RESEND_WEBHOOK_SECRET`, `CRON_SECRET`, and optionally enable `.github/workflows/roar-email-drain.yml`. |

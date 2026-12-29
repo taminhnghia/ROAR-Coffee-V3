@@ -143,6 +143,128 @@ export function normalizePriceValue(raw: unknown): number | null {
   return n;
 }
 
+export type MarketInstrumentType =
+  | 'arabica_futures'
+  | 'robusta_futures'
+  | 'vietnam_domestic'
+  | 'culi'
+  | 'other';
+
+export const MARKET_INSTRUMENT_TYPES: ReadonlySet<MarketInstrumentType> = new Set([
+  'arabica_futures',
+  'robusta_futures',
+  'vietnam_domestic',
+  'culi',
+  'other',
+]);
+
+export interface MarketObservation {
+  id?: string;
+  instrument_type: MarketInstrumentType;
+  label: string;
+  contract_month: number | null;
+  contract_year: number | null;
+  observation_date: string;
+  session_status: string;
+  currency: string;
+  unit: string;
+  price_value: number | null;
+  price_min: number | null;
+  price_max: number | null;
+  price_change: number | null;
+  price_change_pct: number | null;
+  source_label: string;
+  source_url: string;
+  data_cutoff_at: string;
+}
+
+function normalizeSignedNumber(raw: unknown): number | null {
+  if (raw === null || raw === undefined || String(raw).trim() === '') return null;
+  const cleaned = String(raw).replace(/,/g, '').trim();
+  const n = Number(cleaned);
+  if (!Number.isFinite(n)) return null;
+  return n;
+}
+
+function normalizeIsoTimestampOrEmpty(raw: unknown): string {
+  const s = String(raw || '').trim();
+  if (!s) return '';
+  if (!/^\d{4}-\d{2}-\d{2}/.test(s)) return '';
+  const ts = Date.parse(s);
+  if (Number.isNaN(ts)) return '';
+  return s.slice(0, 40);
+}
+
+/**
+ * Normalizes an array of independent market observations for one bulletin.
+ * Preserves explicit nulls/empty strings when data is unavailable — NEVER fabricates missing values.
+ */
+export function normalizeMarketObservations(raw: unknown): MarketObservation[] {
+  let list: unknown[] = [];
+  if (Array.isArray(raw)) {
+    list = raw;
+  } else if (typeof raw === 'string' && raw.trim()) {
+    try {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) list = parsed;
+    } catch {
+      return [];
+    }
+  } else {
+    return [];
+  }
+
+  return list
+    .slice(0, 20)
+    .map((entry): MarketObservation | null => {
+      if (!entry || typeof entry !== 'object') return null;
+      const e = entry as Record<string, unknown>;
+      const rawInst = String(e.instrument_type || 'other').trim().toLowerCase() as MarketInstrumentType;
+      const instrument_type: MarketInstrumentType = MARKET_INSTRUMENT_TYPES.has(rawInst)
+        ? rawInst
+        : 'other';
+      const label = String(e.label || '').trim().slice(0, 120);
+      const price_value = normalizePriceValue(e.price_value);
+      const price_min = normalizePriceValue(e.price_min);
+      const price_max = normalizePriceValue(e.price_max);
+      const observation_date = normalizeBulletinDate(e.observation_date);
+      const source_label = String(e.source_label || '').trim().slice(0, 160);
+      const source_url = isSafeHttpReferenceUrl(e.source_url);
+      // Skip completely blank placeholder rows
+      if (!label && price_value === null && price_min === null && price_max === null && !observation_date && !source_label && !source_url) {
+        return null;
+      }
+      // Enforce valid range ordering when both min and max are supplied
+      let safeMin = price_min;
+      let safeMax = price_max;
+      if (safeMin !== null && safeMax !== null && safeMin > safeMax) {
+        safeMin = price_max;
+        safeMax = price_min;
+      }
+      const rawId = String(e.id || '').trim().slice(0, 64);
+      return {
+        ...(rawId ? { id: rawId } : {}),
+        instrument_type,
+        label,
+        contract_month: normalizeContractMonth(e.contract_month),
+        contract_year: normalizeContractYear(e.contract_year),
+        observation_date,
+        session_status: String(e.session_status || '').trim().slice(0, 80),
+        currency: String(e.currency || '').trim().toUpperCase().slice(0, 10),
+        unit: String(e.unit || '').trim().slice(0, 40),
+        price_value,
+        price_min: safeMin,
+        price_max: safeMax,
+        price_change: normalizeSignedNumber(e.price_change),
+        price_change_pct: normalizeSignedNumber(e.price_change_pct),
+        source_label,
+        source_url,
+        data_cutoff_at: normalizeIsoTimestampOrEmpty(e.data_cutoff_at),
+      };
+    })
+    .filter((item): item is MarketObservation => item !== null);
+}
+
 export function toEditorialSlug(raw: string): string {
   return String(raw || '')
     .normalize('NFD')

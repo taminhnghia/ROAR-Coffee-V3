@@ -1361,8 +1361,8 @@ export function createPgRepositories(executor: SqlExecutor) {
           `SELECT id, slug, stream, series, category, tags_json, title_vi, title_en, excerpt_vi, excerpt_en,
                   content_vi, content_en, author, read_minutes, image_key, gallery_json, chart_type,
                   source_url, source_label, bulletin_date, ordinal, contract_month, contract_year,
-                  price_value, price_currency, price_unit, revision_version, workflow_status, published,
-                  published_at, updated_at
+                  price_value, price_currency, price_unit, market_observations_json, revision_version,
+                  workflow_status, published, published_at, updated_at
            FROM public.roar_editorial_articles
            WHERE ${clauses.join(' AND ')}
            ORDER BY COALESCE(bulletin_date, published_at::date) DESC NULLS LAST, ordinal DESC, published_at DESC NULLS LAST, id DESC
@@ -1393,8 +1393,8 @@ export function createPgRepositories(executor: SqlExecutor) {
           `SELECT id, slug, stream, series, category, tags_json, title_vi, title_en, excerpt_vi, excerpt_en,
                   content_vi, content_en, author, read_minutes, image_key, gallery_json, chart_type,
                   source_url, source_label, bulletin_date, ordinal, contract_month, contract_year,
-                  price_value, price_currency, price_unit, revision_version, workflow_status, published,
-                  published_at, updated_at
+                  price_value, price_currency, price_unit, market_observations_json, revision_version,
+                  workflow_status, published, published_at, updated_at
            FROM public.roar_editorial_articles
            WHERE ${clauses.join(' AND ')}
            LIMIT 1`,
@@ -1481,6 +1481,7 @@ export function createPgRepositories(executor: SqlExecutor) {
           price_value: number | null;
           price_currency: string;
           price_unit: string;
+          market_observations?: unknown[];
           import_hash: string;
           overwriteCmsEdited?: boolean;
           confirmRevision?: boolean;
@@ -1547,14 +1548,14 @@ export function createPgRepositories(executor: SqlExecutor) {
                 title_vi, title_en, excerpt_vi, excerpt_en, content_vi, content_en,
                 author, read_minutes, image_key, gallery_json, chart_type,
                 source_url, source_label, bulletin_date, ordinal, contract_month, contract_year,
-                price_value, price_currency, price_unit, import_hash, revision_version,
+                price_value, price_currency, price_unit, market_observations_json, import_hash, revision_version,
                 workflow_status, cms_edited, published, updated_at
               ) VALUES (
                 $1,$2,$3,$4,$5,$6,$7::jsonb,
                 $8,$9,$10,$11,$12,$13,
                 $14,$15,$16,$17::jsonb,$18,
                 $19,$20,$21::date,$22,$23,$24,
-                $25,$26,$27,$28,1,
+                $25,$26,$27,$28::jsonb,$29,1,
                 'draft',FALSE,FALSE,NOW()
               )
               ON CONFLICT DO NOTHING
@@ -1587,6 +1588,7 @@ export function createPgRepositories(executor: SqlExecutor) {
                 item.price_value,
                 item.price_currency,
                 item.price_unit,
+                JSON.stringify(Array.isArray(item.market_observations) ? item.market_observations : []),
                 item.import_hash,
               ]
             );
@@ -1645,8 +1647,9 @@ export function createPgRepositories(executor: SqlExecutor) {
               source_url = $15, source_label = $16,
               contract_month = $17, contract_year = $18,
               price_value = $19, price_currency = $20, price_unit = $21,
-              import_hash = $22, revision_version = $23, updated_at = NOW()
-             WHERE id = $24 AND tenant_id = $25 AND company_id = $26`,
+              market_observations_json = $22::jsonb,
+              import_hash = $23, revision_version = $24, updated_at = NOW()
+             WHERE id = $25 AND tenant_id = $26 AND company_id = $27`,
             [
               item.series,
               item.category,
@@ -1669,6 +1672,7 @@ export function createPgRepositories(executor: SqlExecutor) {
               item.price_value,
               item.price_currency,
               item.price_unit,
+              JSON.stringify(Array.isArray(item.market_observations) ? item.market_observations : []),
               item.import_hash,
               nextRev,
               existing.id,
@@ -1745,6 +1749,95 @@ export function createPgRepositories(executor: SqlExecutor) {
             slug: existing.slug,
           };
         });
+      },
+      async createMediaRecord(
+        opts: {
+          objectKey: string;
+          storageBucket: string;
+          storagePath: string;
+          mimeType: string;
+          byteSize: number;
+          originalName: string;
+          articleId: number | null;
+          uploadedBy: string;
+        },
+        scope: TenantScope = DEFAULT_TENANT_SCOPE
+      ) {
+        const res = await executor.query<{ id: number; object_key: string; storage_path: string; mime_type: string; byte_size: number }>(
+          `INSERT INTO public.roar_editorial_media (
+            tenant_id, company_id, object_key, storage_bucket, storage_path,
+            mime_type, byte_size, original_name, article_id, uploaded_by
+          ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+          RETURNING id, object_key, storage_path, mime_type, byte_size`,
+          [
+            scope.tenantId,
+            scope.companyId,
+            opts.objectKey,
+            opts.storageBucket,
+            opts.storagePath,
+            opts.mimeType,
+            opts.byteSize,
+            opts.originalName.slice(0, 180),
+            opts.articleId,
+            opts.uploadedBy.slice(0, 180),
+          ]
+        );
+        return res.rows[0];
+      },
+
+      async getMediaWithArticleState(objectKey: string) {
+        const res = await executor.query<{
+          id: number;
+          tenant_id: string;
+          company_id: string;
+          object_key: string;
+          storage_bucket: string;
+          storage_path: string;
+          mime_type: string;
+          byte_size: number;
+          article_id: number | null;
+          article_published: boolean | null;
+          article_workflow_status: string | null;
+        }>(
+          `SELECT
+             m.id, m.tenant_id, m.company_id, m.object_key, m.storage_bucket,
+             m.storage_path, m.mime_type, m.byte_size, m.article_id,
+             a.published AS article_published,
+             a.workflow_status AS article_workflow_status
+           FROM public.roar_editorial_media m
+           LEFT JOIN public.roar_editorial_articles a ON a.id = m.article_id
+           WHERE m.object_key = $1
+           LIMIT 1`,
+          [objectKey.trim()]
+        );
+        return res.rows[0] || null;
+      },
+
+      async linkMediaToArticle(
+        objectKey: string,
+        articleId: number,
+        scope: TenantScope = DEFAULT_TENANT_SCOPE
+      ) {
+        await executor.query(
+          `UPDATE public.roar_editorial_media
+           SET article_id = $1
+           WHERE object_key = $2 AND tenant_id = $3 AND company_id = $4`,
+          [articleId, objectKey.trim(), scope.tenantId, scope.companyId]
+        );
+      },
+
+      async isMediaReferencedByPublishedArticle(objectKey: string): Promise<boolean> {
+        const ref = `/api/journal/media/${objectKey.trim()}`;
+        const res = await executor.query<{ found: boolean }>(
+          `SELECT EXISTS (
+             SELECT 1 FROM public.roar_editorial_articles
+             WHERE published = TRUE
+               AND workflow_status = 'published'
+               AND (image_key = $1 OR gallery_json::text LIKE $2)
+           ) AS found`,
+          [ref, `%${ref}%`]
+        );
+        return Boolean(res.rows[0]?.found);
       },
     },
   };

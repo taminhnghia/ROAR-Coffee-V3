@@ -39,6 +39,12 @@ export interface DatabaseReadinessResult {
   transactionVerified: boolean;
   restReachable: boolean;
   migrationIds: string[];
+  editorialSchemaMigrated?: boolean;
+  missingEditorialMigrations?: string[];
+  editorialTableReady?: boolean;
+  editorialPublicViewReady?: boolean;
+  editorialMediaTableReady?: boolean;
+  editorialColumnPrivacyVerified?: boolean;
   databaseName?: string;
   currentUser?: string;
   serverVersion?: string;
@@ -219,6 +225,12 @@ export async function verifyPostgresReadiness(
       transactionVerified: false,
       restReachable: false,
       migrationIds: [],
+      editorialSchemaMigrated: false,
+      missingEditorialMigrations: ['004_roar_market_bulletin'],
+      editorialTableReady: false,
+      editorialPublicViewReady: false,
+      editorialMediaTableReady: false,
+      editorialColumnPrivacyVerified: false,
       latencyMs: Date.now() - started,
       error: 'SUPABASE_DB_URL / DATABASE_URL is not configured.',
     };
@@ -228,6 +240,12 @@ export async function verifyPostgresReadiness(
   let schemaMigrated = false;
   let transactionVerified = false;
   let migrationIds: string[] = [];
+  let editorialSchemaMigrated = false;
+  let missingEditorialMigrations: string[] = ['004_roar_market_bulletin'];
+  let editorialTableReady = false;
+  let editorialPublicViewReady = false;
+  let editorialMediaTableReady = false;
+  let editorialColumnPrivacyVerified = false;
   let databaseName: string | undefined;
   let currentUser: string | undefined;
   let serverVersion: string | undefined;
@@ -242,12 +260,18 @@ export async function verifyPostgresReadiness(
     currentUser = meta.rows[0]?.usr;
     serverVersion = meta.rows[0]?.ver?.split(' ').slice(0, 2).join(' ');
 
-    // Check applied migrations (require full 001 -> 002 -> 003 chain)
+    // Check applied migrations:
+    // - Core business DB readiness requires 001 -> 002 -> 003 (keeps core gate stable).
+    // - Editorial production readiness additionally requires 004_roar_market_bulletin + locked base table + public view.
     try {
       const REQUIRED_MIGRATIONS = [
         '001_roar_production_schema',
         '002_roar_prompt13_hardening',
         '003_roar_prompt14_remediation',
+      ];
+      const EDITORIAL_MIGRATIONS = [
+        ...REQUIRED_MIGRATIONS,
+        '004_roar_market_bulletin',
       ];
       const mig = await executor.query<{ id: string }>(
         'SELECT id FROM public.roar_schema_migrations ORDER BY applied_at ASC'
@@ -255,11 +279,51 @@ export async function verifyPostgresReadiness(
       migrationIds = mig.rows.map((r) => r.id);
       const missingMigrations = REQUIRED_MIGRATIONS.filter((id) => !migrationIds.includes(id));
       schemaMigrated = missingMigrations.length === 0;
+      missingEditorialMigrations = EDITORIAL_MIGRATIONS.filter((id) => !migrationIds.includes(id));
+      editorialSchemaMigrated = missingEditorialMigrations.length === 0;
       if (!schemaMigrated) {
         error = `Incomplete migrations; missing: ${missingMigrations.join(', ')}`;
       }
     } catch (migErr) {
       error = migErr instanceof Error ? `Schema not migrated: ${migErr.message}` : 'Schema not migrated';
+    }
+
+    // Editorial table, safe public view, private media table, and column-privacy checks (non-fatal to core business DB)
+    if (editorialSchemaMigrated) {
+      try {
+        const objRes = await executor.query<{
+          tbl_ok: boolean;
+          view_ok: boolean;
+          media_ok: boolean;
+          base_rls: boolean;
+          media_rls: boolean;
+          anon_can_select_base: boolean;
+        }>(
+          `SELECT
+             (to_regclass('public.roar_editorial_articles') IS NOT NULL) AS tbl_ok,
+             (to_regclass('public.roar_editorial_articles_public') IS NOT NULL) AS view_ok,
+             (to_regclass('public.roar_editorial_media') IS NOT NULL) AS media_ok,
+             COALESCE((SELECT relrowsecurity FROM pg_class WHERE oid = to_regclass('public.roar_editorial_articles')), FALSE) AS base_rls,
+             COALESCE((SELECT relrowsecurity FROM pg_class WHERE oid = to_regclass('public.roar_editorial_media')), FALSE) AS media_rls,
+             COALESCE(
+               (SELECT CASE WHEN EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon')
+                 THEN has_table_privilege('anon', 'public.roar_editorial_articles', 'SELECT')
+                 ELSE FALSE END),
+               FALSE
+             ) AS anon_can_select_base`
+        );
+        const row = objRes.rows[0];
+        if (row) {
+          editorialTableReady = Boolean(row.tbl_ok);
+          editorialPublicViewReady = Boolean(row.view_ok);
+          editorialMediaTableReady = Boolean(row.media_ok);
+          editorialColumnPrivacyVerified = Boolean(
+            row.tbl_ok && row.view_ok && row.base_rls && !row.anon_can_select_base
+          );
+        }
+      } catch {
+        // Keep editorial readiness flags false if inspection fails
+      }
     }
 
     // Real transaction capability probe (always rolled back cleanly)
@@ -291,6 +355,12 @@ export async function verifyPostgresReadiness(
     transactionVerified,
     restReachable: false,
     migrationIds,
+    editorialSchemaMigrated,
+    missingEditorialMigrations,
+    editorialTableReady,
+    editorialPublicViewReady,
+    editorialMediaTableReady,
+    editorialColumnPrivacyVerified,
     databaseName,
     currentUser,
     serverVersion,
@@ -527,6 +597,41 @@ export async function downloadFromSupabaseStorage(opts: {
     };
   } catch (err: unknown) {
     return { ok: false, error: err instanceof Error ? err.message : 'Storage download failed' };
+  }
+}
+
+export async function deleteFromSupabaseStorage(opts: {
+  objectPath: string;
+  env?: Record<string, string | undefined>;
+  fetchFn?: typeof fetch;
+}): Promise<{ ok: boolean; error?: string }> {
+  const cfg = readSupabaseConfig(opts.env ?? process.env);
+  const cleanPath = sanitizeStorageObjectPath(opts.objectPath);
+  if (!cleanPath) return { ok: false, error: 'Invalid object path' };
+  if (!cfg.supabaseUrl || !cfg.serviceRoleKey) {
+    return { ok: false, error: 'Supabase Storage not configured.' };
+  }
+  const fetchFn = opts.fetchFn ?? fetch;
+  try {
+    const res = await fetchFn(
+      `${cfg.supabaseUrl}/storage/v1/object/${encodeURIComponent(cfg.storageBucket)}`,
+      {
+        method: 'DELETE',
+        headers: {
+          apikey: cfg.serviceRoleKey,
+          Authorization: `Bearer ${cfg.serviceRoleKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ prefixes: [cleanPath] }),
+        signal: AbortSignal.timeout(15_000),
+      }
+    );
+    if (!res.ok) {
+      return { ok: false, error: `Storage delete failed (HTTP ${res.status})` };
+    }
+    return { ok: true };
+  } catch (err: unknown) {
+    return { ok: false, error: err instanceof Error ? err.message : 'Storage delete failed' };
   }
 }
 

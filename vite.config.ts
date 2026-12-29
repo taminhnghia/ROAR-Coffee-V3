@@ -111,6 +111,7 @@ export default defineConfig(() => {
             /^\/roar-market-snapshot\.json$/,
             /^\/robots\.txt$/,
             /^\/sitemap\.xml$/,
+            /^\/sitemap-market\.xml$/,
             /^\/merchant-feed\.xml$/,
             /^\/merchant-feed\.csv$/,
             /^\/llms\.txt$/,
