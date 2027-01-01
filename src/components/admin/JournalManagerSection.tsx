@@ -8,6 +8,7 @@ import {
   BookOpen,
   Camera,
   Check,
+  Copy,
   Edit3,
   ExternalLink,
   Eye,
@@ -37,6 +38,7 @@ import { useStore } from '../../context/StoreContext';
 import { useI18n } from '../../i18n/I18nContext';
 import {
   buildCanonicalEditorialSlug,
+  buildEditorialSharePacket,
   normalizeMarketObservations,
   parsePastedMarkdownOrWordText,
   resolveArticleStream,
@@ -1842,6 +1844,78 @@ export const JournalManagerSection: React.FC<JournalManagerSectionProps> = ({
                     </div>
                   )}
                 </div>
+
+                {/* Manual Facebook Share & Canonical URL Helper (zero auto-publishing) */}
+                {(() => {
+                  const share = buildEditorialSharePacket({
+                    stream,
+                    slug,
+                    titleVi,
+                    titleEn,
+                    excerptVi,
+                    excerptEn,
+                    bulletinDate,
+                    sourceLabel,
+                    sourceUrl,
+                    marketObservations,
+                    published,
+                    workflowStatus,
+                  });
+                  return (
+                    <div className="pt-3 border-t border-slate-100 dark:border-[#2C4238] space-y-2 text-[11px]">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-semibold text-slate-700 dark:text-slate-200">
+                          {t('Chia sẻ thủ công Facebook', 'Manual Facebook Share')}
+                        </span>
+                        <span
+                          className={`px-1.5 py-0.5 rounded font-mono text-[9.5px] ${
+                            share.readyToShare
+                              ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-200'
+                              : 'bg-slate-100 text-slate-600 dark:bg-[#22342C] dark:text-slate-300'
+                          }`}
+                        >
+                          {share.readyToShare ? t('Sẵn sàng', 'Ready') : t('Chờ xuất bản', 'Draft/QC')}
+                        </span>
+                      </div>
+                      <p className="font-mono text-[10px] text-slate-500 dark:text-slate-400 break-all">
+                        {share.canonicalUrl}
+                      </p>
+                      <div className="grid grid-cols-2 gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            void navigator.clipboard?.writeText(share.canonicalUrl);
+                            showToast(t('Đã sao chép URL chính thức.', 'Canonical URL copied.'));
+                          }}
+                          className="inline-flex items-center justify-center gap-1 py-1.5 px-2 rounded-lg border border-slate-200 dark:border-[#2C4238] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#1D2D26] font-semibold cursor-pointer"
+                        >
+                          <Copy className="w-3 h-3" />
+                          <span>{t('Copy URL', 'Copy URL')}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            void navigator.clipboard?.writeText(lang === 'en' ? share.captionEn : share.captionVi);
+                            showToast(t('Đã sao chép nội dung đăng Facebook.', 'Facebook caption copied.'));
+                          }}
+                          className="inline-flex items-center justify-center gap-1 py-1.5 px-2 rounded-lg bg-[#00552B] hover:bg-[#003D25] text-white font-semibold cursor-pointer"
+                        >
+                          <Copy className="w-3 h-3" />
+                          <span>{t('Copy bài FB', 'Copy FB Post')}</span>
+                        </button>
+                      </div>
+                      <a
+                        href={share.facebookPageUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-[#00552B] dark:text-[#6EE7A8] hover:underline"
+                      >
+                        <ExternalLink className="w-3 h-3" />
+                        <span>{t('Mở Fanpage ROAR Coffee', 'Open ROAR Coffee Facebook')}</span>
+                      </a>
+                    </div>
+                  );
+                })()}
               </div>
 
               {/* Featured Cover Image Box (Fig. 1) */}

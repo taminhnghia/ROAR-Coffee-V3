@@ -97,4 +97,26 @@
   - Do **not** proceed to One-Time Production Setup until the user pushes via GitHub and confirms **both** `verify` and `postgres-integration` pass on the new CI run.
   - `productionReady: false`, all 4 commercial flags remain `false`, zero production migrations executed, zero paid services created.
 
+## 8. Prompt 20 — Final Engineering Closure & Commercial Readiness (RC8)
 
+- **External Baseline Cited:** `8a97c9256c5f3d2cbef61c11e1e7bf97bf392c46` — CI run **`53069310894`**: **2/2 jobs SUCCESS, 86/86 tests PASS** (live: `productionReady=false`, `requiredGatePassedCount=0/12`).
+- **Security Closure (`bun audit`):** Reduced from **17 advisories (6 HIGH)** → **6 residual transitive advisories (`0` Critical, `0` High, `5` Moderate, `1` Low)**:
+  - `ws` `^8.23.0` → **`8.23.4`** (+ override), clearing 4 HIGH advisories.
+  - `firebase` `^13.4.0` → **`^13.5.1`** (`@grpc/grpc-js@1.14.7`), clearing 1 HIGH + 1 LOW without risky overrides.
+  - `unzipper` override → **`0.12.5`**, clearing 1 HIGH (verified with live `exceljs@4.4.0` XLSX write/load roundtrip).
+  - `@isaacs/nonrecursive-glob-match` override → **`1.1.15`** + `minimatch` `11.0.13` → **`11.0.33`**.
+  - Sole lockfile preserved: **`bun.lock`**. Residual `glob`/`minimatch` (`<11`)/`uuid@8.3.2` documented honestly in `ROAR_RC8_SECURITY_REPORT.md`.
+- **Editorial Operations:** Preserved independent `/ban-tin-thi-truong` and `/journal` streams; added pure `buildEditorialSharePacket(...)` (`shared/editorialStreams.ts`) and compact **Chia sẻ thủ công Facebook** UI (`JournalManagerSection.tsx`) generating canonical URLs + non-fabricated VI/EN captions for manual posting to `https://www.facebook.com/RoArCoffee.vn/` (`readyToShare` gated strictly to published articles).
+- **Commercial / ERP & Snapshot Consistency:** Verified `public/roar-snapshot.json` intact (`96` products / `96` unique SKUs / `0` dupes / `279` inline `variants_json` entries / `0` invalid JSON / `0` negative price or inventory / `0` missing slugs/EN names/`image_key` / `27` green beans / `9` combos / `37` promotions / `4` membership tiers / `80` Journal / `50` handbook / `12` CMS pages).
+- **One-Time Setup Polish:** `.env.example` aligned (`001→002→003→004`, `ROAR_EDITORIAL_EDITORS`/`PUBLISHERS`, `EMAIL_REPLY_TO=support@inbox.roarcoffee.vn`, all secrets empty); Step 1 in Setup Center & `ROAR_ONE_TIME_PRODUCTION_SETUP.md` checks/reuses existing Supabase projects before creating new ones; `ROAR_PRODUCTION_BLOCKERS.json` and `docs/roar-v4-status.json` synced from stale RC7/Prompt 17 to RC8 Prompt 20.
+- **Local Verification Results (2027-01-01):**
+  - `db:ci-fixture` / `db:validate` / `db:reconcile` (isolated `ROAR_DATA_DIR`, `ROAR_CI_SYNTHETIC_FIXTURE=true`): `ok: true` (`219` tables, `97` synthetic products, `0` FK violations, `0` duplicate SKUs, `0` negative balances, `0` orphan items).
+  - `pg:validate`: `ok: true` (`001`–`004` present, tx-wrapped, ledger-recorded, `0` ordering errors; `livePostgresExecuted: false`).
+  - `pg:integration`: `ok: true`, `skipped: true`, `livePostgresExecuted: false` (`TEST_PG_URL` unset in container).
+  - `bun run lint` (`tsc --noEmit`): **PASS (`0` errors)**.
+  - `bun run test`: **`91/91` PASS, `0` fail, `0` skipped** (86 baseline + 5 new `tests/roar-v4-prompt20-closure.test.ts`).
+  - `bun run security:scan`: `ok: true`, **`0` findings across `973` files**.
+  - `bun audit`: **`6` residual (`0` critical, `0` high, `5` moderate, `1` low)**.
+  - `bun run build`: **PASS (`13.86s`, PWA `498` entries)**.
+  - `bun run smoke:vercel`: `ok: true` (**12/12 `api/**/*.ts`**, sole lockfile `bun.lock`, `distVerified: true`, `commercialTransactionsAllowed: false`).
+- **Not Verified in Container:** No `.git` metadata (no new commit SHA/push from container), no local PostgreSQL 16 / `docker` / Playwright, no production migration executed, no live payOS/Resend/Vercel deployment verified. `productionReady: false`, all 4 commercial flags remain `false`.

@@ -8,7 +8,7 @@
 > Never place real API keys, passwords, or secrets in Git, client `VITE_*` variables, or public documents.
 
 ## Step 1 — Database & Migrations (Supabase PostgreSQL)
-1. Create a Supabase project (Singapore/Tokyo region recommended).
+1. Check and **reuse any existing Supabase PostgreSQL project** for ROAR first (do not create duplicate projects or incur extra cost). Only if none exists, create one project (Singapore/Tokyo region recommended).
 2. Open **SQL Editor** and run migrations **in strict order**:
    1. `supabase/migrations/001_roar_production_schema.sql` (core)
    2. `supabase/migrations/002_roar_prompt13_hardening.sql` (core)
@@ -58,9 +58,9 @@
 
 ## Step 9 — Security & Public Repo Hygiene
 1. Verify CI `bun run security:scan` passes (`0` findings).
-2. Remove already-tracked private operational artifacts (`data/roar_coffee.db`, `data/roar-cms-snapshot.json`) from Git index only after verifying an offline encrypted backup (see `ROAR_FINAL_SECURITY_REPORT.md`).
+2. Remove already-tracked private operational artifacts (`data/roar_coffee.db`, `data/roar-cms-snapshot.json`) from Git index only after verifying an offline encrypted backup (see `ROAR_RC8_SECURITY_REPORT.md`).
 3. Generate `AUTH_SECRET` (`>= 32` random chars) in Vercel.
-4. Set `ROAR_SECURITY_AUDIT_VERIFIED=true` only after formal review of the 7 residual transitive advisories.
+4. Set `ROAR_SECURITY_AUDIT_VERIFIED=true` only after formal owner sign-off on the 6 residual transitive advisories (`0` critical, `0` high, `5` moderate, `1` low).
 
 ## Step 10 — Live UAT
 Run controlled UAT per `ROAR_PRODUCTION_LIVE_UAT.md` (checkout, payOS payment, webhook commit, duplicate guard, `provider_unknown` reconcile, EM004/EM006 emails, refund approval, inventory match). Set `ROAR_PRICING_VERIFIED=true`, `ROAR_REFUND_CONTROLS_VERIFIED=true`, `ROAR_AUTH_VERIFIED=true`, `ROAR_E2E_VERIFIED=true`, `PAYOS_WEBHOOK_VERIFIED=true`, `ROAR_RECONCILIATION_VERIFIED=true`, `ROAR_EMAIL_DNS_VERIFIED=true`, `ROAR_EMAIL_SEND_VERIFIED=true`, `ROAR_EMAIL_INBOUND_VERIFIED=true`, `ROAR_VERCEL_DEPLOY_VERIFIED=true` **only after each test succeeds**.

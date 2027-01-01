@@ -4,7 +4,7 @@
 
 Hệ sinh thái thương mại điện tử song ngữ (Tiếng Việt / English), B2B nhân xanh 27 cấu hình, POS / ERP / CRM / WMS / CMS, Loyalty, Affiliate, Journal, Coffee Lab, Gift Studio, Mini-Games, Nutrition 360, World Menu và SocialFlow.
 
-Phiên bản hiện tại: **`4.0.0-rc.8-production-verified-candidate`** (*Super Ultra Prompt 17 — Final Engineering Closure & Production Gate: full 001→002→003 migration readiness gate, inbox.roarcoffee.vn reply-to default preserving root MX, notification-only legacy VietQR webhook hardening, Step 12 wizard lock, full 12/12 Vercel write-path audit & residual dependency exposure report — `productionReady: false` until live CI rerun, one-time service setup & owner approval*). Xem `ROAR_RC8_ACCEPTANCE_REPORT.md`, `ROAR_RC8_BLOCKER_REGISTER.md`, `ROAR_RC8_SECURITY_REPORT.md`, `ROAR_RC8_DATABASE_REPORT.md`, `ROAR_ONE_TIME_PRODUCTION_SETUP.md`, `ROAR_PRODUCTION_LIVE_UAT.md` và `ROAR_GO_LIVE_RUNBOOK.md`.
+Phiên bản hiện tại: **`4.0.0-rc.8-production-verified-candidate`** (*Prompt 20 — Final Engineering Closure & Commercial Readiness: giảm cảnh báo phụ thuộc từ 17 (6 High) xuống 6 (0 Critical, 0 High, 5 Moderate, 1 Low), giữ duy nhất `bun.lock` và 12/12 Vercel functions, hoàn thiện helper chia sẻ thủ công Facebook cho `/ban-tin-thi-truong` & `/journal`, đồng bộ `ROAR_PRODUCTION_BLOCKERS.json` / `docs/roar-v4-status.json` / tài liệu Setup 12 bước — `productionReady: false` và cả 4 cờ thương mại giữ `false` cho tới khi hoàn tất One-Time Setup & phê duyệt*). Xem `ROAR_RC8_ACCEPTANCE_REPORT.md`, `ROAR_RC8_BLOCKER_REGISTER.md`, `ROAR_RC8_SECURITY_REPORT.md`, `ROAR_RC8_DATABASE_REPORT.md`, `ROAR_DAILY_EDITORIAL_OPERATIONS.md`, `ROAR_ONE_TIME_PRODUCTION_SETUP.md`, `ROAR_PRODUCTION_LIVE_UAT.md` và `ROAR_GO_LIVE_RUNBOOK.md`.
 
 ---
 

@@ -10,7 +10,7 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "test": "tsx --test tests/roar-v4-baseline.test.ts tests/roar-v4-alpha2.test.ts tests/roar-v4-alpha3-stable.test.ts tests/roar-v4-alpha4-unified.test.ts tests/roar-v4-alpha5-integrity.test.ts tests/roar-v4-beta1-pilot.test.ts tests/roar-v4-rc1-vercel.test.ts tests/roar-v4-rc5-candidate.test.ts tests/roar-v4-prompt11-production.test.ts tests/roar-v4-prompt12-acceptance.test.ts tests/roar-v4-prompt13-hardening.test.ts tests/roar-v4-prompt14-final.test.ts tests/roar-v4-prompt15-freeze.test.ts tests/roar-v4-prompt16-ci-recovery.test.ts tests/roar-v4-prompt17-rc8-closure.test.ts tests/roar-v4-market-bulletin.test.ts tests/roar-v4-market-bulletin-e2e.test.ts tests/roar-v4-prompt18-readiness.test.ts",
+    "test": "tsx --test tests/roar-v4-baseline.test.ts tests/roar-v4-alpha2.test.ts tests/roar-v4-alpha3-stable.test.ts tests/roar-v4-alpha4-unified.test.ts tests/roar-v4-alpha5-integrity.test.ts tests/roar-v4-beta1-pilot.test.ts tests/roar-v4-rc1-vercel.test.ts tests/roar-v4-rc5-candidate.test.ts tests/roar-v4-prompt11-production.test.ts tests/roar-v4-prompt12-acceptance.test.ts tests/roar-v4-prompt13-hardening.test.ts tests/roar-v4-prompt14-final.test.ts tests/roar-v4-prompt15-freeze.test.ts tests/roar-v4-prompt16-ci-recovery.test.ts tests/roar-v4-prompt17-rc8-closure.test.ts tests/roar-v4-market-bulletin.test.ts tests/roar-v4-market-bulletin-e2e.test.ts tests/roar-v4-prompt18-readiness.test.ts tests/roar-v4-prompt20-closure.test.ts",
     "db:inspect": "tsx scripts/roar-db-cli.ts inspect",
     "db:validate": "tsx scripts/roar-db-cli.ts validate",
     "db:reconcile": "tsx scripts/roar-db-cli.ts reconcile",
@@ -38,7 +38,7 @@
     "dotenv": "^17.2.3",
     "exceljs": "^4.4.0",
     "express": "^4.21.2",
-    "firebase": "^13.4.0",
+    "firebase": "^13.5.1",
     "html2canvas": "^1.4.1",
     "jspdf": "^4.2.1",
     "jspdf-autotable": "^5.0.9",
@@ -52,7 +52,7 @@
     "recharts": "^3.11.0",
     "three": "^0.187.0",
     "vite": "^8.3.0",
-    "ws": "^8.23.0"
+    "ws": "^8.23.4"
   },
   "devDependencies": {
     "@firebase/eslint-plugin-security-rules": "^0.0.2",
@@ -68,6 +68,9 @@
   },
   "overrides": {
     "cross-spawn": "7.1.2",
-    "websocket-driver": "0.8.3"
+    "websocket-driver": "0.8.3",
+    "ws": "8.23.4",
+    "@isaacs/nonrecursive-glob-match": "1.1.15",
+    "unzipper": "0.12.5"
   }
 }

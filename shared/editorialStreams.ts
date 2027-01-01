@@ -402,3 +402,126 @@ export function parsePastedMarkdownOrWordText(raw: string): ParsedPastedArticle 
     sourceLabel: sourceLabel.slice(0, 120),
   };
 }
+
+export const ROAR_PUBLIC_ORIGIN = 'https://roarcoffee.vn';
+export const ROAR_FACEBOOK_PAGE_URL = 'https://www.facebook.com/RoArCoffee.vn/';
+
+export interface EditorialSharePacket {
+  canonicalPath: string;
+  canonicalUrl: string;
+  facebookPageUrl: string;
+  captionVi: string;
+  captionEn: string;
+  readyToShare: boolean;
+}
+
+const SHARE_INSTRUMENT_LABEL: Record<MarketInstrumentType, { vi: string; en: string }> = {
+  arabica_futures: { vi: 'Arabica kỳ hạn', en: 'Arabica Futures' },
+  robusta_futures: { vi: 'Robusta kỳ hạn', en: 'Robusta Futures' },
+  vietnam_domestic: { vi: 'Nội địa Việt Nam', en: 'Vietnam Domestic' },
+  culi: { vi: 'Culi', en: 'Culi' },
+  other: { vi: 'Chỉ tiêu khác', en: 'Other' },
+};
+
+/**
+ * Prepares manual Facebook share copy and canonical URL strictly from verified fields.
+ * Never fabricates missing prices or auto-publishes.
+ */
+export function buildEditorialSharePacket(input: {
+  stream: EditorialStream;
+  slug: string;
+  titleVi: string;
+  titleEn?: string;
+  excerptVi?: string;
+  excerptEn?: string;
+  bulletinDate?: string;
+  sourceLabel?: string;
+  sourceUrl?: string;
+  marketObservations?: unknown;
+  published?: boolean;
+  workflowStatus?: string;
+}): EditorialSharePacket {
+  const safeSlug = toEditorialSlug(input.slug || '') || 'chua-dat-slug';
+  const canonicalPath =
+    input.stream === 'market_news'
+      ? `/ban-tin-thi-truong/${safeSlug}`
+      : `/journal/${safeSlug}`;
+  const canonicalUrl = `${ROAR_PUBLIC_ORIGIN}${canonicalPath}`;
+  const readyToShare =
+    Boolean(input.slug && input.slug.trim()) &&
+    isPublishedArticleRecord({
+      published: input.published,
+      workflow_status: input.workflowStatus,
+    });
+
+  const obs = normalizeMarketObservations(input.marketObservations);
+  const obsLinesVi: string[] = [];
+  const obsLinesEn: string[] = [];
+  for (const o of obs.slice(0, 6)) {
+    const label = o.label || SHARE_INSTRUMENT_LABEL[o.instrument_type].vi;
+    const labelEn = o.label || SHARE_INSTRUMENT_LABEL[o.instrument_type].en;
+    const priceText =
+      o.price_value !== null
+        ? `${o.price_value}`
+        : o.price_min !== null && o.price_max !== null
+          ? `${o.price_min}–${o.price_max}`
+          : '';
+    if (!priceText) continue;
+    const unit = [o.currency, o.unit].filter(Boolean).join(' ').trim();
+    const contract =
+      o.contract_month && o.contract_year
+        ? ` (T${String(o.contract_month).padStart(2, '0')}/${o.contract_year})`
+        : '';
+    const obsDate = o.observation_date ? ` [${o.observation_date}]` : '';
+    obsLinesVi.push(`• ${label}${contract}: ${priceText}${unit ? ` ${unit}` : ''}${obsDate}`);
+    obsLinesEn.push(`• ${labelEn}${contract}: ${priceText}${unit ? ` ${unit}` : ''}${obsDate}`);
+  }
+
+  const safeSourceUrl = isSafeHttpReferenceUrl(input.sourceUrl);
+  const safeSourceLabel = String(input.sourceLabel || '').trim();
+  const dateTag = normalizeBulletinDate(input.bulletinDate);
+  const headingVi = String(input.titleVi || '').trim();
+  const headingEn = String(input.titleEn || headingVi).trim();
+
+  const captionVi = [
+    input.stream === 'market_news'
+      ? `BẢN TIN THỊ TRƯỜNG CÀ PHÊ ROAR${dateTag ? ` (${dateTag})` : ''}`
+      : 'ROAR COFFEE JOURNAL',
+    headingVi,
+    String(input.excerptVi || '').trim(),
+    obsLinesVi.length > 0 ? obsLinesVi.join('\n') : '',
+    safeSourceLabel || safeSourceUrl
+      ? `Nguồn tham khảo: ${[safeSourceLabel, safeSourceUrl].filter(Boolean).join(' — ')}`
+      : '',
+    `Đọc bản đầy đủ: ${canonicalUrl}`,
+    '#ROARCoffee #ThiTruongCaPhe #KhoiBanLinhDamChatRieng',
+  ]
+    .filter(Boolean)
+    .join('\n\n');
+
+  const captionEn = [
+    input.stream === 'market_news'
+      ? `ROAR COFFEE MARKET BULLETIN${dateTag ? ` (${dateTag})` : ''}`
+      : 'ROAR COFFEE JOURNAL',
+    headingEn,
+    String(input.excerptEn || input.excerptVi || '').trim(),
+    obsLinesEn.length > 0 ? obsLinesEn.join('\n') : '',
+    safeSourceLabel || safeSourceUrl
+      ? `Source: ${[safeSourceLabel, safeSourceUrl].filter(Boolean).join(' — ')}`
+      : '',
+    `Read full article: ${canonicalUrl}`,
+    '#ROARCoffee #CoffeeMarket #IgnitingCourageDefiningCharacter',
+  ]
+    .filter(Boolean)
+    .join('\n\n');
+
+  return {
+    canonicalPath,
+    canonicalUrl,
+    facebookPageUrl: ROAR_FACEBOOK_PAGE_URL,
+    captionVi,
+    captionEn,
+    readyToShare,
+  };
+}
+

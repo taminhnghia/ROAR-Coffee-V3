@@ -3,8 +3,11 @@
   "repository": "https://github.com/taminhnghia/ROAR-Coffee-V3.git",
   "domain": "https://roarcoffee.vn",
   "version": "4.0.0-rc.8-production-verified-candidate",
-  "updatedAt": "2026-12-28T18:22:00Z",
-  "milestone": "prompt17_rc8_final_engineering_closure",
+  "updatedAt": "2027-01-01T08:05:00Z",
+  "milestone": "prompt20_final_engineering_closure_commercial_readiness",
+  "baselineCommitExternal": "8a97c9256c5f3d2cbef61c11e1e7bf97bf392c46",
+  "lastVerifiedCiRun": "53069310894",
+  "lastVerifiedCiResult": "2/2 jobs SUCCESS, 86/86 tests PASS (prior to Prompt 20 local changes)",
   "productionReady": false,
   "commercialActivationLocked": true,
   "featureFlags": {
@@ -17,6 +20,7 @@
   "setupWizardSteps": 12,
   "vercelFunctionsCount": 12,
   "vercelHobbyLimit": 12,
+  "lockfile": "bun.lock",
   "vercelCron": {
     "path": "/api/email/drain",
     "schedule": "0 2 * * *",
@@ -26,20 +30,42 @@
   "database": {
     "target": "supabase_postgresql",
     "driver": "pg",
-    "migrations": [
+    "coreMigrations": [
       "supabase/migrations/001_roar_production_schema.sql",
       "supabase/migrations/002_roar_prompt13_hardening.sql",
       "supabase/migrations/003_roar_prompt14_remediation.sql"
     ],
-    "rollbackSql": "supabase/migrations/003_roar_prompt14_rollback.sql",
+    "editorialMigrations": [
+      "supabase/migrations/004_roar_market_bulletin.sql"
+    ],
+    "migrations": [
+      "supabase/migrations/001_roar_production_schema.sql",
+      "supabase/migrations/002_roar_prompt13_hardening.sql",
+      "supabase/migrations/003_roar_prompt14_remediation.sql",
+      "supabase/migrations/004_roar_market_bulletin.sql"
+    ],
+    "rollbackSql": [
+      "supabase/migrations/003_roar_prompt14_rollback.sql",
+      "supabase/migrations/004_roar_market_bulletin_rollback.sql"
+    ],
     "migrationCli": "scripts/roar-pg-migrate.ts",
     "pgIntegrationCli": "scripts/roar-pg-integration-check.ts",
     "livePostgresExecuted": false,
+    "ciPostgres16VerifiedBaselineRun": "53069310894",
     "primaryWriteSourceDefault": "sqlite_dev_only",
     "productionFallbackToSqliteForbidden": true,
     "distributedRateLimiter": "public.roar_rate_limits",
     "publicSnapshotAllowlistEnforced": true,
     "secretScanCli": "scripts/roar-secret-scan.ts"
+  },
+  "editorial": {
+    "streams": ["market_news", "journal"],
+    "routes": ["/ban-tin-thi-truong", "/journal"],
+    "publicView": "public.roar_editorial_articles_public",
+    "mediaPrefix": "editorial/",
+    "manualFacebookShareHelper": true,
+    "facebookPageUrl": "https://www.facebook.com/RoArCoffee.vn/",
+    "autoPublishEnabled": false
   },
   "payment": {
     "provider": "payos",
@@ -67,23 +93,44 @@
     "replyEndpoint": "/api/email/reply",
     "drainMethods": ["GET", "POST"],
     "sendingSubdomainRecommended": "mail.roarcoffee.vn",
-    "receivingSubdomainRecommended": "inbox.roarcoffee.vn"
+    "receivingSubdomainRecommended": "inbox.roarcoffee.vn",
+    "defaultReplyTo": "support@inbox.roarcoffee.vn"
+  },
+  "snapshot": {
+    "products": 96,
+    "uniqueSkus": 96,
+    "variantsJsonEntries": 279,
+    "journalArticles": 80,
+    "brewingHandbookArticles": 50,
+    "cmsPages": 12,
+    "combos": 9,
+    "promotions": 37,
+    "membershipTiers": 4
   },
   "tests": {
-    "total": 73,
-    "passed": 73,
+    "total": 91,
+    "passed": 91,
     "failed": 0
   },
   "dependencyAudit": {
     "tool": "bun audit",
-    "total": 7,
+    "previousTotal": 17,
+    "previousHigh": 6,
+    "total": 6,
     "critical": 0,
-    "high": 2,
-    "moderate": 4,
+    "high": 0,
+    "moderate": 5,
     "low": 1,
+    "directUpgrades": {
+      "firebase": "^13.5.1",
+      "ws": "^8.23.4"
+    },
     "overridesApplied": {
       "cross-spawn": "7.1.2",
-      "websocket-driver": "0.8.3"
+      "websocket-driver": "0.8.3",
+      "ws": "8.23.4",
+      "@isaacs/nonrecursive-glob-match": "1.1.15",
+      "unzipper": "0.12.5"
     }
   }
 }

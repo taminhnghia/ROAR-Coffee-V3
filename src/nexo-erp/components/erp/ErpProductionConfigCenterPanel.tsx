@@ -53,7 +53,7 @@ const WIZARD_STEPS: readonly WizardStepDef[] = [
       { label: 'Migration Order', value: '001 -> 002 -> 003 -> 004' },
       { label: 'Primary DB Mode', value: 'postgresql' },
     ],
-    ownerActionVi: 'Tạo project Supabase PostgreSQL, chạy lần lượt migration 001, 002, 003 (CSDL lõi) và 004_roar_market_bulletin.sql (Editorial, khóa bảng gốc + public view roar_editorial_articles_public), rồi cấu hình SUPABASE_DB_URL và ROAR_PRIMARY_DB=postgresql trên Vercel.',
+    ownerActionVi: 'Kiểm tra và tái sử dụng project Supabase PostgreSQL hiện hữu trước khi đề xuất tạo mới. Chạy lần lượt migration 001, 002, 003 (CSDL lõi) và 004_roar_market_bulletin.sql (Editorial, khóa bảng gốc + public view roar_editorial_articles_public), rồi cấu hình SUPABASE_DB_URL và ROAR_PRIMARY_DB=postgresql trên Vercel.',
     checkKeys: ['pg_connected', 'pg_schema_migrated', 'db_tx_verified'],
   },
   {
