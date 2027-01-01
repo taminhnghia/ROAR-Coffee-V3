@@ -48,6 +48,8 @@ import {
   Moon,
   Package,
   PackageCheck,
+  PanelLeftClose,
+  PanelLeftOpen,
   Plus,
   Printer,
   QrCode,
@@ -229,16 +231,16 @@ export const AdminCmsPage: React.FC = () => {
   const requestedPageSlug = searchParams.get('page');
   const [section, setSection] = useState<CmsSection>(requestedSectionParam || 'overview');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [sidebarQuery, setSidebarQuery] = useState('');
-  const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>(() => {
+  const [desktopSidebarOpen, setDesktopSidebarOpen] = useState<boolean>(() => {
     try {
-      const saved = window.localStorage.getItem('roar_admin_sidebar_collapsed');
-      if (saved) return JSON.parse(saved);
+      return window.localStorage.getItem('roar_admin_sidebar_hidden') !== '1';
     } catch {
-      // ignore storage errors
+      return true;
     }
-    return { b2b_partners: true, content_system: true };
   });
+  const [sidebarQuery, setSidebarQuery] = useState('');
+  const [expandedGroupKey, setExpandedGroupKey] = useState<string | null>(null);
+  const [expandAllGroups, setExpandAllGroups] = useState(false);
 
   // Core Admin Datasets
   const [overview, setOverview] = useState<any>(null);
@@ -1463,11 +1465,11 @@ export const AdminCmsPage: React.FC = () => {
 
   const totalOpsAlerts = opsAlerts.reduce((sum, item) => sum + item.count, 0);
 
-  const toggleGroupCollapse = (groupKey: string) => {
-    setCollapsedGroups((prev) => {
-      const next = { ...prev, [groupKey]: !prev[groupKey] };
+  const toggleDesktopSidebar = () => {
+    setDesktopSidebarOpen((prev) => {
+      const next = !prev;
       try {
-        window.localStorage.setItem('roar_admin_sidebar_collapsed', JSON.stringify(next));
+        window.localStorage.setItem('roar_admin_sidebar_hidden', next ? '0' : '1');
       } catch {
         // ignore
       }
@@ -1475,18 +1477,38 @@ export const AdminCmsPage: React.FC = () => {
     });
   };
 
-  const allGroupsCollapsed = navGroups.length > 0 && navGroups.every((g) => Boolean(collapsedGroups[g.groupKey]));
-  const toggleAllGroups = () => {
-    const next: Record<string, boolean> = {};
-    const shouldCollapse = !allGroupsCollapsed;
-    for (const g of navGroups) {
-      next[g.groupKey] = shouldCollapse;
+  const activeGroupKey =
+    navGroups.find((g) => g.items.some((i) => i.id === resolvedSection))?.groupKey ||
+    navGroups[0]?.groupKey ||
+    '';
+  const effectiveExpandedGroupKey = expandedGroupKey === null ? activeGroupKey : expandedGroupKey;
+
+  const isGroupExpanded = (groupKey: string) =>
+    Boolean(normalizedSidebarQuery) || expandAllGroups || effectiveExpandedGroupKey === groupKey;
+
+  const toggleGroupCollapse = (groupKey: string) => {
+    if (expandAllGroups) {
+      setExpandAllGroups(false);
+      setExpandedGroupKey(groupKey);
+      return;
     }
-    setCollapsedGroups(next);
-    try {
-      window.localStorage.setItem('roar_admin_sidebar_collapsed', JSON.stringify(next));
-    } catch {
-      // ignore
+    setExpandedGroupKey((prev) => {
+      const current = prev === null ? activeGroupKey : prev;
+      return current === groupKey ? '' : groupKey;
+    });
+  };
+
+  const allGroupsExpanded =
+    expandAllGroups || (navGroups.length > 0 && navGroups.every((g) => effectiveExpandedGroupKey === g.groupKey));
+  const toggleAllGroups = () => {
+    if (expandAllGroups) {
+      setExpandAllGroups(false);
+      setExpandedGroupKey('');
+    } else if (effectiveExpandedGroupKey === '') {
+      setExpandAllGroups(true);
+    } else {
+      setExpandAllGroups(false);
+      setExpandedGroupKey('');
     }
   };
 
@@ -1494,16 +1516,9 @@ export const AdminCmsPage: React.FC = () => {
     setSection(nextSection);
     setMobileMenuOpen(false);
     const parentGrp = navGroups.find((g) => g.items.some((i) => i.id === nextSection));
-    if (parentGrp && collapsedGroups[parentGrp.groupKey]) {
-      setCollapsedGroups((prev) => {
-        const next = { ...prev, [parentGrp.groupKey]: false };
-        try {
-          window.localStorage.setItem('roar_admin_sidebar_collapsed', JSON.stringify(next));
-        } catch {
-          // ignore
-        }
-        return next;
-      });
+    if (parentGrp) {
+      setExpandAllGroups(false);
+      setExpandedGroupKey(parentGrp.groupKey);
     }
     setSearchParams((prev) => {
       const sp = new URLSearchParams(prev);
@@ -1530,110 +1545,139 @@ export const AdminCmsPage: React.FC = () => {
 
   const SidebarContent = () => (
     <div className="flex flex-col h-full bg-[#1D2327] text-slate-200 select-none">
-      <div className="h-14 sm:h-16 px-4 border-b border-white/10 flex items-center justify-between gap-2 shrink-0">
-        <div className="flex items-center gap-2.5 min-w-0">
+      <div className="h-12 px-3 border-b border-white/10 flex items-center justify-between gap-2 shrink-0">
+        <div className="flex items-center gap-2 min-w-0">
           <AdaptiveLogo variant="horizontal" surface="dark" size="xs" />
         </div>
         <button
           type="button"
+          onClick={toggleDesktopSidebar}
+          title={t('Ẩn thanh menu', 'Hide sidebar')}
+          aria-label={t('Ẩn thanh menu quản trị', 'Hide CMS sidebar')}
+          className="hidden lg:flex w-7 h-7 rounded-md items-center justify-center text-slate-400 hover:text-white hover:bg-white/10 cursor-pointer transition-colors shrink-0"
+        >
+          <PanelLeftClose className="w-4 h-4" />
+        </button>
+        <button
+          type="button"
           onClick={() => setMobileMenuOpen(false)}
           aria-label={t('Đóng menu quản trị', 'Close CMS menu')}
-          className="lg:hidden w-10 h-10 -mr-1.5 rounded-lg flex items-center justify-center text-slate-300 hover:text-white hover:bg-white/10 cursor-pointer"
+          className="lg:hidden w-9 h-9 -mr-1 rounded-lg flex items-center justify-center text-slate-300 hover:text-white hover:bg-white/10 cursor-pointer"
         >
-          <X className="w-5 h-5" />
+          <X className="w-4 h-4" />
         </button>
       </div>
 
-      {/* Quick Module Search Filter + Expand/Collapse All */}
-      <div className="px-3 pt-3 pb-1.5 shrink-0 space-y-1.5">
+      {/* Compact Quick Module Search + Accordion Expand/Collapse */}
+      <div className="px-2.5 pt-2 pb-1 shrink-0 space-y-1">
         <div className="relative">
-          <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             type="text"
             value={sidebarQuery}
             onChange={(e) => setSidebarQuery(e.target.value)}
             placeholder={t('Tìm nhanh mục quản trị...', 'Quick jump module...')}
-            className="w-full pl-8 pr-7 py-2 rounded-lg bg-white/8 border border-white/12 text-xs text-white placeholder:text-slate-400 focus:outline-none focus:border-[#C6A667]"
+            className="w-full pl-8 pr-6 py-1.5 rounded-md bg-white/8 border border-white/12 text-[11.5px] text-white placeholder:text-slate-400 focus:outline-none focus:border-[#C6A667]"
           />
           {sidebarQuery && (
             <button
               type="button"
               onClick={() => setSidebarQuery('')}
               aria-label={t('Xóa tìm kiếm', 'Clear search')}
-              className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white cursor-pointer p-0.5"
+              className="absolute right-1.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white cursor-pointer p-0.5"
             >
-              <X className="w-3.5 h-3.5" />
+              <X className="w-3 h-3" />
             </button>
           )}
         </div>
         {!normalizedSidebarQuery && (
-          <div className="flex items-center justify-between px-1 text-[10px] text-slate-400">
+          <div className="flex items-center justify-between px-0.5 text-[10px] text-slate-400 leading-tight">
             <span>{t(`${navGroups.length} nhóm · ${permittedSectionIds.length} phân hệ`, `${navGroups.length} groups · ${permittedSectionIds.length} modules`)}</span>
             <button
               type="button"
               onClick={toggleAllGroups}
               className="text-[#C6A667] hover:underline font-semibold cursor-pointer"
             >
-              {allGroupsCollapsed ? t('Mở tất cả', 'Expand all') : t('Thu gọn', 'Collapse all')}
+              {allGroupsExpanded || effectiveExpandedGroupKey !== ''
+                ? t('Thu gọn', 'Collapse')
+                : t('Mở tất cả', 'Expand all')}
             </button>
           </div>
         )}
       </div>
 
-      <div className="flex-1 overflow-y-auto py-2 px-2.5 space-y-2">
+      <div className="flex-1 overflow-y-auto custom-scroll py-1.5 px-2 space-y-1">
         {filteredNavGroups.length === 0 ? (
-          <p className="px-3 py-6 text-center text-xs text-slate-400">
+          <p className="px-2 py-4 text-center text-xs text-slate-400">
             {t('Không tìm thấy mục phù hợp.', 'No matching CMS modules.')}
           </p>
         ) : (
           filteredNavGroups.map((grp) => {
             const hasActiveItem = grp.items.some((i) => i.id === resolvedSection);
-            const isCollapsed = !normalizedSidebarQuery && !hasActiveItem && Boolean(collapsedGroups[grp.groupKey]);
+            const isCollapsed = !isGroupExpanded(grp.groupKey);
             return (
-              <div key={grp.groupKey} className="rounded-lg bg-white/[0.02] border border-white/[0.05] overflow-hidden">
+              <div
+                key={grp.groupKey}
+                className={`rounded-md border overflow-hidden transition-colors ${
+                  hasActiveItem && isCollapsed
+                    ? 'bg-[#00552B]/20 border-[#00552B]/50'
+                    : 'bg-white/[0.025] border-white/[0.06]'
+                }`}
+              >
                 <button
                   type="button"
                   onClick={() => toggleGroupCollapse(grp.groupKey)}
-                  className="w-full px-2.5 py-2 flex items-center justify-between gap-2 text-left hover:bg-white/[0.05] transition-colors cursor-pointer"
+                  title={grp.groupLabel}
+                  aria-expanded={!isCollapsed}
+                  className="w-full px-2 py-1.5 flex items-center justify-between gap-1.5 text-left hover:bg-white/[0.06] transition-colors cursor-pointer"
                 >
                   <span className="flex items-center gap-1.5 min-w-0">
                     {isCollapsed ? (
-                      <ChevronRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                      <ChevronRight className="w-3 h-3 text-slate-400 shrink-0" />
                     ) : (
-                      <ChevronDown className="w-3.5 h-3.5 text-[#C6A667] shrink-0" />
+                      <ChevronDown className="w-3 h-3 text-[#C6A667] shrink-0" />
                     )}
-                    <span className="text-[10.5px] font-bold uppercase tracking-wider text-slate-300 truncate">
+                    <span
+                      className={`text-[10px] font-bold uppercase tracking-wide truncate ${
+                        hasActiveItem ? 'text-[#E3C88B]' : 'text-slate-300'
+                      }`}
+                    >
                       {grp.groupLabel}
                     </span>
                   </span>
-                  <span className="px-1.5 py-0.5 rounded bg-white/8 text-[9.5px] font-mono text-slate-400 shrink-0 tabular-nums">
+                  <span
+                    className={`px-1.5 py-px rounded text-[9.5px] font-mono shrink-0 tabular-nums ${
+                      hasActiveItem ? 'bg-[#00552B] text-white' : 'bg-white/10 text-slate-400'
+                    }`}
+                  >
                     {grp.items.length}
                   </span>
                 </button>
                 {!isCollapsed && (
-                  <div className="px-1.5 pb-1.5 space-y-0.5">
+                  <div className="px-1 pb-1 space-y-px">
                     {grp.items.map((item) => {
                       const active = resolvedSection === item.id;
                       return (
                         <button
                           key={item.id}
                           type="button"
+                          title={item.label}
                           onClick={() => {
                             setSidebarQuery('');
                             selectSection(item.id);
                           }}
-                          className={`w-full min-h-[40px] lg:min-h-[34px] flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors cursor-pointer ${
+                          className={`w-full min-h-[34px] lg:min-h-[26px] flex items-center justify-between gap-1.5 px-2 py-1 rounded text-[11.5px] font-medium leading-tight transition-colors cursor-pointer ${
                             active ? 'bg-[#00552B] text-white shadow-sm' : 'text-slate-200 hover:bg-white/10 hover:text-white'
                           }`}
                         >
-                          <span className="flex items-center gap-2.5 truncate">
+                          <span className="flex items-center gap-2 min-w-0 [&_svg]:w-3.5 [&_svg]:h-3.5 [&_svg]:shrink-0">
                             {item.icon}
                             <span className="truncate">{item.label}</span>
                           </span>
                           {item.count !== undefined && (
                             <span
-                              className={`px-1.5 py-0.5 rounded text-[10px] font-mono tabular-nums ${
-                                active ? 'bg-white/20 text-white' : 'bg-white/12 text-slate-200'
+                              className={`px-1.5 py-px rounded text-[9.5px] font-mono tabular-nums shrink-0 ${
+                                active ? 'bg-white/20 text-white' : 'bg-white/10 text-slate-300'
                               }`}
                             >
                               {item.count}
@@ -1650,58 +1694,70 @@ export const AdminCmsPage: React.FC = () => {
         )}
       </div>
 
-      <div className="p-3 border-t border-white/10 text-xs space-y-2.5 bg-[#161B1E] pb-safe">
+      <div className="px-2.5 py-2 border-t border-white/10 text-xs bg-[#161B1E] shrink-0 pb-safe space-y-1.5">
         {/* Mobile Quick Language Switcher inside Drawer */}
-        <div className="sm:hidden flex items-center justify-between gap-2 pb-2 border-b border-white/10">
+        <div className="sm:hidden flex items-center justify-between gap-2 pb-1.5 border-b border-white/10">
           <span className="text-[11px] text-slate-400">{t('Ngôn ngữ', 'Language')}</span>
-          <div className="flex items-center border border-white/15 rounded-lg overflow-hidden text-[11px]">
+          <div className="flex items-center border border-white/15 rounded-md overflow-hidden text-[10px]">
             <button
               type="button"
               onClick={() => setLang('vi')}
-              className={`px-2.5 py-1 font-semibold cursor-pointer ${lang === 'vi' ? 'bg-[#00552B] text-white' : 'text-slate-300'}`}
+              className={`px-2 py-0.5 font-semibold cursor-pointer ${lang === 'vi' ? 'bg-[#00552B] text-white' : 'text-slate-300'}`}
             >
               VI
             </button>
             <button
               type="button"
               onClick={() => setLang('en')}
-              className={`px-2.5 py-1 font-semibold cursor-pointer ${lang === 'en' ? 'bg-[#00552B] text-white' : 'text-slate-300'}`}
+              className={`px-2 py-0.5 font-semibold cursor-pointer ${lang === 'en' ? 'bg-[#00552B] text-white' : 'text-slate-300'}`}
             >
               EN
             </button>
           </div>
         </div>
 
-        <div className="px-1 space-y-1">
-          <p className="font-semibold text-white truncate">{user.fullName || 'Quản trị viên'}</p>
-          <p className="text-[11px] text-slate-400 truncate">{user.email}</p>
-          <span className="inline-block px-2 py-0.5 rounded bg-[#00552B]/40 border border-[#C6A667]/30 text-[#C6A667] text-[10px] font-semibold">
-            {lang === 'en' ? currentRolePreset.labelEn : currentRolePreset.labelVi}
-          </span>
+        <div className="flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <p className="text-[11.5px] font-semibold text-white truncate leading-tight">
+              {user.fullName || 'Quản trị viên'}
+            </p>
+            <p
+              title={user.email}
+              className="text-[10px] text-[#C6A667] truncate leading-tight mt-0.5"
+            >
+              {lang === 'en' ? currentRolePreset.labelEn : currentRolePreset.labelVi}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={handleLogout}
+            title={t('Đăng xuất', 'Sign Out')}
+            aria-label={t('Đăng xuất', 'Sign Out')}
+            className="shrink-0 h-8 px-2.5 inline-flex items-center gap-1 rounded-md bg-white/10 hover:bg-white/20 border border-white/15 text-[11px] font-semibold text-white cursor-pointer transition-colors"
+          >
+            <LogOut className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">{t('Thoát', 'Exit')}</span>
+          </button>
         </div>
-        <button
-          type="button"
-          onClick={handleLogout}
-          className="w-full min-h-[40px] flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-white/12 hover:bg-white/20 border border-white/15 text-white font-semibold cursor-pointer transition-colors"
-        >
-          <LogOut className="w-3.5 h-3.5" />
-          {t('Đăng xuất', 'Sign Out')}
-        </button>
       </div>
     </div>
   );
 
   return (
     <div className="roar-admin-cms min-h-screen bg-[#F6F7F7] dark:bg-[#0D1411] text-[#1D2327] dark:text-slate-100 flex transition-colors duration-200">
-      {/* Desktop WordPress Left Sidebar */}
-      <aside className="hidden lg:block w-64 shrink-0 sticky top-0 h-screen border-r border-transparent dark:border-[#24362E]">
+      {/* Desktop WordPress Left Sidebar — Hideable/Showable */}
+      <aside
+        className={`${
+          desktopSidebarOpen ? 'hidden lg:block w-60' : 'hidden'
+        } shrink-0 sticky top-0 h-screen border-r border-transparent dark:border-[#24362E]`}
+      >
         <SidebarContent />
       </aside>
 
       {/* Mobile Slide-Over Drawer */}
       {mobileMenuOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex">
-          <div className="w-[84vw] max-w-[300px] h-full shadow-2xl bg-[#161B1E] pt-safe">
+          <div className="w-[82vw] max-w-[290px] h-full shadow-2xl bg-[#161B1E] pt-safe">
             <SidebarContent />
           </div>
           <div className="flex-1 bg-black/60 backdrop-blur-[1px]" onClick={() => setMobileMenuOpen(false)} />
@@ -1721,6 +1777,19 @@ export const AdminCmsPage: React.FC = () => {
               aria-label={t('Mở menu quản trị', 'Open CMS menu')}
             >
               <Menu className="w-5 h-5" />
+            </button>
+            <button
+              type="button"
+              onClick={toggleDesktopSidebar}
+              title={desktopSidebarOpen ? t('Ẩn thanh menu', 'Hide sidebar') : t('Hiện thanh menu', 'Show sidebar')}
+              aria-label={desktopSidebarOpen ? t('Ẩn thanh menu quản trị', 'Hide CMS sidebar') : t('Hiện thanh menu quản trị', 'Show CMS sidebar')}
+              className="hidden lg:inline-flex w-9 h-9 -ml-1 rounded-lg border border-slate-200 dark:border-[#32493F] text-slate-600 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#1F2F28] items-center justify-center cursor-pointer shrink-0 transition-colors"
+            >
+              {desktopSidebarOpen ? (
+                <PanelLeftClose className="w-4 h-4" />
+              ) : (
+                <PanelLeftOpen className="w-4 h-4" />
+              )}
             </button>
             <h1 className="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-50 truncate">{activeNavItem?.label}</h1>
           </div>
