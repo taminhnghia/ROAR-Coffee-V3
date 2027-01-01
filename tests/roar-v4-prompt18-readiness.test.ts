@@ -18,6 +18,7 @@ import { verifyPostgresReadiness, type SqlExecutor } from '../server/supabasePos
 import { evaluateProductionStatus, DEFAULT_PRODUCTION_FEATURE_FLAGS } from '../src/lib/productionGates';
 import { normalizeMarketObservations } from '../shared/editorialStreams';
 import { MIGRATION_CHAIN_FILES, validateMigrationChainOrdering } from '../scripts/roar-pg-migrate';
+import { expectPermissionDeniedInSavepoint } from '../scripts/roar-pg-integration-check';
 
 const ROOT = path.resolve(process.cwd());
 
@@ -314,4 +315,111 @@ test('Prompt 18: private editorial media routes, Vercel rewrites, 12/12 budget &
   assert.match(dailyDoc, /facebook\.com\/RoArCoffee\.vn/i);
   assert.match(dailyDoc, /\/ban-tin-thi-truong/);
   assert.match(dailyDoc, /\/journal/);
+});
+
+test('Prompt 19: PG integration savepoint helper isolates 42501 denials, prevents 25P02, and rethrows unexpected errors', async () => {
+  // Simulate PostgreSQL transaction abort state machine: any error puts TX into aborted state
+  // and subsequent non-rollback commands fail with SQLSTATE 25P02 until ROLLBACK TO SAVEPOINT.
+  const makePgStateClient = (mode: 'deny_42501' | 'allow_base' | 'unexpected_42p01') => {
+    let aborted = false;
+    const savepoints: Array<{ name: string; abortedAtEntry: boolean }> = [];
+    const log: string[] = [];
+    return {
+      log,
+      get aborted() {
+        return aborted;
+      },
+      async query(sql: string) {
+        const trimmed = sql.trim();
+        log.push(trimmed);
+        const spStart = trimmed.match(/^SAVEPOINT\s+([a-zA-Z_][a-zA-Z0-9_]*)$/i);
+        if (spStart) {
+          savepoints.push({ name: spStart[1], abortedAtEntry: aborted });
+          return { rows: [], rowCount: 0 };
+        }
+        const spRollback = trimmed.match(/^ROLLBACK\s+TO\s+SAVEPOINT\s+([a-zA-Z_][a-zA-Z0-9_]*)$/i);
+        if (spRollback) {
+          const idx = savepoints.findIndex((s) => s.name === spRollback[1]);
+          assert.ok(idx >= 0, `Unknown savepoint ${spRollback[1]}`);
+          aborted = savepoints[idx].abortedAtEntry;
+          savepoints.length = idx + 1;
+          return { rows: [], rowCount: 0 };
+        }
+        const spRelease = trimmed.match(/^RELEASE\s+SAVEPOINT\s+([a-zA-Z_][a-zA-Z0-9_]*)$/i);
+        if (spRelease) {
+          const idx = savepoints.findIndex((s) => s.name === spRelease[1]);
+          assert.ok(idx >= 0, `Unknown savepoint ${spRelease[1]}`);
+          savepoints.length = idx;
+          return { rows: [], rowCount: 0 };
+        }
+        if (aborted) {
+          const err = new Error('current transaction is aborted, commands ignored until end of transaction block') as Error & { code: string };
+          err.code = '25P02';
+          throw err;
+        }
+        if (trimmed.includes('roar_editorial_articles_public')) {
+          return { rows: [{ slug: 'pub-only', obs_len: 1 }], rowCount: 1 };
+        }
+        if (mode === 'allow_base') {
+          return { rows: [{ qc_note: 'leaked' }], rowCount: 1 };
+        }
+        aborted = true;
+        const err = new Error(mode === 'deny_42501' ? 'permission denied' : 'relation does not exist') as Error & { code: string };
+        err.code = mode === 'deny_42501' ? '42501' : '42P01';
+        throw err;
+      },
+    };
+  };
+
+  // 1. Both denied with 42501 -> transaction stays healthy so public view SELECT succeeds without 25P02
+  const healthyClient = makePgStateClient('deny_42501');
+  const articlesDenied = await expectPermissionDeniedInSavepoint(
+    healthyClient as any,
+    'roar_sp_deny_articles',
+    'SELECT qc_note FROM public.roar_editorial_articles LIMIT 1'
+  );
+  const mediaDenied = await expectPermissionDeniedInSavepoint(
+    healthyClient as any,
+    'roar_sp_deny_media',
+    'SELECT storage_path FROM public.roar_editorial_media LIMIT 1'
+  );
+  assert.equal(articlesDenied, true);
+  assert.equal(mediaDenied, true);
+  assert.equal(healthyClient.aborted, false);
+  const pubRes = await healthyClient.query('SELECT slug, obs_len FROM public.roar_editorial_articles_public');
+  assert.equal(pubRes.rows.length, 1);
+
+  // 2. Unexpectedly permitted query -> returns false and releases savepoint cleanly
+  const openClient = makePgStateClient('allow_base');
+  assert.equal(
+    await expectPermissionDeniedInSavepoint(
+      openClient as any,
+      'roar_sp_deny_articles',
+      'SELECT qc_note FROM public.roar_editorial_articles LIMIT 1'
+    ),
+    false
+  );
+  assert.equal(openClient.aborted, false);
+
+  // 3. Unexpected SQLSTATE (42P01) -> rolls back savepoint AND rethrows error
+  const brokenClient = makePgStateClient('unexpected_42p01');
+  await assert.rejects(
+    () =>
+      expectPermissionDeniedInSavepoint(
+        brokenClient as any,
+        'roar_sp_deny_articles',
+        'SELECT qc_note FROM public.roar_editorial_articles LIMIT 1'
+      ),
+    (err: unknown) => (err as { code?: string })?.code === '42P01'
+  );
+  assert.equal(brokenClient.aborted, false);
+
+  // 4. Static script assertions for both savepoints
+  const pgCheckSrc = readFile('scripts/roar-pg-integration-check.ts');
+  assert.match(pgCheckSrc, /roar_sp_deny_articles/);
+  assert.match(pgCheckSrc, /roar_sp_deny_media/);
+  assert.match(pgCheckSrc, /ROLLBACK TO SAVEPOINT/);
+  assert.match(pgCheckSrc, /RELEASE SAVEPOINT/);
+  assert.match(pgCheckSrc, /=== '42501'/);
+  assert.match(pgCheckSrc, /public\.roar_editorial_articles_public/);
 });

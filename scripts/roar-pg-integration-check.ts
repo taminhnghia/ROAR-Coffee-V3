@@ -15,6 +15,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { Pool, type PoolClient } from 'pg';
 
 const MIGRATION_FILES = [
@@ -99,6 +100,29 @@ async function runInRollbackTx(pool: Pool, fn: (client: PoolClient) => Promise<v
       // ignore if connection already terminated
     }
     client.release();
+  }
+}
+
+export async function expectPermissionDeniedInSavepoint(
+  client: Pick<PoolClient, 'query'>,
+  savepointName: string,
+  sql: string
+): Promise<boolean> {
+  if (!/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(savepointName)) {
+    throw new Error(`Invalid savepoint name: ${savepointName}`);
+  }
+  await client.query(`SAVEPOINT ${savepointName}`);
+  try {
+    await client.query(sql);
+    await client.query(`RELEASE SAVEPOINT ${savepointName}`);
+    return false;
+  } catch (err) {
+    await client.query(`ROLLBACK TO SAVEPOINT ${savepointName}`);
+    await client.query(`RELEASE SAVEPOINT ${savepointName}`);
+    if ((err as { code?: string })?.code === '42501') {
+      return true;
+    }
+    throw err;
   }
 }
 
@@ -414,18 +438,18 @@ async function main(): Promise<void> {
         await client.query(`GRANT SELECT ON public.roar_editorial_articles_public TO roar_ci_anon_probe`);
         await client.query(`SET LOCAL ROLE roar_ci_anon_probe`);
 
-        let baseTableDenied = false;
-        try {
-          await client.query(`SELECT qc_note FROM public.roar_editorial_articles LIMIT 1`);
-        } catch (err) {
-          baseTableDenied = (err as { code?: string }).code === '42501';
-        }
-        let mediaTableDenied = false;
-        try {
-          await client.query(`SELECT storage_path FROM public.roar_editorial_media LIMIT 1`);
-        } catch (err) {
-          mediaTableDenied = (err as { code?: string }).code === '42501';
-        }
+        // Isolate each expected 42501 denial in its own SAVEPOINT so a denied statement
+        // never poisons the transaction with SQLSTATE 25P02 for subsequent assertions.
+        const baseTableDenied = await expectPermissionDeniedInSavepoint(
+          client,
+          'roar_sp_deny_articles',
+          `SELECT qc_note FROM public.roar_editorial_articles LIMIT 1`
+        );
+        const mediaTableDenied = await expectPermissionDeniedInSavepoint(
+          client,
+          'roar_sp_deny_media',
+          `SELECT storage_path FROM public.roar_editorial_media LIMIT 1`
+        );
         const pubViewRows = await client.query<{ slug: string; obs_len: number }>(
           `SELECT slug, jsonb_array_length(market_observations_json) AS obs_len
            FROM public.roar_editorial_articles_public
@@ -489,7 +513,13 @@ async function main(): Promise<void> {
   }
 }
 
-main().catch((err) => {
-  console.error('PG integration check failed:', err);
-  process.exit(1);
-});
+const isDirectExecution =
+  Boolean(process.argv[1]) &&
+  path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));
+
+if (isDirectExecution) {
+  main().catch((err) => {
+    console.error('PG integration check failed:', err);
+    process.exit(1);
+  });
+}

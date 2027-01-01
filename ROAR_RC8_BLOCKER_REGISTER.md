@@ -1,12 +1,12 @@
 # ROAR DOS 4.0 — RC8 Blocker Register (`4.0.0-rc.8-production-verified-candidate`)
 
-**Date:** 2026-12-29  
+**Date:** 2026-12-31  
 **Production Ready:** **`false`**  
 **Commercial Activation Flags:** All 4 **`false`** (`COMMERCIAL_TRANSACTIONS_ENABLED`, `PAYMENT_ENABLED`, `EMAIL_ENABLED`, `EMAIL_INBOUND_ENABLED`)
 
 | ID | Category | Severity | Status | Description & Required Owner Action |
 |---|---|---|---|---|
-| `RC8-BLK-01` | CI / GitHub Actions | Release Blocker | **NOT VERIFIED** | Cited prior run `52444858613` passed 2/2 jobs; push Prompt 18 prep updates (`004` + column-privacy PG checks) to GitHub and verify both `verify` and `postgres-integration` (PG 16) jobs pass. Record new run ID and commit SHA. |
+| `RC8-BLK-01` | CI / GitHub Actions | Release Blocker | **NOT VERIFIED** | Baseline `9ec4ddd2cfb3ae428511b582117263b147207afc`, run `53066922791`: `verify` SUCCESS, `postgres-integration` job `164325077028` FAILURE (`SQLSTATE 25P02` at `scripts/roar-pg-integration-check.ts:429` after expected `42501` aborted the transaction). Fixed locally in Prompt 19 with `expectPermissionDeniedInSavepoint` (`SAVEPOINT` / `ROLLBACK TO SAVEPOINT` / `RELEASE SAVEPOINT`, exact `42501` only, rethrows unexpected errors). Push to GitHub and confirm **both** CI jobs PASS before starting One-Time Setup. |
 | `RC8-BLK-02` | Database | Release Blocker | **NOT VERIFIED** | Provision Supabase PostgreSQL, execute core migrations `001 → 002 → 003` plus editorial migration `004_roar_market_bulletin.sql` (adds `market_observations_json`, `roar_editorial_media`, RLS, revokes direct base-table `SELECT` from `PUBLIC`/`anon`/`authenticated`, creates `security_barrier` view `public.roar_editorial_articles_public`), set `SUPABASE_DB_URL`, `PGSSL_REJECT_UNAUTHORIZED=true`, `ROAR_PRIMARY_DB=postgresql`, and pass `POST /api/production/probe`. |
 | `RC8-BLK-03` | Storage | Release Blocker | **NOT VERIFIED** | Create Supabase Storage bucket `roar-production` kept strictly **PRIVATE** (including `editorial/` prefix for draft/published cover images served via `/api/journal/media/:key`) and verify via `POST /api/production/probe`. |
 | `RC8-BLK-04` | Authentication | Release Blocker | **NOT VERIFIED** | Confirm `roarcoffee.vn` in Firebase Authorized Domains and pass live RS256 token verification (`ROAR_AUTH_VERIFIED=true`). |

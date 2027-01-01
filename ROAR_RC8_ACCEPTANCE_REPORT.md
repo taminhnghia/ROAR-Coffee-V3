@@ -75,3 +75,26 @@
 - **Live Dev Server Checks (`127.0.0.1:3000`):** `/api/health` 200 (`db: "connected"`, `activeProducts: 81`), `/api/production/status` 200 (`commercialTransactionsAllowed: false`, `productionReady: false`, `productionActivationLocked: true`, `requiredGatePassedCount: 0/12`), `/api/journal?stream=market_news` 200 (`{"articles":[]}`), `/api/journal?stream=journal` 200, `/sitemap-market.xml` 200, `/ban-tin-thi-truong` 200, unauthenticated `POST /api/admin/journal/import` 401. Note: local Express returns `404` for `POST /api/admin/journal/media` because private Supabase Storage media upload/delivery is implemented inside Vercel `api/production.ts`.
 - **Not Verified in Container (Honest Limitations):** No `.git` metadata (cannot create commits or cite a new SHA), no `psql`/`docker`/`TEST_PG_URL` (live PostgreSQL 16 execution of `004` runs in GitHub Actions only), no Playwright/Chromium installed (automated browser tests skipped honestly), migration `004` NOT executed on production, no Vercel deploy, no real article published, all 4 commercial flags remain `false`.
 
+## 7. Prompt 19 — CI Final Closure Evidence (RC8)
+
+- **Baseline Cited:** `taminhnghia/ROAR-Coffee-V3` `main` `9ec4ddd2cfb3ae428511b582117263b147207afc`
+- **Reported Failing CI Run:** `53066922791` — `verify`: **SUCCESS**; `postgres-integration` (job `164325077028`): **FAILURE** (`SQLSTATE 25P02` at `scripts/roar-pg-integration-check.ts:429` after expected `42501` denial aborted the transaction block before `storage_path` and `roar_editorial_articles_public` queries ran).
+- **Minimal P0 Fix Applied:**
+  - `scripts/roar-pg-integration-check.ts`: Added exported `expectPermissionDeniedInSavepoint(client, savepointName, sql)` wrapping each expected denial (`roar_sp_deny_articles`, `roar_sp_deny_media`) in `SAVEPOINT` → query → `ROLLBACK TO SAVEPOINT` → `RELEASE SAVEPOINT`; accepts **only exact `SQLSTATE 42501`**, rethrows any other error, returns `false` if unexpectedly permitted, and guards `main()` behind direct entrypoint execution so regression tests can import the helper without side effects. **Zero** changes to RLS, `GRANT`, migrations, or production schema.
+  - `tests/roar-v4-prompt18-readiness.test.ts`: Added `Prompt 19` regression test simulating PostgreSQL's `25P02` abort state machine (verifies both `42501` denials keep the transaction healthy, public view query succeeds, unexpected `42P01` rethrows, and unexpectedly allowed `SELECT` returns `false`).
+- **Local Verification Results (2026-12-31):**
+  - `db:ci-fixture` / `db:validate` / `db:reconcile` (isolated `ROAR_DATA_DIR`, `ROAR_CI_SYNTHETIC_FIXTURE=true`): `ok: true` (`219` tables, `0` FK violations, `0` duplicate SKUs, `0` negative balances, `0` orphan items).
+  - `pg:validate`: `ok: true` (`001`–`004` present, tx-wrapped, ledger-recorded, `0` ordering errors; `livePostgresExecuted: false`).
+  - `pg:integration`: `ok: true`, **`skipped: true`, `livePostgresExecuted: false`** (`TEST_PG_URL` unset; no `psql`/`postgres`/`docker` installed in container).
+  - `bun run lint` (`tsc --noEmit`): **PASS (`0` errors)**.
+  - `bun run test`: **86/86 PASS**, **0 fail**, **0 skipped**.
+  - `bun run security:scan`: `ok: true`, **`0` findings across `972` files**.
+  - `bun run build`: **PASS (`13.27s`, PWA `498` entries)**.
+  - `bun run smoke:vercel`: `ok: true` (**12/12 `api/**/*.ts`**, sole lockfile `bun.lock`, `distVerified: true`, `commercialTransactionsAllowed: false`).
+  - Snapshot preserved untouched: `public/roar-snapshot.json` (`96` products, `80` `journal_articles`, `12` `cms_pages`). New compact hide/show admin sidebar in `src/pages/AdminCmsPage.tsx`, Market Bulletin, Journal, CIP assets, and ERP modules preserved.
+- **Still NOT VERIFIED (No Auto-Verification Claimed):**
+  - Container has **no `.git` metadata** and **no local PostgreSQL 16**: changes are **not yet pushed** from this container, no new commit SHA or CI run ID exists yet, and **live PostgreSQL 16 execution of `pg:integration` remains `NOT VERIFIED`**.
+  - Do **not** proceed to One-Time Production Setup until the user pushes via GitHub and confirms **both** `verify` and `postgres-integration` pass on the new CI run.
+  - `productionReady: false`, all 4 commercial flags remain `false`, zero production migrations executed, zero paid services created.
+
+
